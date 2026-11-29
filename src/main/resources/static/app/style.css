@@ -17,6 +17,8 @@
   --btn-color: #0284C7;
   --btn-hover: #0369A1;
   --btn-text-color: #FFFFFF;
+  --sticker-bg: #DBEAFE;
+  --sticker-ink: #164E78;
   --sec-bg-color: #F1F5F9;
   --gold: #D97706;
   --gold-deep: #B45309;
@@ -63,6 +65,8 @@
   --btn-color: #0284C7;
   --btn-hover: #38BDF8;
   --btn-text-color: #FFFFFF;
+  --sticker-bg: #163C54;
+  --sticker-ink: #BAE6FD;
   --sec-bg-color: #1E293B;
   --gold: #FBBF24;
   --gold-deep: #D97706;
@@ -92,6 +96,8 @@
   --btn-color: #D97706;
   --btn-hover: #F59E0B;
   --btn-text-color: #050608;
+  --sticker-bg: #FDE9AE;
+  --sticker-ink: #674400;
   --sec-bg-color: #171A24;
   --gold: #FBBF24;
   --gold-deep: #D97706;
@@ -108,6 +114,59 @@
   --shadow-1: 0 6px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(251, 191, 36, 0.06);
   --shadow-2: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 32px rgba(251, 191, 36, 0.16);
   --shadow-gold: 0 12px 34px -8px rgba(245, 158, 11, 0.35);
+}
+
+
+[data-theme="anor"] {
+  color-scheme: dark;
+  --bg-color: #351822;
+  --bg-elevated: #411D2C;
+  --surface-color: #512739;
+  --surface-glass: rgba(81, 39, 57, 0.9);
+  --text-color: #FFF0EF;
+  --hint-color: #E4B7C1;
+  --link-color: #FF978B;
+  --btn-color: #FF978B;
+  --btn-hover: #FFB2A7;
+  --btn-text-color: #351822;
+  --sec-bg-color: #452032;
+  --gold: #FF978B;
+  --gold-deep: #FFB2A7;
+  --gold-soft: rgba(255, 151, 139, 0.16);
+  --danger: #FF9CA9;
+  --danger-soft: rgba(255, 156, 169, 0.16);
+  --ok: #98E3B3;
+  --ok-soft: rgba(152, 227, 179, 0.16);
+  --warn: #FFD295;
+  --warn-soft: rgba(255, 210, 149, 0.16);
+  --line: rgba(255, 219, 211, 0.20);
+  --line-strong: rgba(255, 151, 139, 0.45);
+  --accent-soft: rgba(255, 151, 139, 0.16);
+  --sticker-bg: #FFDBD3;
+  --sticker-ink: #762B43;
+}
+
+[data-theme="eclipse"] {
+  --sticker-bg: #F2D6FF;
+  --sticker-ink: #55256E;
+}
+
+.sticker-symbols { position: absolute; }
+.action-sticker {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  flex: none;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--sticker-bg);
+  color: var(--sticker-ink);
+  pointer-events: none;
+}
+.action-sticker-done {
+  background: #DCFCE7;
+  color: #166534;
 }
 
 /* Gold-to-White-to-Gold Metallic AI Typography in gold-ai mode */
@@ -1114,6 +1173,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .hero-kpi-chip.progress .kpi-chip-val { color: var(--btn-color); }
 [data-theme="dark"] .hero-kpi-chip.progress .kpi-chip-val { color: #56A8D8; }
 .hero-kpi-chip.warn .kpi-chip-val { color: var(--terracotta); }
+.hero-kpi-chip.ok .kpi-chip-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .kpi-chip-lbl {
   font-size: 11px;
   font-weight: 600;
@@ -2179,6 +2243,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--btn-text-color);
   border-color: rgba(212, 175, 55, 0.4);
 }
+[data-theme="anor"] .btn-primary { background: var(--btn-color); border-color: var(--line-strong); }
+[data-theme="anor"] .btn-primary:hover,
 .btn-primary:hover { background: var(--btn-hover); }
 .btn-soft { background: var(--accent-soft); color: var(--btn-color); border-color: var(--line); }
 [data-theme="dark"] .btn-soft { color: var(--gold); }
@@ -2370,6 +2436,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .bottom-tab-bar { padding: 2px 2px calc(4px + var(--safe-bottom)); height: auto; min-height: var(--tabbar-h); }
   .tab-btn { font-size: 9px; min-width: 0; max-width: 62px; }
   .tab-btn svg { width: 17px; height: 17px; }
+}
+
+@media (max-width: 400px) {
+  .top-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .top-header .header-right { gap: 4px; flex-wrap: wrap; max-width: 100%; }
+  .header-new-task-btn > span { display: none; }
+  .top-header .header-new-task-btn { padding-inline: 6px; }
+  .top-header .ws-switcher select { min-width: 0; }
 }
 
 @media (max-width: 380px) {
@@ -3282,6 +3361,8 @@ input:checked + .toggle-slider:before {
 .theme-swatch.light { background: linear-gradient(135deg, #F8FAFC 50%, #0284C7 50%); }
 .theme-swatch.dark { background: linear-gradient(135deg, #09121D 50%, #06B6D4 50%); }
 .theme-swatch.gold-ai { background: linear-gradient(135deg, #0A0D14 50%, #D4AF37 50%); }
+.theme-swatch.anor { background: linear-gradient(135deg, #351822 50%, #FF978B 50%); }
+[data-theme="anor"] .theme-title { color: var(--text-color); }
 .theme-title { font-size: 11.5px; font-weight: 700; text-align: center; }
 
 /* Dev Quick-Status Bar in Chat */

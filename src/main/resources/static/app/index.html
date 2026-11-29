@@ -8,11 +8,19 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="style.css?v=50" rel="stylesheet">
+<link href="style.css?v=51" rel="stylesheet">
 <link href="/app/eclipse/theme.css?v=2" rel="stylesheet">
 <link href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 </head>
 <body>
+<svg width="0" height="0" class="sticker-symbols" aria-hidden="true" focusable="false">
+  <symbol id="sticker-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18"/></g></symbol>
+  <symbol id="sticker-add" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+  <symbol id="sticker-notifications" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 8-3 9h18c0-1-3-3-3-9m-8 12a2 2 0 0 0 4 0"/></g></symbol>
+  <symbol id="sticker-chat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></g></symbol>
+  <symbol id="sticker-profile" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></g></symbol>
+  <symbol id="sticker-done" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></g></symbol>
+</svg>
 
 <!-- Global Loading Screen with Uzbek Piyola Emblem -->
 <div id="loader" role="status" aria-live="polite">
@@ -128,7 +136,7 @@
 
     <nav class="sidebar-nav">
       <button type="button" class="nav-item active" data-tab="board" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-board"/></svg>
         <span>Vazifalar doskasi</span>
       </button>
       <button type="button" class="nav-item" data-tab="stats" data-action="tab">
@@ -144,7 +152,7 @@
         <span>Mening vazifalarim</span>
       </button>
       <button type="button" class="nav-item" data-tab="chat" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-chat"/></svg>
         <span>Jamoaviy muloqot</span>
         <span id="nav-chat-badge" class="badge-pill" style="display:none">0</span>
       </button>
@@ -153,7 +161,7 @@
         <span>Jamoa va Sozlamalar</span>
       </button>
       <button type="button" class="nav-item" data-tab="profile" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
         <span>Shaxsiy Profil</span>
       </button>
       <button type="button" class="nav-item" id="nav-item-games" data-tab="games" data-action="tab" style="display:none">
@@ -201,24 +209,24 @@
 
       <div class="header-right">
         <button type="button" id="header-admin-btn" class="header-admin-pill" data-action="tab" data-tab="admin" title="SuperAdmin Boshqaruv Markazi" style="display:none;">🛡 Admin</button>
-        <button type="button" class="btn-action btn-primary header-new-task-btn" data-action="new-task" aria-label="Yangi vazifa yaratish" title="Yangi vazifa yaratish"><svg class="create-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8m0-18 4 4v3m-4-7v4h4m0 6v8m-4-4h8M8 10h4m-4 4h2"/></svg><span>Yangi vazifa</span></button>
+        <button type="button" class="btn-action btn-primary header-new-task-btn" data-action="new-task" aria-label="Yangi vazifa yaratish" title="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span></button>
         <div class="header-utility-group">
           <button type="button" id="btn-hero-toggle" class="header-util-btn hero-toggle-pill" data-action="toggle-hero" title="3D Choylashamiz vitrinasini ko‘rsatish yoki yig‘ish">
             <span>✦ 3D Vitrina</span>
           </button>
           <button type="button" class="header-util-btn icon-btn sm" data-action="open-notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-notifications"/></svg>
             <span id="notif-badge" class="notif-dot" style="display:none">0</span>
           </button>
-          <button type="button" class="header-util-btn icon-btn sm theme-toggle-btn" id="btn-theme-toggle" data-action="toggle-theme" title="Mavzuni almashtirish (Oq / Qora / Tilla AI)" aria-label="Mavzuni almashtirish">
+          <button type="button" class="header-util-btn icon-btn sm theme-toggle-btn" id="btn-theme-toggle" data-action="toggle-theme" title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">
             <span id="theme-btn-icon">☀️</span>
           </button>
           <button type="button" id="btn-refresh" class="header-util-btn icon-btn sm" data-action="refresh-board" title="Ma’lumotlarni yangilash" aria-label="Yangilash">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           </button>
         </div>
-        <div id="header-profile-btn" class="header-profile-pill" data-action="tab" data-tab="profile" role="button" tabindex="0" title="Shaxsiy Profil va Sozlamalar">
-          <div id="header-avatar" class="assignee-avatar sm">U</div>
+        <div id="header-profile-btn" class="header-profile-pill" data-action="tab" data-tab="profile" role="button" tabindex="0" title="Shaxsiy Profil va Sozlamalar" aria-label="Shaxsiy Profil va Sozlamalar">
+          <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
         </div>
       </div>
     </header>
@@ -255,7 +263,7 @@
               </div>
               <div class="hero-kpi-chip ok" data-action="tab" data-tab="stats">
                 <span class="kpi-chip-val" id="hkpi-done">0%</span>
-                <span class="kpi-chip-lbl">Bajarildi</span>
+                <span class="kpi-chip-lbl"><svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg>Bajarildi</span>
               </div>
               <div class="hero-kpi-chip progress" data-action="tab" data-tab="stats">
                 <span class="kpi-chip-val" id="hkpi-active">0</span>
@@ -268,7 +276,7 @@
             </div>
             <div class="hero-cta-row">
               <button type="button" class="btn-action btn-primary hero-btn-main" data-action="new-task">
-                <span>+ Yangi vazifa</span>
+                <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span>
               </button>
               <button type="button" class="btn-action btn-gold-outline" data-action="tab" data-tab="stats">
                 <span>📊 Analitika va Hisobot</span>
@@ -319,7 +327,7 @@
 
               <!-- Depth Layer +55px: Floating Live Status Badge (Single Clean Pill) -->
               <div class="floating-3d-chip chip-top-left" id="float-chip-status" data-action="piyola-interact" role="button" tabindex="0">
-                <span class="f-dot ok"></span>
+                <svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg>
                 <span id="float-chip-done-text">Barakalla • Bajarildi</span>
               </div>
 
@@ -336,7 +344,7 @@
           <img src="piyola-3d.png" alt="Piyola" class="mini-dock-piyola" data-action="piyola-interact" title="Tezkor Fokus / Choy ustida impuls">
           <div class="mini-dock-kpis">
             <span class="mini-dock-pill">📋 Jami: <strong id="md-total">0</strong></span>
-            <span class="mini-dock-pill" style="color:var(--ok)">✅ <strong id="md-done">0%</strong></span>
+            <span class="mini-dock-pill" style="color:var(--ok)"><svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg> <strong id="md-done">0%</strong></span>
             <span class="mini-dock-pill" style="color:var(--warn)">⚡ Jarayonda: <strong id="md-active">0</strong></span>
           </div>
         </div>
@@ -387,7 +395,7 @@
       </div>
 
       <div id="board-container" class="ptr-container"></div>
-      <button type="button" class="fab" data-action="new-task" aria-label="Yangi vazifa yaratish">+</button>
+      <button type="button" class="fab" data-action="new-task" aria-label="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg></button>
     </div>
 
     <!-- TAB 2: SPRINTS & BACKLOG -->
@@ -613,7 +621,7 @@
     <!-- Mobile Bottom Navigation -->
     <nav class="bottom-tab-bar" aria-label="Mobil navigatsiya">
       <div class="tab-btn active" data-tab="board" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="14"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-board"/></svg>
         <span>Doska</span>
       </div>
       <div class="tab-btn" data-tab="stats" data-action="tab" role="button" tabindex="0">
@@ -629,7 +637,7 @@
         <span>Vazifalarim</span>
       </div>
       <div class="tab-btn" data-tab="chat" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-chat"/></svg>
         <span>Muloqot</span>
       </div>
       <div class="tab-btn" data-tab="workspace" data-action="tab" role="button" tabindex="0">
@@ -637,7 +645,7 @@
         <span>Jamoa</span>
       </div>
       <div class="tab-btn" id="mobile-tab-profile" data-tab="profile" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></svg>
+        <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
         <span>Profil</span>
       </div>
       <div class="tab-btn" id="mobile-tab-games" data-tab="games" data-action="tab" role="button" tabindex="0" style="display:none">
@@ -888,7 +896,7 @@
 </div>
 
 <script src="games.js?v=13"></script>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 <script src="ui-bind.js?v=56"></script>
 </body>
 </html>

@@ -9,7 +9,8 @@ const appThemes = {
   light: { label: 'Oq minimal', icon: '☀️' },
   dark: { label: 'Qora shisha', icon: '🌙' },
   'gold-ai': { label: 'Royal Gold AI', icon: '👑' },
-  eclipse: { label: 'ECLIPSE', icon: '✦' }
+  eclipse: { label: 'ECLIPSE', icon: '✦' },
+  anor: { label: 'Anor', icon: '❋' }
 };
 
 const eclipseOptions = {
@@ -502,8 +503,6 @@ function updateSidebarUser() {
   const displayName = currentUser.fullName || currentUser.name || 'Foydalanuvchi';
   const initials = getInitials(displayName);
   if (av) av.textContent = initials;
-  const headerAv = document.getElementById('header-avatar');
-  if (headerAv) headerAv.textContent = initials;
   if (nm) nm.textContent = displayName;
   const devRole = localStorage.getItem('tc_dev_role') || (currentUser.statusNickname ? ('🏆 ' + currentUser.statusNickname) : ('@' + (currentUser.name || 'user')));
   if (rl) rl.textContent = devRole;
@@ -1166,16 +1165,16 @@ function renderBoard() {
     colEl.innerHTML = `
       <div class="col-header">
         <button type="button" class="col-header-left" title="Ustunni sozlash">
-          <span class="col-status-dot" style="background:${colColor}"></span>
+          ${c.isDone ? '<svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg>' : `<span class="col-status-dot" style="background:${colColor}"></span>`}
           <span class="col-title-text"></span>
-          ${c.isDone ? '<span class="col-done-badge">✓ Yakuniy</span>' : ''}
+          ${c.isDone ? '<span class="col-done-badge">Yakuniy</span>' : ''}
           <span class="col-count">0</span>
         </button>
         <button type="button" class="ec-col-menu" aria-expanded="false" aria-label="Ustun amallari">•••</button>
         <div class="col-header-actions">
           <button type="button" class="col-btn ec-shift" data-shift="-1" aria-label="Ustunni chapga surish" title="Chapga surish" ${columnIndex === 0 ? 'disabled' : ''}>←</button>
           <button type="button" class="col-btn ec-shift" data-shift="1" aria-label="Ustunni o‘ngga surish" title="O‘ngga surish" ${columnIndex === colsData.length - 1 ? 'disabled' : ''}>→</button>
-          <button type="button" class="col-btn col-add-task-btn" data-action="new-task" data-col-id="${c.id}" title="Ushbu ustunga vazifa qo‘shish" aria-label="Vazifa qo‘shish">+</button>
+          <button type="button" class="col-btn col-add-task-btn" data-action="new-task" data-col-id="${c.id}" title="Ushbu ustunga vazifa qo‘shish" aria-label="Vazifa qo‘shish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg></button>
           <button type="button" class="col-btn sort-btn rebal-btn" title="LexoRank tartibini muvozanatlash">⚖️</button>
           <button type="button" class="col-btn sort-btn col-sort-toggle" title="Saralash">⇅</button>
           <span class="col-actions-sep" aria-hidden="true"></span>
