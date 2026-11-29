@@ -75,6 +75,40 @@ class TelegramBotConfigTest {
     }
 
     @Test
+    void leaderRegistersOnceAndReleasesLockOnShutdown() throws Exception {
+        var dataSource = mock(javax.sql.DataSource.class);
+        var connection = mock(java.sql.Connection.class);
+        var acquire = mock(java.sql.PreparedStatement.class);
+        var release = mock(java.sql.PreparedStatement.class);
+        var result = mock(java.sql.ResultSet.class);
+        var botSession = mock(org.telegram.telegrambots.meta.generics.BotSession.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement("SELECT pg_try_advisory_lock(?)")).thenReturn(acquire);
+        when(connection.prepareStatement("SELECT pg_advisory_unlock(?)")).thenReturn(release);
+        when(acquire.executeQuery()).thenReturn(result);
+        when(result.next()).thenReturn(true);
+        when(result.getBoolean(1)).thenReturn(true);
+        when(botSession.isRunning()).thenReturn(true);
+
+        TelegramBotConfig config = new TelegramBotConfig(dataSource, telegramBotService);
+        try (var construction = mockConstruction(TelegramBotsApi.class,
+                (api, context) -> when(api.registerBot(telegramBotService)).thenReturn(botSession))) {
+            ReflectionTestUtils.invokeMethod(config, "tryAcquireLeaderAndRegisterBot");
+            ReflectionTestUtils.invokeMethod(config, "tryAcquireLeaderAndRegisterBot");
+            assertTrue(config.isLeader());
+            assertEquals(1, construction.constructed().size());
+            verify(construction.constructed().get(0)).registerBot(telegramBotService);
+        } finally {
+            config.destroy();
+        }
+        var order = inOrder(botSession, release, connection);
+        order.verify(botSession).stop();
+        order.verify(release).executeQuery();
+        order.verify(connection).close();
+        assertFalse(config.isLeader());
+    }
+
+    @Test
     void leaderGate_standbyClosesConnectionWhenLockNotAcquired() throws Exception {
         javax.sql.DataSource dataSource = mock(javax.sql.DataSource.class);
         java.sql.Connection mockConnection = mock(java.sql.Connection.class);

@@ -9,7 +9,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.telegram.telegrambots.meta.TelegramBotsApi;
 import org.telegram.telegrambots.meta.api.methods.updates.SetWebhook;
@@ -56,7 +55,7 @@ public class TelegramBotConfig implements DisposableBean {
     @Autowired
     public TelegramBotConfig(
             @Autowired(required = false) DataSource dataSource,
-            @Lazy @Autowired(required = false) TelegramBotService telegramBotService) {
+            @Autowired(required = false) TelegramBotService telegramBotService) {
         this.dataSource = dataSource;
         this.telegramBotService = telegramBotService;
     }
@@ -129,7 +128,7 @@ public class TelegramBotConfig implements DisposableBean {
         leaderScheduler.scheduleWithFixedDelay(this::tryAcquireLeaderAndRegisterBot, 0, 5, TimeUnit.SECONDS);
     }
 
-    private void tryAcquireLeaderAndRegisterBot() {
+    private synchronized void tryAcquireLeaderAndRegisterBot() {
         if (shuttingDown.get()) {
             return;
         }
@@ -138,6 +137,7 @@ public class TelegramBotConfig implements DisposableBean {
             return;
         }
 
+        releaseLeaderLock();
         Connection conn = null;
         try {
             conn = dataSource.getConnection();
@@ -168,7 +168,9 @@ public class TelegramBotConfig implements DisposableBean {
                 conn.close();
             }
         } catch (Exception e) {
-            if (conn != null) {
+            if (conn != null && conn == leaderConnection) {
+                releaseLeaderLock();
+            } else if (conn != null) {
                 try {
                     conn.close();
                 } catch (Exception ignored) {

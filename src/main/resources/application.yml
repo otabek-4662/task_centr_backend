@@ -26,7 +26,8 @@ spring:
     hikari:
       maximum-pool-size: 5
       minimum-idle: 2
-      connection-timeout: 10000
+      connection-timeout: 2000
+      validation-timeout: 1000
       max-lifetime: 1800000
       idle-timeout: 300000
       leak-detection-threshold: 60000
@@ -51,8 +52,7 @@ spring:
           plan_cache_max_size: 256
   flyway:
     enabled: true
-    baseline-on-migrate: true
-    baseline-version: 0
+    baseline-on-migrate: false
     locations: classpath:db/migration
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
@@ -131,9 +131,18 @@ management:
   endpoint:
     health:
       show-details: when-authorized
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,database
+        liveness:
+          include: livenessState
     metrics:
       enabled: true
   health:
+    db:
+      enabled: false
     mail:
       enabled: false
   metrics:

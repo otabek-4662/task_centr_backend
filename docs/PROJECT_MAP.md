@@ -2,7 +2,7 @@
 
 > Ushbu hujjat loyihadagi barcha JPA Entitylar, Controllerlar, Servislar, Repositoriylar va Flyway migratsiyalarining to'liq xaritasini o'z ichiga oladi.
 
-## 1. JPA Entitylar (`model/*.java`) — Jami: 40 ta
+## 1. JPA Entitylar (`model/*.java`) — Jami: 41 ta
 
 - `Attachment.java`
 - `BoardColumn.java`
@@ -24,6 +24,7 @@
 - `Notification.java`
 - `PasswordResetToken.java`
 - `PendingTelegramChatInvite.java`
+- `PresenceSession.java`
 - `Priority.java`
 - `RecurrenceRule.java`
 - `RefreshToken.java`
@@ -154,7 +155,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 59 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 60 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -214,4 +215,5 @@
 - `V62__user_lookup_functional_indexes.sql`
 - `V63__pomodoro_recurring_dependencies_groups_ical.sql`
 - `V64__create_user_contacts_table.sql`
+- `V65__create_user_presence_sessions.sql`
 - `V6__add_optimistic_locking.sql`

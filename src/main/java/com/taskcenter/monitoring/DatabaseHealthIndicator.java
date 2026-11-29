@@ -4,46 +4,48 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class DatabaseHealthIndicator implements HealthIndicator {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseHealthIndicator.class);
-    private static final AtomicBoolean DB_DOWN_ALERTED = new AtomicBoolean(false);
+    private static final int VALIDATION_TIMEOUT_SECONDS = 1;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AtomicBoolean down = new AtomicBoolean();
+    private final DataSource dataSource;
 
-    public DatabaseHealthIndicator(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public DatabaseHealthIndicator(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
     @Override
     public Health health() {
         try {
-            Integer result = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-            if (result != null && result == 1) {
-                if (DB_DOWN_ALERTED.get()) {
-                    log.info("DB UP: database health restored");
-                    DB_DOWN_ALERTED.set(false);
+            // Hikari bounds acquisition by connection-timeout. The driver bounds validation.
+            try (Connection connection = dataSource.getConnection()) {
+                if (!connection.isValid(VALIDATION_TIMEOUT_SECONDS)) {
+                    return unavailable();
                 }
-                return Health.up().withDetail("database", "PostgreSQL")
-                        .withDetail("status", "up")
-                        .build();
             }
-            return Health.down().withDetail("database", "PostgreSQL")
-                    .withDetail("status", "unexpected result")
-                    .build();
-        } catch (Exception e) {
-            if (DB_DOWN_ALERTED.compareAndSet(false, true)) {
-                log.error("DB DOWN ALERT: database health check failed: {}", e.getMessage());
+            if (down.getAndSet(false)) {
+                log.info("Database health restored");
             }
-            return Health.down(e).withDetail("database", "PostgreSQL")
-                    .withDetail("status", "down")
-                    .build();
+            return Health.up().build();
+        } catch (SQLException ex) {
+            return unavailable();
         }
+    }
+
+    private Health unavailable() {
+        if (down.compareAndSet(false, true)) {
+            log.warn("Database readiness check failed");
+        }
+        return Health.down().build();
     }
 }

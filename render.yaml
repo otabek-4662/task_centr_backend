@@ -10,7 +10,7 @@ services:
     plan: free
     branch: master
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /actuator/health
+    healthCheckPath: /actuator/health/readiness
     autoDeploy: false
     envVars:
       - key: JWT_SECRET

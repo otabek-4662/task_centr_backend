@@ -16,7 +16,6 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 
@@ -51,8 +50,17 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
         if (accessor != null) {
             StompCommand cmd = accessor.getCommand();
-            if (StompCommand.CONNECT.equals(cmd)) {
+            if (StompCommand.CONNECT.equals(cmd) || StompCommand.STOMP.equals(cmd)) {
                 String token = extractToken(accessor);
+                boolean originalMutable = accessor.isMutable();
+                if (!originalMutable) {
+                    accessor = StompHeaderAccessor.wrap(message);
+                }
+                accessor.removeNativeHeader("Authorization");
+                accessor.removeNativeHeader("token");
+                accessor.removeNativeHeader("passcode");
+                // Spring stores the original passcode separately from the masked native header.
+                accessor.removeHeader("stompCredentials");
 
                 if (token != null && jwtTokenProvider.validateToken(token)) {
                     String username = jwtTokenProvider.getUserNameFromJWT(token);
@@ -60,14 +68,10 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
 
-                    if (accessor.isMutable()) {
-                        accessor.setUser(authentication);
-                    } else {
-                        StompHeaderAccessor mutableAccessor = StompHeaderAccessor.wrap(message);
-                        mutableAccessor.setUser(authentication);
-                        message = MessageBuilder.createMessage(message.getPayload(), mutableAccessor.getMessageHeaders());
+                    accessor.setUser(authentication);
+                    if (!originalMutable) {
+                        message = MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
                     }
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
                 } else {
                     throw new IllegalArgumentException("Invalid or missing authentication token");
                 }

@@ -1,6 +1,24 @@
 package com.taskcenter.integration;
 
 import com.taskcenter.model.User;
+import com.taskcenter.model.BoardColumn;
+import com.taskcenter.model.Direction;
+import com.taskcenter.model.Label;
+import com.taskcenter.model.Sprint;
+import com.taskcenter.repository.ColumnRepository;
+import com.taskcenter.repository.DirectionRepository;
+import com.taskcenter.repository.LabelRepository;
+import com.taskcenter.repository.SprintRepository;
+import com.taskcenter.service.ChatPresenceService;
+import com.taskcenter.security.JwtTokenProvider;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.dao.DataAccessException;
 import com.taskcenter.model.Workspace;
 import com.taskcenter.model.RefreshToken;
 import com.taskcenter.repository.UserRepository;
@@ -22,10 +40,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers
 @ActiveProfiles("test")
 @EnabledIf("isDockerAvailable")
@@ -50,7 +74,7 @@ class PostgresTestcontainersIntegrationTest {
     }
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine")
             .withDatabaseName("testdb")
             .withUsername("testuser")
             .withPassword("testpass");
@@ -80,6 +104,280 @@ class PostgresTestcontainersIntegrationTest {
 
     @Autowired
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private ChatPresenceService presenceService;
+
+    @Autowired
+    private org.flywaydb.core.Flyway flyway;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private com.zaxxer.hikari.HikariDataSource dataSource;
+
+    @Test
+    void readinessReturns503WithinRenderDeadlineWhenPoolIsExhausted() throws Exception {
+        var checkedOut = new java.util.ArrayList<java.sql.Connection>();
+        try {
+            for (int i = 0; i < dataSource.getMaximumPoolSize(); i++) {
+                checkedOut.add(dataSource.getConnection());
+            }
+            long start = System.nanoTime();
+            mvc.perform(get("/actuator/health/readiness")).andExpect(status().isServiceUnavailable());
+            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 5000);
+            mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
+        } finally {
+            for (var connection : checkedOut) {
+                connection.close();
+            }
+        }
+        mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
+    }
+
+    @Test
+    void workspaceListContractsAndWarmDatabaseTimings(
+            @Autowired DirectionRepository directions, @Autowired ColumnRepository columns,
+            @Autowired SprintRepository sprints, @Autowired LabelRepository labels) throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User owner = userRepository.save(User.builder().name("api_owner_" + suffix)
+                .password("synthetic").fullName("API Owner").role(User.Role.USER).build());
+        User outsider = userRepository.save(User.builder().name("api_outsider_" + suffix)
+                .password("synthetic").fullName("API Outsider").role(User.Role.USER).build());
+        Workspace workspace = workspaceRepository.save(Workspace.builder().title("API Profile " + suffix)
+                .ownerId(owner.getId()).build());
+        directions.save(Direction.builder().workspaceId(workspace.getId()).name("Direction").build());
+        columns.save(BoardColumn.builder().workspaceId(workspace.getId()).title("Column").order(1).build());
+        sprints.save(Sprint.builder().workspaceId(workspace.getId()).name("Sprint").build());
+        labels.save(Label.builder().workspaceId(workspace.getId()).name("Label").color("#3B82F6").build());
+        String ownerAuth = "Bearer " + jwtTokenProvider.generateTokenFromUser(owner);
+        String outsiderAuth = "Bearer " + jwtTokenProvider.generateTokenFromUser(outsider);
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean previouslyEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            for (String endpoint : List.of("directions", "columns", "sprints", "labels", "members")) {
+                String path = "/api/workspaces/" + workspace.getId() + "/" + endpoint;
+                mvc.perform(get(path).header("Authorization", outsiderAuth)).andExpect(status().isForbidden());
+                for (int i = 0; i < 5; i++) {
+                    assertWorkspaceList(path, ownerAuth);
+                }
+
+                Timer acquisition = meterRegistry.find("hikaricp.connections.acquire").timer();
+                assertNotNull(acquisition, "Hikari acquisition timing must be registered");
+                long acquisitionsBefore = acquisition.count();
+                double poolMsBefore = acquisition.totalTime(TimeUnit.MILLISECONDS);
+                long statementsBefore = statistics.getPrepareStatementCount();
+                long[] elapsedNanos = new long[25];
+                for (int i = 0; i < elapsedNanos.length; i++) {
+                    long start = System.nanoTime();
+                    assertWorkspaceList(path, ownerAuth);
+                    elapsedNanos[i] = System.nanoTime() - start;
+                }
+                Arrays.sort(elapsedNanos);
+                long acquisitions = acquisition.count() - acquisitionsBefore;
+                double meanAcquireMs = acquisitions == 0 ? 0
+                        : (acquisition.totalTime(TimeUnit.MILLISECONDS) - poolMsBefore) / acquisitions;
+                System.out.printf(java.util.Locale.ROOT,
+                        "workspace-list %s: statements/request=%.2f pool-acquisitions=%d pool-acquire-mean-ms=%.3f warm-p95-ms=%.2f%n",
+                        endpoint, (statistics.getPrepareStatementCount() - statementsBefore) / (double) elapsedNanos.length,
+                        acquisitions, meanAcquireMs,
+                        elapsedNanos[(int) Math.ceil(0.95 * elapsedNanos.length) - 1] / 1_000_000.0);
+            }
+        } finally {
+            statistics.setStatisticsEnabled(previouslyEnabled);
+        }
+    }
+
+    private void assertWorkspaceList(String path, String authorization) throws Exception {
+        mvc.perform(get(path).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    @Test
+    void syntheticApiRolesAreDeniedWhileSpringJdbcCanReadAndWrite() {
+        jdbcTemplate.execute("CREATE SCHEMA access_fixture");
+        jdbcTemplate.execute("CREATE TABLE access_fixture.example (id integer PRIMARY KEY)");
+        jdbcTemplate.execute("CREATE ROLE fixture_anon LOGIN PASSWORD 'synthetic'");
+        jdbcTemplate.execute("CREATE ROLE fixture_authenticated LOGIN PASSWORD 'synthetic'");
+        jdbcTemplate.execute("CREATE ROLE fixture_spring LOGIN PASSWORD 'synthetic'");
+        jdbcTemplate.execute("GRANT USAGE ON SCHEMA access_fixture TO fixture_anon, fixture_authenticated, fixture_spring");
+        jdbcTemplate.execute("GRANT SELECT, INSERT ON access_fixture.example TO fixture_spring");
+
+        JdbcTemplate spring = fixtureJdbc("fixture_spring");
+        assertEquals(1, spring.update("INSERT INTO access_fixture.example VALUES (1)"));
+        assertEquals(1, spring.queryForObject("SELECT id FROM access_fixture.example", Integer.class));
+
+        for (String role : List.of("fixture_anon", "fixture_authenticated")) {
+            JdbcTemplate unauthorized = fixtureJdbc(role);
+            var read = assertThrows(DataAccessException.class,
+                    () -> unauthorized.queryForObject("SELECT id FROM access_fixture.example", Integer.class));
+            var write = assertThrows(DataAccessException.class,
+                    () -> unauthorized.update("INSERT INTO access_fixture.example VALUES (2)"));
+            assertEquals("42501", assertInstanceOf(java.sql.SQLException.class, read.getMostSpecificCause()).getSQLState());
+            assertEquals("42501", assertInstanceOf(java.sql.SQLException.class, write.getMostSpecificCause()).getSQLState());
+        }
+    }
+
+    private JdbcTemplate fixtureJdbc(String username) {
+        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), username, "synthetic"));
+    }
+
+    @Test
+    void migrationAtV64ValidatesAndRejectsChangedChecksum() {
+        assertEquals("65", flyway.info().current().getVersion().getVersion());
+        assertEquals(0, flyway.migrate().migrationsExecuted);
+        int checksum = jdbcTemplate.queryForObject(
+                "SELECT checksum FROM flyway_schema_history WHERE version = '64'", Integer.class);
+        int mismatched = checksum ^ 1;
+        jdbcTemplate.update("UPDATE flyway_schema_history SET checksum = ? WHERE version = '64'", mismatched);
+        try {
+            assertThrows(org.flywaydb.core.api.exception.FlywayValidateException.class, flyway::migrate);
+            assertEquals(mismatched, jdbcTemplate.queryForObject(
+                    "SELECT checksum FROM flyway_schema_history WHERE version = '64'", Integer.class));
+        } finally {
+            jdbcTemplate.update("UPDATE flyway_schema_history SET checksum = ? WHERE version = '64'", checksum);
+        }
+    }
+
+    @Test
+    void presenceInsertsWithDerivedIdAndTracksSessions() {
+        String username = "presence_" + UUID.randomUUID().toString().substring(0, 8);
+        User user = userRepository.save(User.builder().name(username).fullName("Presence Test")
+                .password("synthetic").role(User.Role.USER).build());
+
+        jdbcTemplate.execute("ALTER TABLE user_presence ADD CONSTRAINT fixture_reject_online CHECK (NOT is_online) NOT VALID");
+        try {
+            assertThrows(RuntimeException.class, () -> presenceService.userConnected(username, "failed-tab"));
+            assertEquals(0, jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM user_presence WHERE user_id = ?", Integer.class, user.getId()));
+        } finally {
+            jdbcTemplate.execute("ALTER TABLE user_presence DROP CONSTRAINT fixture_reject_online");
+        }
+        assertFalse(presenceService.userDisconnected(username, "failed-tab"));
+        assertTrue(presenceService.userConnected(username, "tab-a"));
+        assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
+                "SELECT is_online FROM user_presence WHERE user_id = ?", Boolean.class, user.getId()));
+        assertFalse(presenceService.userConnected(username, "tab-b"));
+        assertFalse(presenceService.userDisconnected(username, "tab-a"));
+        assertFalse(presenceService.userDisconnected(username, "tab-a"));
+        assertTrue(presenceService.isOnline(username));
+        assertTrue(presenceService.userDisconnected(username, "tab-b"));
+        assertFalse(presenceService.isOnline(username));
+
+        assertTrue(presenceService.userConnected(username, "tab-c"));
+        assertTrue(presenceService.userDisconnected(username, "tab-c"));
+        assertFalse(presenceService.isOnline(username));
+    }
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private com.taskcenter.repository.UserPresenceRepository presenceRepository;
+
+    @Autowired
+    private jakarta.persistence.EntityManager sharedEntityManager;
+
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<com.taskcenter.service.ChatService> chatService;
+
+    @Test
+    void rollingReplacementAndLateDisconnectKeepTheOtherInstancesSessionOnline() {
+        User user = createPresenceUser();
+        String username = user.getUsername();
+        ChatPresenceService oldInstance = newPresenceInstance();
+        ChatPresenceService replacement = newPresenceInstance();
+
+        assertTrue(oldInstance.userConnected(username, "old"));
+        replacement.maintainSessions();
+        assertTrue(replacement.isOnline(username));
+        assertFalse(replacement.userConnected(username, "new"));
+        assertFalse(oldInstance.userDisconnected(username, "old"));
+        assertTrue(replacement.isOnline(username));
+        assertFalse(oldInstance.userDisconnected(username, "old"));
+        assertTrue(replacement.userDisconnected(username, "new"));
+        assertFalse(oldInstance.isOnline(username));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void failedLastDisconnectIsRetriedWithoutOverwritingReconnect(boolean reconnect) {
+        User user = createPresenceUser();
+        String username = user.getUsername();
+        ChatPresenceService oldInstance = newPresenceInstance();
+        ChatPresenceService replacement = newPresenceInstance();
+        assertTrue(oldInstance.userConnected(username, "old"));
+        jdbcTemplate.execute("ALTER TABLE user_presence ADD CONSTRAINT fixture_reject_offline CHECK (is_online) NOT VALID");
+        try {
+            assertFalse(oldInstance.userDisconnected(username, "old"));
+            assertTrue(replacement.isOnline(username));
+            assertEquals(1, sessionCount(user));
+        } finally {
+            jdbcTemplate.execute("ALTER TABLE user_presence DROP CONSTRAINT fixture_reject_offline");
+        }
+
+        if (reconnect) {
+            assertFalse(replacement.userConnected(username, "new"));
+        }
+        oldInstance.maintainSessions();
+        assertEquals(reconnect ? 1 : 0, sessionCount(user));
+        assertEquals(reconnect, replacement.isOnline(username));
+        if (reconnect) {
+            assertTrue(replacement.userDisconnected(username, "new"));
+            assertFalse(oldInstance.isOnline(username));
+        }
+    }
+
+    @Test
+    void abandonedSessionExpiresWithoutOverwritingAnotherInstancesSession() {
+        User user = createPresenceUser();
+        String username = user.getUsername();
+        ChatPresenceService oldInstance = newPresenceInstance();
+        ChatPresenceService replacement = newPresenceInstance();
+        assertTrue(oldInstance.userConnected(username, "old"));
+        String oldLease = jdbcTemplate.queryForObject(
+                "SELECT id FROM user_presence_sessions WHERE user_id = ?", String.class, user.getId());
+        assertFalse(replacement.userConnected(username, "new"));
+        jdbcTemplate.update("UPDATE user_presence_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE id = ?",
+                oldLease);
+
+        replacement.maintainSessions();
+        assertTrue(replacement.isOnline(username));
+        jdbcTemplate.update("UPDATE user_presence_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE user_id = ?",
+                user.getId());
+
+        newPresenceInstance().maintainSessions();
+        assertFalse(replacement.isOnline(username));
+        assertEquals(0, sessionCount(user));
+    }
+
+    private User createPresenceUser() {
+        return userRepository.save(User.builder().name("presence_" + UUID.randomUUID().toString().substring(0, 8))
+                .fullName("Presence Test").password("synthetic").role(User.Role.USER).build());
+    }
+
+    private ChatPresenceService newPresenceInstance() {
+        return new ChatPresenceService(presenceRepository, userRepository, sharedEntityManager, transactionManager, chatService);
+    }
+
+    private int sessionCount(User user) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM user_presence_sessions WHERE user_id = ?", Integer.class, user.getId());
+    }
 
     @Test
     @DisplayName("PostgreSQL Testcontainers: Flyway migratsiyalari va asosiy jadvallar mavjudligini tekshirish")

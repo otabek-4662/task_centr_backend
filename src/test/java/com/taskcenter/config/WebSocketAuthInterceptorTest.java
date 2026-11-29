@@ -44,6 +44,10 @@ class WebSocketAuthInterceptorTest {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
         accessor.setLeaveMutable(true);
         accessor.setNativeHeader("Authorization", "Bearer valid-jwt-token");
+        accessor.setNativeHeader("token", "unused-synthetic-token");
+        accessor.setPasscode("unused-synthetic-passcode");
+        var callbackUser = new java.util.concurrent.atomic.AtomicReference<java.security.Principal>();
+        accessor.setUserChangeCallback(callbackUser::set);
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
         when(jwtTokenProvider.validateToken("valid-jwt-token")).thenReturn(true);
@@ -58,6 +62,10 @@ class WebSocketAuthInterceptorTest {
         StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
         assertNotNull(resultAccessor.getUser());
         assertEquals("testuser", resultAccessor.getUser().getName());
+        assertEquals(resultAccessor.getUser(), callbackUser.get());
+        assertNull(resultAccessor.getFirstNativeHeader("token"));
+        assertNull(resultAccessor.getPasscode());
+        assertNull(resultAccessor.getFirstNativeHeader("Authorization"));
     }
 
     @Test
@@ -79,11 +87,14 @@ class WebSocketAuthInterceptorTest {
         StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
         assertNotNull(resultAccessor.getUser());
         assertEquals("passcodeUser", resultAccessor.getUser().getName());
+        assertNull(resultAccessor.getFirstNativeHeader("passcode"));
+        assertNull(resultAccessor.getPasscode());
     }
 
     @Test
     void preSend_withInvalidToken_doesNotAuthenticate() {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setLeaveMutable(true);
         accessor.setNativeHeader("Authorization", "Bearer invalid-jwt");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
@@ -92,6 +103,7 @@ class WebSocketAuthInterceptorTest {
         assertThrows(IllegalArgumentException.class, () -> {
             interceptor.preSend(message, messageChannel);
         });
+        assertNull(accessor.getFirstNativeHeader("Authorization"));
     }
 
     @Test
@@ -112,6 +124,24 @@ class WebSocketAuthInterceptorTest {
         assertThrows(IllegalArgumentException.class, () -> {
             interceptor.preSend(message, messageChannel);
         });
+    }
+
+    @Test
+    void preSend_workspaceDestinationsCheckMembershipForSubscribeAndSend() {
+        var authorization = mock(com.taskcenter.service.WorkspaceAuthorizationService.class);
+        var scopedInterceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userDetailsService, authorization);
+        var user = com.taskcenter.model.User.builder().name("workspace-user").build();
+        doThrow(new com.taskcenter.exception.ForbiddenException("denied")).when(authorization).checkAccess("private", user);
+        var principal = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user, null);
+        for (StompCommand command : java.util.List.of(StompCommand.SUBSCRIBE, StompCommand.SEND)) {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+            String prefix = command == StompCommand.SUBSCRIBE ? "/topic" : "/app";
+            accessor.setDestination(prefix + "/workspace/private/chat");
+            accessor.setUser(principal);
+            Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+            assertThrows(IllegalArgumentException.class, () -> scopedInterceptor.preSend(message, messageChannel));
+        }
+        verify(authorization, times(2)).checkAccess("private", user);
     }
 
     @Test

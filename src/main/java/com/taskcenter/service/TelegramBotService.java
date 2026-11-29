@@ -24,7 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -248,8 +247,11 @@ public class TelegramBotService extends TelegramLongPollingBot {
         taskCreationStates.entrySet().removeIf(entry -> entry.getValue().isExpired());
     }
 
-    @Async
     @EventListener(ApplicationReadyEvent.class)
+    public void scheduleCommandRegistration() {
+        taskExecutor.execute(this::initCommands);
+    }
+
     public void initCommands() {
         try {
             List<BotCommand> commands = List.of(
@@ -1669,8 +1671,11 @@ public class TelegramBotService extends TelegramLongPollingBot {
         }
     }
 
-    @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void scheduleTelegramMessage(TelegramMessageEvent event) {
+        taskExecutor.execute(() -> handleTelegramMessageEvent(event));
+    }
+
     public void handleTelegramMessageEvent(TelegramMessageEvent event) {
         if (event.keyboard() != null) {
             sendMessageWithInlineKeyboard(event.chatId(), event.message(), event.keyboard());

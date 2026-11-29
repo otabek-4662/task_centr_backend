@@ -243,7 +243,7 @@ public class SecurityConfig {
                 }
 
                 authz
-                    .requestMatchers("/actuator/health").permitAll()
+                    .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                     .requestMatchers("/actuator/metrics/**", "/actuator/prometheus").hasRole("ADMIN")
                     .requestMatchers("/api/admin/**").hasRole("ADMIN")
                     // Admin only endpoints (workspaceId parametri berilmaganda faqat admin ko'ra oladi)

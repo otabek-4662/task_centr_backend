@@ -23,20 +23,23 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        long start = System.currentTimeMillis();
+        long start = System.nanoTime();
         String requestId = UUID.randomUUID().toString().substring(0, 8);
         response.setHeader("X-Request-ID", requestId);
 
         try {
             filterChain.doFilter(request, response);
         } finally {
-            long duration = System.currentTimeMillis() - start;
+            long duration = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             String method = request.getMethod();
             String uri = request.getRequestURI();
             int status = response.getStatus();
 
-            if (duration > 1000 || status >= 500) {
-                log.error("[SLOW/ERROR] requestId={} method={} uri={} status={} duration={}ms",
+            if (status >= 500) {
+                log.error("[ERROR] requestId={} method={} uri={} status={} duration={}ms",
+                        requestId, method, uri, status, duration);
+            } else if (duration > 1000) {
+                log.warn("[SLOW] requestId={} method={} uri={} status={} duration={}ms",
                         requestId, method, uri, status, duration);
             } else if (status >= 400) {
                 log.warn("[WARN] requestId={} method={} uri={} status={} duration={}ms",

@@ -30,6 +30,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.setErrorHandler(new StompClientErrorHandler());
         // Frontend ulanadigan endpoint: ws://server/ws
         // Native WebSocket (TMA va to'g'ridan-to'g'ri WebSocket mijozlari uchun)
         registry.addEndpoint("/ws")
