@@ -33,6 +33,14 @@ public class TaskUpdateRequest {
     @Schema(description = "Ota vazifa (Parent Task) ID si", example = "task-parent-123", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String parentId;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean parentIdProvided;
+
+    public void setParentId(String value) {
+        this.parentId = value;
+        this.parentIdProvided = true;
+    }
+
     @Schema(description = "LexoRank yangi tartib qiymati", example = "0|hzzzzz:", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String lexoRank;
 
@@ -45,11 +53,35 @@ public class TaskUpdateRequest {
     @Schema(description = "Bajarilish muddati (YYYY-MM-DD)", example = "2026-10-20", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private LocalDate dueDate;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean dueDateProvided;
+
+    public void setDueDate(LocalDate value) {
+        this.dueDate = value;
+        this.dueDateProvided = true;
+    }
+
     @Schema(description = "Story Points (Agile bahosi)", example = "5", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Integer storyPoints;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean storyPointsProvided;
+
+    public void setStoryPoints(Integer value) {
+        this.storyPoints = value;
+        this.storyPointsProvided = true;
+    }
+
     @Schema(description = "Taxmin qilingan soatlar", example = "4.0", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Double estimatedHours;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean estimatedHoursProvided;
+
+    public void setEstimatedHours(Double value) {
+        this.estimatedHours = value;
+        this.estimatedHoursProvided = true;
+    }
 
     @Schema(description = "Takrorlanish qoidasi (NONE, DAILY, WEEKDAYS, WEEKLY, MONTHLY)", example = "NONE", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private RecurrenceRule recurrenceRule;

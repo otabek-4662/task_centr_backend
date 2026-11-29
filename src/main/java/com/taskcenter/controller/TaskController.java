@@ -42,7 +42,7 @@ public class TaskController {
     @Operation(
             operationId = "listWorkspaceTasks",
             summary = "Workspace ga tegishli vazifalar ro'yxatini olish (qidiruv, filter va pagination bilan)",
-            description = "Filtrlar (columnId, priority, assigneeId, directionId, labelId, sprintId, isArchived, search) va Pageable (page, size, sort) parametrlari bo'yicha vazifalarni sahifalab qaytaradi."
+            description = "Vazifalarni columnId, priority, assigneeId va search orqali filtrlash mumkin. archivedOnly=true faqat arxivni, includeArchived=true faol va arxivdagi vazifalarni qaytaradi. Sahifalash uchun page, size, sort ishlatiladi."
     )
     @GetMapping
     public ApiResponse<Page<TaskDto>> getTasks(

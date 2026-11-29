@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,6 +34,46 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Transactional
 class WorkspaceBoardIntegrationTest {
+
+    @Test
+    void compactCardsOnlyContainBoardFields() throws Exception {
+        mvc.perform(get("/api/workspaces/" + workspace.getId() + "/board/init")
+                        .header("Authorization", login(owner.getName(), "password123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].isDefault").value(true))
+                .andExpect(jsonPath("$.data[0].cards[0].length()").value(5))
+                .andExpect(jsonPath("$.data[0].cards[0].id").value(task1.getId()))
+                .andExpect(jsonPath("$.data[0].cards[0].lexoRank").value(task1.getLexoRank()))
+                .andExpect(jsonPath("$.data[0].cards[0].labels").isArray())
+                .andExpect(jsonPath("$.data[0].cards[0].members[0]").value("Assignee Expert"));
+    }
+
+    @Test
+    void archivedOnlyReturnsJustArchivedTasks() throws Exception {
+        task3.setIsArchived(true);
+        mvc.perform(get("/api/workspaces/" + workspace.getId() + "/tasks")
+                        .param("archivedOnly", "true")
+                        .header("Authorization", login(owner.getName(), "password123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].id").value(task3.getId()));
+    }
+
+    @Test
+    void omittedEstimateIsPreservedAndExplicitNullClearsIt() throws Exception {
+        task1.setEstimatedHours(4.0);
+        String path = "/api/workspaces/" + workspace.getId() + "/tasks/" + task1.getId();
+        String token = login(owner.getName(), "password123");
+        mvc.perform(patch(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.estimatedHours").value(4.0));
+        mvc.perform(patch(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estimatedHours\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.estimatedHours").doesNotExist());
+    }
+
 
     @Autowired
     private MockMvc mvc;

@@ -794,8 +794,8 @@ public class TaskService {
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.STATUS_UPDATED, "columnId", oldColId, req.getColumnId());
         }
 
-        if (req.getParentId() != null) {
-            String trimmedParent = req.getParentId().trim();
+        if (req.isParentIdProvided()) {
+            String trimmedParent = req.getParentId() == null ? "" : req.getParentId().trim();
             if (trimmedParent.isEmpty()) {
                 task.setParentId(null);
             } else if (!trimmedParent.equals(task.getId())) {
@@ -827,17 +827,17 @@ public class TaskService {
             task.setIssueType(req.getIssueType());
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.ISSUE_TYPE_UPDATED, "issueType", String.valueOf(oldType), String.valueOf(req.getIssueType()));
         }
-        if (req.getDueDate() != null && !req.getDueDate().equals(task.getDueDate())) {
+        if (req.isDueDateProvided() && !java.util.Objects.equals(req.getDueDate(), task.getDueDate())) {
             LocalDate oldDueDate = task.getDueDate();
             task.setDueDate(req.getDueDate());
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.DUE_DATE_UPDATED, "dueDate", String.valueOf(oldDueDate), String.valueOf(req.getDueDate()));
         }
-        if (req.getStoryPoints() != null && !req.getStoryPoints().equals(task.getStoryPoints())) {
+        if (req.isStoryPointsProvided() && !java.util.Objects.equals(req.getStoryPoints(), task.getStoryPoints())) {
             Integer oldPoints = task.getStoryPoints();
             task.setStoryPoints(req.getStoryPoints());
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.STORY_POINTS_UPDATED, "storyPoints", String.valueOf(oldPoints), String.valueOf(req.getStoryPoints()));
         }
-        if (req.getEstimatedHours() != null) {
+        if (req.isEstimatedHoursProvided()) {
             task.setEstimatedHours(req.getEstimatedHours());
         }
         if (req.getRecurrenceRule() != null) {

@@ -92,7 +92,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (:#{#filter.isOverdue} IS NULL OR (:#{#filter.isOverdue} = true AND t.dueDate < :#{#filter.today})) " +
            "AND (:#{#filter.dueToday} IS NULL OR (:#{#filter.dueToday} = true AND t.dueDate = :#{#filter.today})) " +
            "AND (:#{#filter.dueThisWeek} IS NULL OR (:#{#filter.dueThisWeek} = true AND t.dueDate >= :#{#filter.today} AND t.dueDate <= :#{#filter.endOfWeek})) " +
-           "AND (:#{#filter.includeArchived} = true OR t.isArchived = false) " +
+           "AND ((:#{#filter.archivedOnly} = true AND t.isArchived = true) OR " +
+           "(:#{#filter.archivedOnly} = false AND (:#{#filter.includeArchived} = true OR t.isArchived = false))) " +
            "AND (:#{#filter.search} IS NULL OR (" +
            "  LOWER(t.title) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%')) OR " +
            "  (t.publicId IS NOT NULL AND LOWER(t.publicId) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%'))) OR " +
@@ -111,7 +112,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (:#{#filter.isOverdue} IS NULL OR (:#{#filter.isOverdue} = true AND t.dueDate < :#{#filter.today})) " +
            "AND (:#{#filter.dueToday} IS NULL OR (:#{#filter.dueToday} = true AND t.dueDate = :#{#filter.today})) " +
            "AND (:#{#filter.dueThisWeek} IS NULL OR (:#{#filter.dueThisWeek} = true AND t.dueDate >= :#{#filter.today} AND t.dueDate <= :#{#filter.endOfWeek})) " +
-           "AND (:#{#filter.includeArchived} = true OR t.isArchived = false) " +
+           "AND ((:#{#filter.archivedOnly} = true AND t.isArchived = true) OR " +
+           "(:#{#filter.archivedOnly} = false AND (:#{#filter.includeArchived} = true OR t.isArchived = false))) " +
            "AND (:#{#filter.search} IS NULL OR (" +
            "  LOWER(t.title) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%')) OR " +
            "  (t.publicId IS NOT NULL AND LOWER(t.publicId) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%'))) OR " +
@@ -130,7 +132,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (:#{#filter.isOverdue} IS NULL OR (:#{#filter.isOverdue} = true AND t.dueDate < :#{#filter.today})) " +
            "AND (:#{#filter.dueToday} IS NULL OR (:#{#filter.dueToday} = true AND t.dueDate = :#{#filter.today})) " +
            "AND (:#{#filter.dueThisWeek} IS NULL OR (:#{#filter.dueThisWeek} = true AND t.dueDate >= :#{#filter.today} AND t.dueDate <= :#{#filter.endOfWeek})) " +
-           "AND (:#{#filter.includeArchived} = true OR t.isArchived = false) " +
+           "AND ((:#{#filter.archivedOnly} = true AND t.isArchived = true) OR " +
+           "(:#{#filter.archivedOnly} = false AND (:#{#filter.includeArchived} = true OR t.isArchived = false))) " +
            "AND (:#{#filter.search} IS NULL OR (" +
            "  LOWER(t.title) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%')) OR " +
            "  (t.publicId IS NOT NULL AND LOWER(t.publicId) LIKE LOWER(CONCAT('%', :#{#filter.search}, '%'))) OR " +
