@@ -69,7 +69,7 @@ Object.keys(eclipseOptions).forEach(option => {
 });
 const compactBoard = matchMedia('(max-width: 760px)');
 function arrangeBoardFilters() {
-  const small = compactBoard.matches && document.documentElement.dataset.theme === 'eclipse';
+  const small = compactBoard.matches;
   const extra = document.getElementById('extra-filters');
   const sprint = document.querySelector('.sprint-filter-wrap');
   const direction = document.getElementById('filter-direction');
@@ -81,7 +81,31 @@ function arrangeBoardFilters() {
     document.querySelector('.board-toolbar-actions').prepend(direction);
   }
 }
-compactBoard.addEventListener('change', arrangeBoardFilters);
+const mobileControls = document.getElementById('mobile-app-controls');
+const mobileHeaderActions = [
+  '.header-left .ws-switcher',
+  '.header-left [data-action="open-ws-modal"]',
+  '#header-admin-btn',
+  '.header-utility-group'
+].map(selector => {
+  const control = document.querySelector(selector);
+  const home = document.createComment('desktop control');
+  control.before(home);
+  return { control, home };
+});
+
+function arrangeHeaderActions() {
+  for (const { control, home } of mobileHeaderActions) {
+    if (compactBoard.matches) mobileControls.append(control);
+    else home.after(control);
+  }
+}
+
+compactBoard.addEventListener('change', () => {
+  arrangeBoardFilters();
+  arrangeHeaderActions();
+});
+arrangeHeaderActions();
 applyAppTheme(readPreference('tc_theme'));
 document.addEventListener('visibilitychange', () => {
   document.documentElement.toggleAttribute('data-ec-paused', document.hidden);
@@ -2540,6 +2564,7 @@ async function loadActivities(taskId) {
 
 // ===== Tab Navigation =====
 window.switchTab = function (tabId) {
+  if (tabId === 'games' && document.getElementById('nav-item-games')?.style.display === 'none') return;
   document.querySelectorAll('.tab-content').forEach(c => { c.style.display = 'none'; });
   document.querySelectorAll('.tab-btn, .nav-item').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tabId);
@@ -2563,6 +2588,10 @@ window.switchTab = function (tabId) {
   if (tabId === 'games' && window.ChoyGames) window.ChoyGames.init();
 };
 
+function gamesMenuEnabled() {
+  return (readPreference('tc_games_enabled') ?? readPreference('choy_enable_games')) === '1';
+}
+
 window.toggleGamesMenu = function (forcedState) {
   const desktopBtn = document.getElementById('nav-item-games');
   const mobileBtn = document.getElementById('mobile-tab-games');
@@ -2581,10 +2610,13 @@ window.toggleGamesMenu = function (forcedState) {
   const gamesSwitch = document.getElementById('toggle-games-menu-switch');
   if (gamesSwitch) gamesSwitch.checked = show;
 
+  const profileButton = document.getElementById('profile-games-menu-toggle');
+  if (profileButton) {
+    profileButton.classList.toggle('primary', show);
+    profileButton.textContent = show ? 'Yashirish' : 'Ko‘rsatish';
+  }
+
   if (!show && currentTab === 'games') {
-    if (window.ChoyGames && window.ChoyGames.destroyCurrent) {
-      window.ChoyGames.destroyCurrent();
-    }
     window.switchTab('board');
   }
   showToast(show ? "🎮 Choyxona Arcade menyuga qo'shildi!" : "🙈 Choyxona Arcade menyudan yashirildi");
@@ -2593,7 +2625,7 @@ window.toggleGamesMenu = function (forcedState) {
 
 (function initGamesVisibility() {
   try {
-    const enabled = localStorage.getItem('choy_enable_games') === '1' || localStorage.getItem('tc_games_enabled') === '1';
+    const enabled = gamesMenuEnabled();
     const d = document.getElementById('nav-item-games');
     const m = document.getElementById('mobile-tab-games');
     if (d) d.style.display = enabled ? 'flex' : 'none';
@@ -3896,10 +3928,10 @@ window.loadWorkspaceSettingsTab = async function () {
       <div class="setting-toggle-row">
         <div>
           <strong style="font-size:13.5px;">🎮 Choyxona Arcade (Tanaffus o‘yinlari)</strong>
-          <div class="hint" style="font-size:11.5px;margin-top:2px;">Navigatsiya menyusiga 12 ta mini-o‘yinlar bo‘limini chiqarish</div>
+          <div class="hint" style="font-size:11.5px;margin-top:2px;">O‘yinlar bo‘limini navigatsiya menyusida ko‘rsatish</div>
         </div>
         <label class="toggle-switch">
-          <input type="checkbox" id="toggle-games-menu-switch" ${localStorage.getItem('tc_games_enabled') === '1' ? 'checked' : ''}>
+          <input type="checkbox" id="toggle-games-menu-switch" ${gamesMenuEnabled() ? 'checked' : ''}>
           <span class="toggle-slider"></span>
         </label>
       </div>
@@ -4036,7 +4068,7 @@ window.renderProfileTab = async function () {
   const currentDevRole = localStorage.getItem('tc_dev_role') || (currentUser?.role === 'SUPER_ADMIN' ? '🛡 SuperAdmin' : (currentUser?.name?.toLowerCase().includes('xusan') ? '🎨 Frontend Developer' : '⚙️ Backend & DB Architect'));
   const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
   const isAnimDisabled = localStorage.getItem('tc_anim_disabled') === '1';
-  const isGamesEnabled = localStorage.getItem('tc_games_enabled') === '1' || localStorage.getItem('choy_enable_games') === '1';
+  const isGamesEnabled = gamesMenuEnabled();
 
   // Calculate personal KPIs from tasksData
   const myTasks = (tasksData || []).filter(t => (t.assignees || []).some(a => a.id === currentUserId));
@@ -4157,10 +4189,10 @@ window.renderProfileTab = async function () {
       <div class="setting-toggle-row">
         <div>
           <strong style="font-size:13px;">🎮 Choyxona Arcade menyusi</strong>
-          <div class="hint" style="font-size:11px;">Navigatsiya menyusiga 12 ta tanaffus mini-o‘yinlari bo‘limini chiqarish</div>
+          <div class="hint" style="font-size:11px;">O‘yinlar bo‘limini navigatsiya menyusida ko‘rsatish</div>
         </div>
-        <button type="button" class="btn-chip-action ${isGamesEnabled ? 'primary' : ''}" data-action="toggle-games-menu" style="height:32px;">
-          ${isGamesEnabled ? 'Menyuda ko‘rinadi' : 'Yashiringan'}
+        <button type="button" id="profile-games-menu-toggle" class="btn-chip-action ${isGamesEnabled ? 'primary' : ''}" data-action="toggle-games-menu" style="height:32px;">
+          ${isGamesEnabled ? 'Yashirish' : 'Ko‘rsatish'}
         </button>
       </div>
     </div>

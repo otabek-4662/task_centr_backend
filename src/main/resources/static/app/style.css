@@ -2438,19 +2438,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .tab-btn svg { width: 17px; height: 17px; }
 }
 
-@media (max-width: 400px) {
-  .top-header {
-    flex-wrap: wrap;
-    height: auto;
-    padding: 4px 8px;
-    gap: 4px;
-  }
-  .top-header .header-right { gap: 4px; flex-wrap: wrap; max-width: 100%; }
-  .header-new-task-btn > span { display: none; }
-  .top-header .header-new-task-btn { padding-inline: 6px; }
-  .top-header .ws-switcher select { min-width: 0; }
-}
-
 @media (max-width: 380px) {
   .tab-btn { font-size: 8.5px; max-width: 54px; }
   .tab-btn svg { width: 16px; height: 16px; }
@@ -3485,3 +3472,66 @@ input:checked + .toggle-slider:before {
 
 
 
+
+.mobile-app-controls {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  #main-header {
+    display: none;
+  }
+
+  .mobile-app-controls {
+    display: block;
+    margin: 0 12px 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-subtle, currentColor);
+    border-radius: 12px;
+  }
+
+  .mobile-app-controls summary {
+    cursor: pointer;
+    padding-block: 4px;
+  }
+
+  .mobile-app-controls:not([open]) .mobile-app-controls-body {
+    display: none;
+  }
+
+  .mobile-app-controls-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .mobile-app-controls-body .ws-switcher {
+    flex: 1 1 180px;
+  }
+
+  .mobile-app-controls-body .ws-switcher select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mobile-app-controls-body :is(.hero-toggle-pill, .theme-toggle-btn) {
+    display: none;
+  }
+
+  [data-theme="eclipse"] #tab-board > .fab {
+    display: grid !important;
+  }
+
+  #extra-filters .sprint-filter-wrap {
+    display: flex;
+  }
+}
+
+
+@media (width > 760px) {
+  #tab-board > .fab {
+    display: none;
+  }
+}

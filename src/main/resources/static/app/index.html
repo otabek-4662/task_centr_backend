@@ -8,7 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="style.css?v=51" rel="stylesheet">
+<link href="style.css?v=53" rel="stylesheet">
 <link href="/app/eclipse/theme.css?v=2" rel="stylesheet">
 <link href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 </head>
@@ -221,7 +221,7 @@
           <button type="button" class="header-util-btn icon-btn sm theme-toggle-btn" id="btn-theme-toggle" data-action="toggle-theme" title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">
             <span id="theme-btn-icon">☀️</span>
           </button>
-          <button type="button" id="btn-refresh" class="header-util-btn icon-btn sm" data-action="refresh-board" title="Ma’lumotlarni yangilash" aria-label="Yangilash">
+          <button type="button" id="btn-refresh" class="header-util-btn icon-btn sm" data-action="refresh-board" title="Doskani yangilash" aria-label="Doskani yangilash">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           </button>
         </div>
@@ -513,6 +513,10 @@
           <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="profile">🔄 Yangilash</button>
         </div>
       </div>
+      <details class="mobile-app-controls">
+        <summary>Ish maydoni va tezkor amallar</summary>
+        <div id="mobile-app-controls" class="mobile-app-controls-body"></div>
+      </details>
       <div id="profile-container" class="page-scroll-body profile-dashboard-grid"></div>
     </div>
 
@@ -896,7 +900,7 @@
 </div>
 
 <script src="games.js?v=13"></script>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=51"></script>
 <script src="ui-bind.js?v=56"></script>
 </body>
 </html>
