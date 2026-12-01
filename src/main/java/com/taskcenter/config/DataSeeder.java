@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration
 @ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 public class DataSeeder {
+    public static final String LEGACY_DEMO_PASSWORD = "password123";
 
     @Bean
     CommandLineRunner seedData(UserRepository userRepository,
@@ -40,28 +41,28 @@ public class DataSeeder {
                     .id("6a45163133ff7819b28ef900")
                     .name("admin")
                     .fullName("Tizim Admini")
-                    .password(passwordEncoder.encode("password123"))
+                    .password(passwordEncoder.encode(LEGACY_DEMO_PASSWORD))
                     .role(User.Role.ADMIN)
                     .build();
             User elshod = User.builder()
                     .id("6a45163133ff7819b28ef901")
                     .name("elshod")
                     .fullName("Elshod T")
-                    .password(passwordEncoder.encode("password123"))
+                    .password(passwordEncoder.encode(LEGACY_DEMO_PASSWORD))
                     .role(User.Role.USER)
                     .build();
             User mirxon = User.builder()
                     .id("6a45163133ff7819b28ef902")
                     .name("mirxon")
                     .fullName("Mirxonjon Ismanov")
-                    .password(passwordEncoder.encode("password123"))
+                    .password(passwordEncoder.encode(LEGACY_DEMO_PASSWORD))
                     .role(User.Role.USER)
                     .build();
             User xusan = User.builder()
                     .id("6a45163133ff7819b28ef903")
                     .name("xusan")
                     .fullName("Xusan Yusupov")
-                    .password(passwordEncoder.encode("password123"))
+                    .password(passwordEncoder.encode(LEGACY_DEMO_PASSWORD))
                     .role(User.Role.USER)
                     .build();
             userRepository.save(admin);

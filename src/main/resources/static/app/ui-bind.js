@@ -21,12 +21,6 @@
       case 'submit-auth':
         call('handleLogin');
         break;
-      case 'demo-login':
-        call('handleDemoLogin');
-        break;
-      case 'admin-login':
-        call('handleAdminLogin');
-        break;
       case 'toggle-theme':
         call('toggleTheme');
         break;

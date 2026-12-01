@@ -44,6 +44,14 @@ class PlatformControlIntegrationTest {
         mvc.perform(get("/api/admin/control/flags").header("Authorization", "Bearer " + jwt.generateTokenFromUser(designated)))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/control/health").header("Authorization", authorized)).andExpect(status().isOk());
+        designated.setPassword(encoder.encode(com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD));
+        users.saveAndFlush(designated);
+        String demoResponse = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(java.util.Map.of(
+                                "name", designated.getName(), "password", com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/api/admin/control/health").header("Authorization", "Bearer " + JsonPath.read(demoResponse, "$.data.token")))
+                .andExpect(status().isForbidden());
 
         mvc.perform(put("/api/admin/control/users/" + ordinary.getId() + "/blocked")
                         .header("Authorization", authorized).contentType(MediaType.APPLICATION_JSON)

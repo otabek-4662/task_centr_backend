@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>CHOYLASHAMIZ · Boshqaruv</title>
   <link rel="stylesheet" href="/admin/panel.css">
-  <script defer src="/admin/panel.js"></script>
+  <script defer src="/admin/panel.js?v=2"></script>
 </head>
 <body>
   <header><a href="/admin">CHOYLASHAMIZ</a><span>Boshqaruv</span><button id="logout" hidden>Chiqish</button></header>
@@ -17,6 +17,7 @@
       <label>Login <input name="name" autocomplete="username" required></label>
       <label>Parol <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Kirish</button>
+      <button type="button" id="resume" hidden>Mavjud sessiya bilan kirish</button>
     </form>
     <div id="panel" hidden>
       <nav aria-label="Boshqaruv bo‘limlari">

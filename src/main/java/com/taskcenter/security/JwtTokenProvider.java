@@ -53,7 +53,7 @@ public class JwtTokenProvider {
     }
 
     public boolean isPasswordAuthenticated(String token) {
-        return Boolean.TRUE.equals(readClaims(token).get("password_authenticated"));
+        return Boolean.TRUE.equals(readClaims(token).get("admin_eligible_password_auth"));
     }
 
     public boolean matchesAuthEpoch(String token, User user) {
@@ -70,7 +70,7 @@ public class JwtTokenProvider {
                 .setSubject(userId)
                 .claim("id", userId)
                 .claim("role", user.getRole().name())
-                .claim("password_authenticated", passwordAuthenticated)
+                .claim("admin_eligible_password_auth", passwordAuthenticated)
                 .claim("auth_epoch", user.getAuthEpoch())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))

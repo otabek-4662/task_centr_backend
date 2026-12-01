@@ -169,7 +169,8 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(request.getName(), request.getPassword()));
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        String jwt = tokenProvider.generateToken(authentication);
+        String jwt = com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD.equals(request.getPassword())
+                ? tokenProvider.generateTokenFromUser(savedUser) : tokenProvider.generateToken(authentication);
         String refreshToken = createRefreshToken(savedUser);
 
         return new AuthResponse(jwt, refreshToken, AuthResponse.UserDto.fromEntity(savedUser));
@@ -193,8 +194,10 @@ public class AuthService {
         rateLimitingService.resetFailedLogin(request.getName());
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        String jwt = tokenProvider.generateToken(authentication);
+
         User user = getUserByNameOrEmail(request.getName());
+        String jwt = com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD.equals(request.getPassword())
+                ? tokenProvider.generateTokenFromUser((User) authentication.getPrincipal()) : tokenProvider.generateToken(authentication);
         String refreshToken = createRefreshToken(user);
 
         return new AuthResponse(jwt, refreshToken, AuthResponse.UserDto.fromEntity(user));

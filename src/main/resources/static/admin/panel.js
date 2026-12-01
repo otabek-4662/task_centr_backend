@@ -177,6 +177,36 @@ async function section(name, page, search) {
   return items;
 }
 
+async function enterPanel(accessToken) {
+  token = accessToken;
+  await api(control + '/health');
+  login.reset();
+  login.hidden = true;
+  panel.hidden = false;
+  logout.hidden = false;
+  await open('dashboard');
+}
+
+const resume = document.querySelector('#resume');
+function siteSession() {
+  try { return localStorage.getItem('tc_token'); }
+  catch (_) { return null; }
+}
+resume.hidden = !siteSession();
+resume.addEventListener('click', async () => {
+  resume.disabled = true;
+  try {
+    const existing = siteSession();
+    if (!existing) throw new Error('Asosiy saytdagi sessiya topilmadi.');
+    await enterPanel(existing);
+  } catch (error) {
+    exit();
+    notice('Bu sessiya bilan admin panelga kirib bo‘lmadi. Administrator paroli bilan kiring.', true);
+  } finally {
+    resume.disabled = false;
+  }
+});
+
 login.addEventListener('submit', async event => {
   event.preventDefault();
   const submit = login.querySelector('button');
@@ -184,13 +214,7 @@ login.addEventListener('submit', async event => {
   const credentials = Object.fromEntries(new FormData(login));
   try {
     const result = await api('/api/auth/login', 'POST', credentials);
-    token = result.token;
-    await api(control + '/health');
-    login.reset();
-    login.hidden = true;
-    panel.hidden = false;
-    logout.hidden = false;
-    await open('dashboard');
+    await enterPanel(result.token);
   } catch (error) {
     exit();
     notice(error.message, true);

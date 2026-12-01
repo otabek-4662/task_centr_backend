@@ -786,38 +786,6 @@ window.handleLogin = async function () {
   }
 };
 
-window.handleDemoLogin = async function () {
-  const btn = document.getElementById('btn-demo-login');
-  if (btn && btn.disabled) return;
-  if (btn) btn.disabled = true;
-  try {
-    const usernameInput = document.getElementById('login-username');
-    const passwordInput = document.getElementById('login-password');
-    if (usernameInput) usernameInput.value = 'elshod';
-    if (passwordInput) passwordInput.value = 'password123';
-    if (authMode !== 'login') window.switchAuthMode('login');
-    await window.handleLogin();
-  } finally {
-    if (btn) setTimeout(() => { btn.disabled = false; }, 1200);
-  }
-};
-
-window.handleAdminLogin = async function () {
-  const btn = document.getElementById('btn-admin-login');
-  if (btn && btn.disabled) return;
-  if (btn) btn.disabled = true;
-  try {
-    const usernameInput = document.getElementById('login-username');
-    const passwordInput = document.getElementById('login-password');
-    if (usernameInput) usernameInput.value = 'admin';
-    if (passwordInput) passwordInput.value = 'password123';
-    if (authMode !== 'login') window.switchAuthMode('login');
-    await window.handleLogin();
-  } finally {
-    if (btn) setTimeout(() => { btn.disabled = false; }, 1200);
-  }
-};
-
 // ===== Board & Workspace Data Loading =====
 function updateBoardCache() {
   if (!currentWsId) return;

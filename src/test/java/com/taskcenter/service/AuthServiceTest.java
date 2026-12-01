@@ -55,7 +55,7 @@ class AuthServiceTest {
     private RegisterRequest registerRequest(String name) {
         RegisterRequest req = new RegisterRequest();
         req.setName(name);
-        req.setPassword("password123");
+        req.setPassword("synthetic-test-password");
         return req;
     }
 
@@ -63,7 +63,7 @@ class AuthServiceTest {
     void register_encodesPasswordAndReturnsToken() {
         Authentication auth = new UsernamePasswordAuthenticationToken("tester", null);
         when(userRepository.existsByName("tester")).thenReturn(false);
-        when(passwordEncoder.encode("password123")).thenReturn("ENC");
+        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId("u-123");
@@ -76,7 +76,7 @@ class AuthServiceTest {
 
         assertThat(response.getToken()).isEqualTo("jwt-token");
         assertThat(response.getUser().getName()).isEqualTo("tester");
-        verify(passwordEncoder).encode("password123");
+        verify(passwordEncoder).encode("synthetic-test-password");
     }
 
     @Test
@@ -98,7 +98,7 @@ class AuthServiceTest {
 
         LoginRequest req = new LoginRequest();
         req.setName("elshod");
-        req.setPassword("password123");
+        req.setPassword("synthetic-test-password");
 
         when(rateLimitingService.checkUsernameFailedLimit("elshod")).thenReturn(0L);
 
@@ -246,7 +246,7 @@ class AuthServiceTest {
 
         Authentication auth = new UsernamePasswordAuthenticationToken("newuser", null);
         when(userRepository.existsByName("newuser")).thenReturn(false);
-        when(passwordEncoder.encode("password123")).thenReturn("ENC");
+        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
         when(userRepository.save(any(User.class))).thenAnswer(i -> {
             User u = i.getArgument(0);
             u.setId("u-new");
@@ -283,7 +283,7 @@ class AuthServiceTest {
                 .build();
 
         when(userRepository.existsByName("failuser")).thenReturn(false);
-        when(passwordEncoder.encode("password123")).thenReturn("ENC");
+        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
         when(userRepository.save(any(User.class))).thenAnswer(i -> {
             User u = i.getArgument(0);
             u.setId("u-fail");
