@@ -261,25 +261,25 @@ class PostgresTestcontainersIntegrationTest {
 
         jdbcTemplate.execute("ALTER TABLE user_presence ADD CONSTRAINT fixture_reject_online CHECK (NOT is_online) NOT VALID");
         try {
-            assertThrows(RuntimeException.class, () -> presenceService.userConnected(username, "failed-tab"));
+            assertThrows(RuntimeException.class, () -> presenceService.userConnected(user.getId(), "failed-tab"));
             assertEquals(0, jdbcTemplate.queryForObject(
                     "SELECT count(*) FROM user_presence WHERE user_id = ?", Integer.class, user.getId()));
         } finally {
             jdbcTemplate.execute("ALTER TABLE user_presence DROP CONSTRAINT fixture_reject_online");
         }
-        assertFalse(presenceService.userDisconnected(username, "failed-tab"));
-        assertTrue(presenceService.userConnected(username, "tab-a"));
+        assertFalse(presenceService.userDisconnected(user.getId(), "failed-tab"));
+        assertTrue(presenceService.userConnected(user.getId(), "tab-a"));
         assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
                 "SELECT is_online FROM user_presence WHERE user_id = ?", Boolean.class, user.getId()));
-        assertFalse(presenceService.userConnected(username, "tab-b"));
-        assertFalse(presenceService.userDisconnected(username, "tab-a"));
-        assertFalse(presenceService.userDisconnected(username, "tab-a"));
+        assertFalse(presenceService.userConnected(user.getId(), "tab-b"));
+        assertFalse(presenceService.userDisconnected(user.getId(), "tab-a"));
+        assertFalse(presenceService.userDisconnected(user.getId(), "tab-a"));
         assertTrue(presenceService.isOnline(username));
-        assertTrue(presenceService.userDisconnected(username, "tab-b"));
+        assertTrue(presenceService.userDisconnected(user.getId(), "tab-b"));
         assertFalse(presenceService.isOnline(username));
 
-        assertTrue(presenceService.userConnected(username, "tab-c"));
-        assertTrue(presenceService.userDisconnected(username, "tab-c"));
+        assertTrue(presenceService.userConnected(user.getId(), "tab-c"));
+        assertTrue(presenceService.userDisconnected(user.getId(), "tab-c"));
         assertFalse(presenceService.isOnline(username));
     }
 
@@ -302,14 +302,14 @@ class PostgresTestcontainersIntegrationTest {
         ChatPresenceService oldInstance = newPresenceInstance();
         ChatPresenceService replacement = newPresenceInstance();
 
-        assertTrue(oldInstance.userConnected(username, "old"));
+        assertTrue(oldInstance.userConnected(user.getId(), "old"));
         replacement.maintainSessions();
         assertTrue(replacement.isOnline(username));
-        assertFalse(replacement.userConnected(username, "new"));
-        assertFalse(oldInstance.userDisconnected(username, "old"));
+        assertFalse(replacement.userConnected(user.getId(), "new"));
+        assertFalse(oldInstance.userDisconnected(user.getId(), "old"));
         assertTrue(replacement.isOnline(username));
-        assertFalse(oldInstance.userDisconnected(username, "old"));
-        assertTrue(replacement.userDisconnected(username, "new"));
+        assertFalse(oldInstance.userDisconnected(user.getId(), "old"));
+        assertTrue(replacement.userDisconnected(user.getId(), "new"));
         assertFalse(oldInstance.isOnline(username));
     }
 
@@ -320,10 +320,10 @@ class PostgresTestcontainersIntegrationTest {
         String username = user.getUsername();
         ChatPresenceService oldInstance = newPresenceInstance();
         ChatPresenceService replacement = newPresenceInstance();
-        assertTrue(oldInstance.userConnected(username, "old"));
+        assertTrue(oldInstance.userConnected(user.getId(), "old"));
         jdbcTemplate.execute("ALTER TABLE user_presence ADD CONSTRAINT fixture_reject_offline CHECK (is_online) NOT VALID");
         try {
-            assertFalse(oldInstance.userDisconnected(username, "old"));
+            assertFalse(oldInstance.userDisconnected(user.getId(), "old"));
             assertTrue(replacement.isOnline(username));
             assertEquals(1, sessionCount(user));
         } finally {
@@ -331,13 +331,13 @@ class PostgresTestcontainersIntegrationTest {
         }
 
         if (reconnect) {
-            assertFalse(replacement.userConnected(username, "new"));
+            assertFalse(replacement.userConnected(user.getId(), "new"));
         }
         oldInstance.maintainSessions();
         assertEquals(reconnect ? 1 : 0, sessionCount(user));
         assertEquals(reconnect, replacement.isOnline(username));
         if (reconnect) {
-            assertTrue(replacement.userDisconnected(username, "new"));
+            assertTrue(replacement.userDisconnected(user.getId(), "new"));
             assertFalse(oldInstance.isOnline(username));
         }
     }
@@ -348,10 +348,10 @@ class PostgresTestcontainersIntegrationTest {
         String username = user.getUsername();
         ChatPresenceService oldInstance = newPresenceInstance();
         ChatPresenceService replacement = newPresenceInstance();
-        assertTrue(oldInstance.userConnected(username, "old"));
+        assertTrue(oldInstance.userConnected(user.getId(), "old"));
         String oldLease = jdbcTemplate.queryForObject(
                 "SELECT id FROM user_presence_sessions WHERE user_id = ?", String.class, user.getId());
-        assertFalse(replacement.userConnected(username, "new"));
+        assertFalse(replacement.userConnected(user.getId(), "new"));
         jdbcTemplate.update("UPDATE user_presence_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE id = ?",
                 oldLease);
 

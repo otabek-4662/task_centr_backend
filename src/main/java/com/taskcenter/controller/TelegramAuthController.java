@@ -141,6 +141,9 @@ public class TelegramAuthController {
 
         User u = userRepository.findByTelegramChatId(telegramId).orElse(null);
         if (u == null) {
+            if (userRepository.existsDeletedTelegramAccount(telegramId)) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Foydalanuvchi hisobi faol emas");
+            }
             String username = user.has("username") && !user.get("username").isNull()
                     ? user.get("username").asText().trim() : null;
             String firstName = user.has("first_name") && !user.get("first_name").isNull()
@@ -192,6 +195,10 @@ public class TelegramAuthController {
                         + "Endi barcha vazifalaringizni shu yerdan va Mini App orqali qulay boshqara olasiz!";
                 eventPublisher.publishEvent(new TelegramMessageEvent(telegramId, welcomeMsg));
             }
+        }
+
+        if (!u.canAuthenticate()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Foydalanuvchi hisobi faol emas");
         }
 
         u.setLastSeenAt(LocalDateTime.now());

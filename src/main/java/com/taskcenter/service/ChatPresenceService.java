@@ -40,7 +40,7 @@ public class ChatPresenceService {
     private final Map<SessionKey, Session> activeSessions = new HashMap<>();
     private final Set<Session> pendingDisconnects = new HashSet<>();
 
-    private record SessionKey(String username, String sessionId) {}
+    private record SessionKey(String userId, String sessionId) {}
     private record Session(String leaseId, String userId, String username) {}
     private record ConnectionResult(Session session, boolean becameOnline) {}
 
@@ -55,18 +55,21 @@ public class ChatPresenceService {
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public synchronized boolean userConnected(String username, String sessionId) {
-        SessionKey key = new SessionKey(username, sessionId);
+    public synchronized boolean userConnected(String userId, String sessionId) {
+        SessionKey key = new SessionKey(userId, sessionId);
         if (activeSessions.containsKey(key)) {
             return false;
         }
 
-        ConnectionResult result = transaction.execute(status -> userRepository.findByName(username).map(user -> {
-            entityManager.lock(user, LockModeType.PESSIMISTIC_WRITE);
-            Session session = new Session(UUID.randomUUID().toString(), user.getId(), username);
+        ConnectionResult result = transaction.execute(status -> {
+            User user = lockUser(userId);
+            if (user == null || !user.canAuthenticate()) {
+                return null;
+            }
+            Session session = new Session(UUID.randomUUID().toString(), userId, user.getName());
             entityManager.persist(new PresenceSession(session.leaseId(), session.userId(), Instant.now().plus(SESSION_LEASE)));
             return new ConnectionResult(session, markOnline(user));
-        }).orElse(null));
+        });
         if (result == null) {
             return false;
         }
@@ -74,8 +77,8 @@ public class ChatPresenceService {
         return result.becameOnline();
     }
 
-    public synchronized boolean userDisconnected(String username, String sessionId) {
-        Session session = activeSessions.remove(new SessionKey(username, sessionId));
+    public synchronized boolean userDisconnected(String userId, String sessionId) {
+        Session session = activeSessions.remove(new SessionKey(userId, sessionId));
         if (session == null) {
             return false;
         }

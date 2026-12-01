@@ -5,6 +5,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
+import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -16,8 +18,6 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.ImmutableMessageChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.messaging.SessionConnectEvent;
@@ -26,6 +26,7 @@ import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,16 +40,16 @@ class StompCredentialTransportTest {
     @Test
     void successfulAndRejectedConnectionsKeepCredentialsOutOfBrokerEventsLogsAndErrors() throws Exception {
         JwtTokenProvider jwt = mock(JwtTokenProvider.class);
-        UserDetailsService users = mock(UserDetailsService.class);
-        when(jwt.validateToken(AUTHORIZATION)).thenReturn(true, false);
-        when(jwt.getUserNameFromJWT(AUTHORIZATION)).thenReturn("synthetic-user");
-        when(users.loadUserByUsername("synthetic-user"))
-                .thenReturn(new User("synthetic-user", "unused", List.of()));
+        UserRepository users = mock(UserRepository.class);
+        when(jwt.getUserIdFromJWT(AUTHORIZATION)).thenReturn("synthetic-id")
+                .thenThrow(new IllegalArgumentException("invalid token"));
+        when(users.findById("synthetic-id")).thenReturn(Optional.of(
+                User.builder().id("synthetic-id").name("synthetic-user").build()));
 
         StompSubProtocolHandler handler = new StompSubProtocolHandler();
         handler.setErrorHandler(new StompClientErrorHandler());
         ExecutorSubscribableChannel inbound = new ExecutorSubscribableChannel();
-        inbound.addInterceptor(new WebSocketAuthInterceptor(jwt, users));
+        inbound.addInterceptor(new WebSocketAuthInterceptor(jwt, users, null));
         inbound.addInterceptor(new ImmutableMessageChannelInterceptor());
 
         AtomicReference<Message<?>> brokerConnect = new AtomicReference<>();
@@ -65,7 +66,7 @@ class StompCredentialTransportTest {
                 handler.handleMessageToClient(accepted, MessageBuilder.createMessage(new byte[0], ack.getMessageHeaders()));
             } else {
                 StompHeaderAccessor headers = StompHeaderAccessor.wrap(message);
-                assertEquals("synthetic-user", headers.getUser().getName());
+                assertEquals("synthetic-id", headers.getUser().getName());
                 subscribedDestination.set(headers.getDestination());
             }
         });
@@ -90,7 +91,7 @@ class StompCredentialTransportTest {
             assertSecretsAbsent(brokerConnect.get());
             assertSecretsAbsent(connectEvent.get().getMessage());
             assertSecretsAbsent(connectedEvent.get().getMessage());
-            assertEquals("synthetic-user", connectedEvent.get().getUser().getName());
+            assertEquals("synthetic-id", connectedEvent.get().getUser().getName());
             handler.handleMessageFromClient(accepted,
                     new TextMessage("SUBSCRIBE\nid:private\ndestination:/user/queue/chat\n\n\0"), inbound);
 

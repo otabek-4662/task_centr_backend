@@ -3,8 +3,10 @@ package com.taskcenter.config;
 import com.taskcenter.exception.ForbiddenException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import com.taskcenter.service.WorkspaceAuthorizationService;
+import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
@@ -15,11 +17,6 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-
-import java.security.Principal;
 
 @Configuration
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
@@ -28,19 +25,14 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private static final String WORKSPACE_APP_PREFIX = "/app/workspace/";
 
     private final JwtTokenProvider jwtTokenProvider;
-    private final UserDetailsService userDetailsService;
+    private final UserRepository userRepository;
     private final WorkspaceAuthorizationService workspaceAuthorizationService;
 
-    public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider, UserDetailsService userDetailsService) {
-        this(jwtTokenProvider, userDetailsService, null);
-    }
-
-    @Autowired
     public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider,
-                                    UserDetailsService userDetailsService,
+                                    UserRepository userRepository,
                                     @Autowired(required = false) WorkspaceAuthorizationService workspaceAuthorizationService) {
         this.jwtTokenProvider = jwtTokenProvider;
-        this.userDetailsService = userDetailsService;
+        this.userRepository = userRepository;
         this.workspaceAuthorizationService = workspaceAuthorizationService;
     }
 
@@ -62,25 +54,23 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 // Spring stores the original passcode separately from the masked native header.
                 accessor.removeHeader("stompCredentials");
 
-                if (token != null && jwtTokenProvider.validateToken(token)) {
-                    String username = jwtTokenProvider.getUserNameFromJWT(token);
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-
-                    accessor.setUser(authentication);
-                    if (!originalMutable) {
-                        message = MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
-                    }
-                } else {
+                String userId;
+                try {
+                    userId = jwtTokenProvider.getUserIdFromJWT(token);
+                } catch (JwtException | IllegalArgumentException ex) {
                     throw new IllegalArgumentException("Invalid or missing authentication token");
                 }
+                User user = requireActiveUser(userId);
+                accessor.setUser(new StompAccountAuthentication(user));
+                if (!originalMutable) {
+                    message = MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
+                }
             } else if (StompCommand.SUBSCRIBE.equals(cmd) || StompCommand.SEND.equals(cmd)) {
-                Principal userPrincipal = accessor.getUser();
-                if (userPrincipal == null) {
+                if (!(accessor.getUser() instanceof StompAccountAuthentication authentication)) {
                     throw new IllegalArgumentException("Unauthenticated STOMP session");
                 }
-                validateWorkspaceDestinationAccess(accessor.getDestination(), userPrincipal);
+                User user = requireActiveUser(authentication.getName());
+                validateWorkspaceDestinationAccess(accessor.getDestination(), user);
             }
         }
         return message;
@@ -104,17 +94,17 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         return null;
     }
 
-    private void validateWorkspaceDestinationAccess(String destination, Principal userPrincipal) {
+    private User requireActiveUser(String userId) {
+        return userRepository.findById(userId).filter(User::canAuthenticate)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or inactive STOMP account"));
+    }
+
+    private void validateWorkspaceDestinationAccess(String destination, User domainUser) {
         if (destination == null || workspaceAuthorizationService == null) {
             return;
         }
         String workspaceId = extractWorkspaceId(destination);
         if (workspaceId == null || workspaceId.isBlank()) {
-            return;
-        }
-
-        User domainUser = resolveDomainUser(userPrincipal);
-        if (domainUser == null) {
             return;
         }
 
@@ -139,13 +129,17 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         return slashIdx > 0 ? remainder.substring(0, slashIdx) : remainder;
     }
 
-    private User resolveDomainUser(Principal principal) {
-        if (principal instanceof Authentication auth && auth.getPrincipal() instanceof User user) {
-            return user;
+    private static final class StompAccountAuthentication extends UsernamePasswordAuthenticationToken {
+        private final String userId;
+
+        private StompAccountAuthentication(User user) {
+            super(user, null, user.getAuthorities());
+            this.userId = user.getId();
         }
-        if (principal instanceof User user) {
-            return user;
+
+        @Override
+        public String getName() {
+            return userId;
         }
-        return null;
     }
 }

@@ -160,8 +160,8 @@ class ChatServiceTest {
         assertThat(result.getType()).isEqualTo(ChatMessageType.DIRECT);
         assertThat(result.getRecipientId()).isEqualTo("user-2");
 
-        verify(messagingTemplate).convertAndSendToUser(eq("vali"), eq("/queue/private-chat"), any(ChatMessageDto.class));
-        verify(messagingTemplate).convertAndSendToUser(eq("ali"), eq("/queue/private-chat"), any(ChatMessageDto.class));
+        verify(messagingTemplate).convertAndSendToUser(eq("user-2"), eq("/queue/private-chat"), any(ChatMessageDto.class));
+        verify(messagingTemplate).convertAndSendToUser(eq("user-1"), eq("/queue/private-chat"), any(ChatMessageDto.class));
     }
 
     @Test

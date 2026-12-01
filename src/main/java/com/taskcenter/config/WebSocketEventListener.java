@@ -1,6 +1,7 @@
 package com.taskcenter.config;
 
 import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
 import com.taskcenter.service.ChatPresenceService;
 import com.taskcenter.service.ChatService;
 import org.slf4j.Logger;
@@ -23,42 +24,38 @@ public class WebSocketEventListener {
 
     private final ChatPresenceService presenceService;
     private final ChatService chatService;
+    private final UserRepository userRepository;
 
     public WebSocketEventListener(ChatPresenceService presenceService,
-                                   ChatService chatService) {
+                                   ChatService chatService, UserRepository userRepository) {
         this.presenceService = presenceService;
         this.chatService = chatService;
+        this.userRepository = userRepository;
     }
 
     @EventListener
     public void handleWebSocketConnectListener(SessionConnectedEvent event) {
-        String username = extractUsername(event.getUser());
+        User user = extractUser(event.getUser());
         String sessionId = SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders());
-        if (username != null && sessionId != null && presenceService.userConnected(username, sessionId)) {
-            chatService.broadcastOnlineStatus(username, true);
-            log.info("WebSocket ulandi: {}", username);
+        if (user != null && sessionId != null && presenceService.userConnected(user.getId(), sessionId)) {
+            userRepository.findById(user.getId()).ifPresent(current -> chatService.broadcastOnlineStatus(current.getName(), true));
+            log.info("WebSocket ulandi: {}", user.getId());
         }
     }
 
     @EventListener
     public void handleWebSocketDisconnectListener(SessionDisconnectEvent event) {
-        String username = extractUsername(event.getUser());
-        if (username != null && presenceService.userDisconnected(username, event.getSessionId())) {
-            chatService.broadcastOnlineStatus(username, false);
-            log.info("WebSocket uzildi: {}", username);
+        User user = extractUser(event.getUser());
+        if (user != null && presenceService.userDisconnected(user.getId(), event.getSessionId())) {
+            userRepository.findById(user.getId()).ifPresent(current -> chatService.broadcastOnlineStatus(current.getName(), false));
+            log.info("WebSocket uzildi: {}", user.getId());
         }
     }
 
-    private String extractUsername(java.security.Principal principal) {
-        if (principal == null) {
-            return null;
+    private User extractUser(java.security.Principal principal) {
+        if (principal instanceof UsernamePasswordAuthenticationToken auth && auth.getPrincipal() instanceof User user) {
+            return user;
         }
-        if (principal instanceof UsernamePasswordAuthenticationToken auth) {
-            Object userObj = auth.getPrincipal();
-            if (userObj instanceof User user) {
-                return user.getUsername();
-            }
-        }
-        return principal.getName();
+        return null;
     }
 }

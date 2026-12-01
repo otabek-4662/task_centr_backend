@@ -657,7 +657,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
         btnBrowser.setText("🌐 Brauzerda ochish");
         String browserUrl = miniappBaseUrl + "/app/";
         if (jwtTokenProvider != null) {
-            Optional<User> userOpt = userRepository.findByTelegramChatId(chatId);
+            Optional<User> userOpt = userRepository.findByTelegramChatId(chatId).filter(User::canAuthenticate);
             if (userOpt.isPresent()) {
                 String token = jwtTokenProvider.generateTokenFromUser(userOpt.get());
                 browserUrl += "?token=" + token;

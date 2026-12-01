@@ -49,9 +49,13 @@ public class JwtTokenProvider {
     }
 
     public String generateTokenFromUser(User user) {
+        String userId = user.getId();
+        if (userId == null || userId.isBlank()) {
+            throw new IllegalArgumentException("A persisted user ID is required");
+        }
         return Jwts.builder()
-                .setSubject(user.getName())
-                .claim("id", user.getId())
+                .setSubject(userId)
+                .claim("id", userId)
                 .claim("role", user.getRole().name())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
@@ -59,18 +63,22 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    public String getUserNameFromJWT(String token) {
-        return Jwts.parserBuilder()
+    public String getUserIdFromJWT(String token) {
+        Claims claims = Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
                 .build()
                 .parseClaimsJws(token)
-                .getBody()
-                .getSubject();
+                .getBody();
+        // Existing tokens use a mutable name as their subject. Only the signed ID binds the account.
+        if (!(claims.get("id") instanceof String userId) || userId.isBlank() || claims.getExpiration() == null) {
+            throw new MalformedJwtException("JWT must contain a user ID and expiration");
+        }
+        return userId;
     }
 
     public boolean validateToken(String authToken) {
         try {
-            Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
+            getUserIdFromJWT(authToken);
             return true;
         } catch (JwtException | IllegalArgumentException ex) {
             // Invalid, malformed or empty token
@@ -78,17 +86,4 @@ public class JwtTokenProvider {
         }
     }
 
-    public boolean isExpiredToken(String authToken) {
-        if (authToken == null || authToken.isBlank()) {
-            return false;
-        }
-        try {
-            Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
-            return false;
-        } catch (ExpiredJwtException ex) {
-            return true;
-        } catch (Exception ex) {
-            return false;
-        }
-    }
 }

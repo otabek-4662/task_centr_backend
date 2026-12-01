@@ -93,7 +93,7 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
 
             // Agar allaqachon autentifikatsiya qilinmagan bo'lsa, bazadan userni topib SecurityContext ga joylaymiz
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                Optional<User> userOpt = userRepository.findByTelegramChatId(telegramId);
+                Optional<User> userOpt = userRepository.findByTelegramChatId(telegramId).filter(User::canAuthenticate);
 
                 if (userOpt.isPresent()) {
                     User user = userOpt.get();

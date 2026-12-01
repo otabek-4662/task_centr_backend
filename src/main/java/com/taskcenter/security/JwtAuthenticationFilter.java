@@ -1,5 +1,8 @@
 package com.taskcenter.security;
 
+import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,17 +11,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.security.SignatureException;
 
 import java.io.IOException;
 
@@ -28,12 +26,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtTokenProvider tokenProvider;
-    private final UserDetailsService userDetailsService;
+    private final UserRepository userRepository;
 
     public JwtAuthenticationFilter(JwtTokenProvider tokenProvider,
-                                   UserDetailsService userDetailsService) {
+                                   UserRepository userRepository) {
         this.tokenProvider = tokenProvider;
-        this.userDetailsService = userDetailsService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -44,32 +42,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jwt = getJwtFromRequest(request);
 
             if (StringUtils.hasText(jwt)) {
-                if (tokenProvider.validateToken(jwt)) {
-                    String name = tokenProvider.getUserNameFromJWT(jwt);
-
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(name);
+                String userId = tokenProvider.getUserIdFromJWT(jwt);
+                User user = userRepository.findById(userId).filter(User::canAuthenticate).orElse(null);
+                if (user != null) {
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                            userDetails, null, userDetails.getAuthorities());
+                            user, null, user.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
                     SecurityContextHolder.getContext().setAuthentication(authentication);
-                } else if (tokenProvider.isExpiredToken(jwt)) {
-                    log.warn("JWT token muddati tugagan");
-                    request.setAttribute("token_expired", true);
                 }
             }
         } catch (ExpiredJwtException ex) {
             log.warn("JWT token muddati tugagan: {}", ex.getMessage());
             request.setAttribute("token_expired", true);
             request.setAttribute("jwt_exception", ex);
-        } catch (MalformedJwtException ex) {
-            log.warn("JWT token formati noto'g'ri: {}", ex.getMessage());
-            request.setAttribute("jwt_exception", ex);
-        } catch (SignatureException ex) {
-            log.warn("JWT token imzosi yaroqsiz: {}", ex.getMessage());
-            request.setAttribute("jwt_exception", ex);
-        } catch (UsernameNotFoundException ex) {
-            log.warn("JWT dagi foydalanuvchi topilmadi: {}", ex.getMessage());
+        } catch (JwtException | IllegalArgumentException ex) {
             request.setAttribute("jwt_exception", ex);
         } catch (Exception ex) {
             log.error("JWT autentifikatsiyada kutilmagan xatolik: {}", ex.getMessage(), ex);

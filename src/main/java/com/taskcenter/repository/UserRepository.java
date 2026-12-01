@@ -20,8 +20,13 @@ public interface UserRepository extends JpaRepository<User, String> {
     Optional<User> findByName(String name);
     Optional<User> findByEmail(String email);
     boolean existsByName(String name);
+    boolean existsByIdAndDeletedAtIsNull(String userId);
     Optional<User> findByTelegramLinkToken(String token);
     Optional<User> findByTelegramChatId(Long chatId);
+
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM users WHERE telegram_chat_id = :chatId AND deleted_at IS NOT NULL)",
+            nativeQuery = true)
+    boolean existsDeletedTelegramAccount(@Param("chatId") Long chatId);
     Optional<User> findByCalendarToken(String calendarToken);
 
     @Query("SELECT u FROM User u WHERE LOWER(u.name) = LOWER(:query) OR LOWER(u.email) = LOWER(:query)")
