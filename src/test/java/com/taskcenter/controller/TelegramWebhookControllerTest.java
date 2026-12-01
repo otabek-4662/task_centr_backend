@@ -4,6 +4,9 @@ import com.taskcenter.service.TelegramBotService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -62,16 +65,24 @@ class TelegramWebhookControllerTest {
         verify(telegramBotService, never()).onUpdateReceived(any());
     }
 
-    @Test
-    void handleTelegramUpdate_noSecretConfigured_allowsRequest() throws Exception {
-        TelegramWebhookController noSecretController = new TelegramWebhookController(telegramBotService, "");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void handleTelegramUpdate_noSecretConfigured_returns401(String configuredSecret) throws Exception {
+        TelegramWebhookController noSecretController = new TelegramWebhookController(telegramBotService, configuredSecret);
         MockMvc noSecretMvc = MockMvcBuilders.standaloneSetup(noSecretController).build();
 
         noSecretMvc.perform(post("/api/webhooks/telegram")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"update_id\": 10001}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
 
-        verify(telegramBotService, times(1)).onUpdateReceived(any(Update.class));
+        noSecretMvc.perform(post("/api/webhooks/telegram")
+                        .header("X-Telegram-Bot-Api-Secret-Token", "unexpected-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\": 10001}"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(telegramBotService);
     }
 }

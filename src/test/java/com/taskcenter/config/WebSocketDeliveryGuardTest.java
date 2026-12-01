@@ -33,14 +33,14 @@ class WebSocketDeliveryGuardTest {
 
         Message<?> publicMessage = delivery("/topic/workspace/project-id");
         Message<?> privateMessage = delivery("/queue/notifications-user-session-id");
-        when(users.existsByIdAndDeletedAtIsNull(account.getId())).thenReturn(true).thenReturn(false);
+        when(users.existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.getId(), 0)).thenReturn(true).thenReturn(false);
         outbound.send(publicMessage);
         outbound.send(privateMessage);
         outbound.send(publicMessage);
 
         verify(client).handleMessage(publicMessage);
         verifyNoMoreInteractions(client);
-        verify(users, times(2)).existsByIdAndDeletedAtIsNull(account.getId());
+        verify(users, times(2)).existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.getId(), 0);
     }
 
     @Test

@@ -21,8 +21,18 @@ public interface UserRepository extends JpaRepository<User, String> {
     Optional<User> findByEmail(String email);
     boolean existsByName(String name);
     boolean existsByIdAndDeletedAtIsNull(String userId);
+    boolean existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(String userId, long authEpoch);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findForSecurityChange(@Param("id") String id);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE users SET blocked = :blocked, auth_epoch = :epoch WHERE id = :id", nativeQuery = true)
+    void updateSecurityState(@Param("id") String id, @Param("blocked") boolean blocked, @Param("epoch") long epoch);
     Optional<User> findByTelegramLinkToken(String token);
     Optional<User> findByTelegramChatId(Long chatId);
+    boolean existsByTelegramChatIdAndBlockedTrue(Long chatId);
 
     @Query(value = "SELECT EXISTS (SELECT 1 FROM users WHERE telegram_chat_id = :chatId AND deleted_at IS NOT NULL)",
             nativeQuery = true)

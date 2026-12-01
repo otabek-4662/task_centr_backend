@@ -40,16 +40,14 @@ public class TelegramAuthController {
     private final com.taskcenter.service.WorkspaceInvitationService workspaceInvitationService;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final com.taskcenter.service.PlatformControlService controls;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public TelegramAuthController(TelegramInitDataValidator validator,
-                                  ObjectMapper mapper,
-                                  UserRepository userRepository,
-                                  JwtTokenProvider tokenProvider,
-                                  AuthService authService,
+    public TelegramAuthController(TelegramInitDataValidator validator, ObjectMapper mapper, UserRepository userRepository,
+                                  JwtTokenProvider tokenProvider, AuthService authService,
                                   com.taskcenter.service.WorkspaceInvitationService workspaceInvitationService,
-                                  PasswordEncoder passwordEncoder,
-                                  ApplicationEventPublisher eventPublisher) {
+                                  PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
+                                  com.taskcenter.service.PlatformControlService controls) {
         this.validator = validator;
         this.mapper = mapper;
         this.userRepository = userRepository;
@@ -58,6 +56,19 @@ public class TelegramAuthController {
         this.workspaceInvitationService = workspaceInvitationService;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
+        this.controls = controls;
+    }
+
+    public TelegramAuthController(TelegramInitDataValidator validator,
+                                  ObjectMapper mapper,
+                                  UserRepository userRepository,
+                                  JwtTokenProvider tokenProvider,
+                                  AuthService authService,
+                                  com.taskcenter.service.WorkspaceInvitationService workspaceInvitationService,
+                                  PasswordEncoder passwordEncoder,
+                                  ApplicationEventPublisher eventPublisher) {
+        this(validator, mapper, userRepository, tokenProvider, authService, workspaceInvitationService,
+                passwordEncoder, eventPublisher, null);
     }
 
     public TelegramAuthController(TelegramInitDataValidator validator,
@@ -143,6 +154,9 @@ public class TelegramAuthController {
         if (u == null) {
             if (userRepository.existsDeletedTelegramAccount(telegramId)) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Foydalanuvchi hisobi faol emas");
+            }
+            if (controls != null && !controls.enabled(com.taskcenter.model.PlatformSetting.Key.REGISTRATION)) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Registratsiya vaqtincha o‘chirilgan");
             }
             String username = user.has("username") && !user.get("username").isNull()
                     ? user.get("username").asText().trim() : null;

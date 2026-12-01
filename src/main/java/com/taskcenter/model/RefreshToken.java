@@ -17,6 +17,9 @@ public class RefreshToken {
     @Column(name = "user_id", nullable = false)
     private String userId;
 
+    @Column(nullable = false)
+    private long authEpoch;
+
     @Column(nullable = false, unique = true)
     private String token;
 

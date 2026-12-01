@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskcenter.dto.ApiResponse;
 import com.taskcenter.model.User;
+import com.taskcenter.model.PlatformSetting.Key;
+import com.taskcenter.service.PlatformControlService;
 import com.taskcenter.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -46,13 +48,21 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
     private final TelegramInitDataValidator validator;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final PlatformControlService controls;
 
     public TelegramWebAppAuthFilter(TelegramInitDataValidator validator,
                                     UserRepository userRepository,
                                     ObjectMapper objectMapper) {
+        this(validator, userRepository, objectMapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TelegramWebAppAuthFilter(TelegramInitDataValidator validator, UserRepository userRepository,
+                                    ObjectMapper objectMapper, PlatformControlService controls) {
         this.validator = validator;
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
+        this.controls = controls;
     }
 
     @Override
@@ -60,6 +70,15 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String initData = extractInitData(request);
+
+        if (StringUtils.hasText(initData) && controls != null && !controls.enabled(Key.TELEGRAM)) {
+            if (SecurityContextHolder.getContext().getAuthentication() != null) {
+                filterChain.doFilter(request, response);
+            } else {
+                rejectUnauthorized(request, response, "Telegram autentifikatsiyasi vaqtincha o‘chirilgan");
+            }
+            return;
+        }
 
         // Agar so'rovda Telegram initData berilmagan bo'lsa, keyingi filtrlarga (masalan, JWT ga) uzatamiz
         if (!StringUtils.hasText(initData)) {

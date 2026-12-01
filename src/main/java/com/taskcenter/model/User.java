@@ -102,6 +102,12 @@ public class User implements UserDetails {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    @Column(nullable = false, updatable = false)
+    private boolean blocked;
+
+    @Column(nullable = false, updatable = false)
+    private long authEpoch;
+
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt;
 
@@ -135,7 +141,7 @@ public class User implements UserDetails {
     @Override
     public boolean isAccountNonExpired() { return true; }
     @Override
-    public boolean isAccountNonLocked() { return true; }
+    public boolean isAccountNonLocked() { return !blocked; }
     @Override
     public boolean isCredentialsNonExpired() { return true; }
     @Override

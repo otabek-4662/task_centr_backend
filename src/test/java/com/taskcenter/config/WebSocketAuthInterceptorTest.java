@@ -152,11 +152,31 @@ class WebSocketAuthInterceptorTest {
         var principal = connect(user);
 
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/user/queue/notifications");
         accessor.setUser(principal);
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
+    }
+
+    @Test
+    void preSend_rejectsPatternsAndDirectBrokerAccess() {
+        User user = User.builder().id("user-1").name("testuser").build();
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        var principal = connect(user);
+
+        assertDestinationRejected(principal, StompCommand.SUBSCRIBE, "/topic/{pattern}");
+        assertDestinationRejected(principal, StompCommand.SUBSCRIBE, "/queue/private-chat");
+        assertDestinationRejected(principal, StompCommand.SEND, "/topic/public-chat");
+    }
+
+    private void assertDestinationRejected(java.security.Principal principal, StompCommand command, String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        accessor.setDestination(destination);
+        accessor.setUser(principal);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+        assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(message, messageChannel));
     }
 
     @Test

@@ -45,10 +45,23 @@ public class JwtTokenProvider {
 
     public String generateToken(Authentication authentication) {
         User userPrincipal = (User) authentication.getPrincipal();
-        return generateTokenFromUser(userPrincipal);
+        return issueToken(userPrincipal, authentication.isAuthenticated());
     }
 
     public String generateTokenFromUser(User user) {
+        return issueToken(user, false);
+    }
+
+    public boolean isPasswordAuthenticated(String token) {
+        return Boolean.TRUE.equals(readClaims(token).get("password_authenticated"));
+    }
+
+    public boolean matchesAuthEpoch(String token, User user) {
+        if (user.getAuthEpoch() == 0) return true;
+        return Long.valueOf(user.getAuthEpoch()).equals(readClaims(token).get("auth_epoch", Long.class));
+    }
+
+    private String issueToken(User user, boolean passwordAuthenticated) {
         String userId = user.getId();
         if (userId == null || userId.isBlank()) {
             throw new IllegalArgumentException("A persisted user ID is required");
@@ -57,6 +70,8 @@ public class JwtTokenProvider {
                 .setSubject(userId)
                 .claim("id", userId)
                 .claim("role", user.getRole().name())
+                .claim("password_authenticated", passwordAuthenticated)
+                .claim("auth_epoch", user.getAuthEpoch())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
@@ -64,16 +79,16 @@ public class JwtTokenProvider {
     }
 
     public String getUserIdFromJWT(String token) {
-        Claims claims = Jwts.parserBuilder()
-                .setSigningKey(getSigningKey())
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
+        Claims claims = readClaims(token);
         // Existing tokens use a mutable name as their subject. Only the signed ID binds the account.
         if (!(claims.get("id") instanceof String userId) || userId.isBlank() || claims.getExpiration() == null) {
             throw new MalformedJwtException("JWT must contain a user ID and expiration");
         }
         return userId;
+    }
+
+    private Claims readClaims(String token) {
+        return Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(token).getBody();
     }
 
     public boolean validateToken(String authToken) {

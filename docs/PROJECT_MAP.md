@@ -2,7 +2,7 @@
 
 > Ushbu hujjat loyihadagi barcha JPA Entitylar, Controllerlar, Servislar, Repositoriylar va Flyway migratsiyalarining to'liq xaritasini o'z ichiga oladi.
 
-## 1. JPA Entitylar (`model/*.java`) — Jami: 41 ta
+## 1. JPA Entitylar (`model/*.java`) — Jami: 43 ta
 
 - `Attachment.java`
 - `BoardColumn.java`
@@ -24,6 +24,8 @@
 - `Notification.java`
 - `PasswordResetToken.java`
 - `PendingTelegramChatInvite.java`
+- `PlatformAuditEntry.java`
+- `PlatformSetting.java`
 - `PresenceSession.java`
 - `Priority.java`
 - `RecurrenceRule.java`
@@ -46,7 +48,7 @@
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 35 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 36 ta
 
 - `AdminController.java`
 - `AttachmentController.java`
@@ -67,6 +69,7 @@
 - `GlobalExceptionHandler.java`
 - `LabelController.java`
 - `NotificationController.java`
+- `PlatformControlController.java`
 - `ReportController.java`
 - `SprintController.java`
 - `TaskActivityController.java`
@@ -84,7 +87,7 @@
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 38 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 39 ta
 
 - `AdminService.java`
 - `AttachmentService.java`
@@ -105,6 +108,7 @@
 - `InvitationCleanupService.java`
 - `LabelService.java`
 - `NotificationService.java`
+- `PlatformControlService.java`
 - `RecurringTaskService.java`
 - `ReportService.java`
 - `SprintService.java`
@@ -125,7 +129,7 @@
 - `WorkspaceMemberService.java`
 - `WorkspaceService.java`
 
-## 4. Repositoriylar (`repository/*.java`) — Jami: 27 ta
+## 4. Repositoriylar (`repository/*.java`) — Jami: 29 ta
 
 - `AttachmentRepository.java`
 - `ChatMessageRepository.java`
@@ -140,6 +144,8 @@
 - `NotificationRepository.java`
 - `PasswordResetTokenRepository.java`
 - `PendingTelegramChatInviteRepository.java`
+- `PlatformAuditRepository.java`
+- `PlatformSettingRepository.java`
 - `RefreshTokenRepository.java`
 - `SprintRepository.java`
 - `TaskActivityRepository.java`
@@ -155,7 +161,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 60 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 61 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -216,4 +222,5 @@
 - `V63__pomodoro_recurring_dependencies_groups_ical.sql`
 - `V64__create_user_contacts_table.sql`
 - `V65__create_user_presence_sessions.sql`
+- `V66__platform_control.sql`
 - `V6__add_optimistic_locking.sql`

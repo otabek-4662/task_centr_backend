@@ -3,9 +3,11 @@ package com.taskcenter.config;
 import com.taskcenter.exception.ForbiddenException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.User;
+import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import com.taskcenter.service.WorkspaceAuthorizationService;
+import com.taskcenter.service.PlatformControlService;
 import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
@@ -27,13 +29,21 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final WorkspaceAuthorizationService workspaceAuthorizationService;
+    private final PlatformControlService controls;
 
     public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider,
                                     UserRepository userRepository,
-                                    @Autowired(required = false) WorkspaceAuthorizationService workspaceAuthorizationService) {
+                                    WorkspaceAuthorizationService workspaceAuthorizationService) {
+        this(jwtTokenProvider, userRepository, workspaceAuthorizationService, null);
+    }
+
+    @Autowired
+    public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider, UserRepository userRepository,
+                                    WorkspaceAuthorizationService workspaceAuthorizationService, PlatformControlService controls) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
         this.workspaceAuthorizationService = workspaceAuthorizationService;
+        this.controls = controls;
     }
 
     @Override
@@ -61,16 +71,33 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                     throw new IllegalArgumentException("Invalid or missing authentication token");
                 }
                 User user = requireActiveUser(userId);
+                if (user.getAuthEpoch() != 0 && !jwtTokenProvider.matchesAuthEpoch(token, user)) {
+                    throw new IllegalArgumentException("Revoked STOMP session");
+                }
                 accessor.setUser(new StompAccountAuthentication(user));
                 if (!originalMutable) {
                     message = MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
                 }
             } else if (StompCommand.SUBSCRIBE.equals(cmd) || StompCommand.SEND.equals(cmd)) {
+                if (controls != null && controls.enabled(Key.MAINTENANCE)) {
+                    throw new IllegalArgumentException("Platform is in maintenance mode");
+                }
                 if (!(accessor.getUser() instanceof StompAccountAuthentication authentication)) {
                     throw new IllegalArgumentException("Unauthenticated STOMP session");
                 }
                 User user = requireActiveUser(authentication.getName());
-                validateWorkspaceDestinationAccess(accessor.getDestination(), user);
+                if (user.getAuthEpoch() != authentication.authEpoch) {
+                    throw new IllegalArgumentException("Revoked STOMP session");
+                }
+                String destination = accessor.getDestination();
+                if (destination == null || destination.indexOf('*') >= 0 || destination.indexOf('?') >= 0
+                        || destination.indexOf('{') >= 0 || destination.indexOf('}') >= 0
+                        || (cmd == StompCommand.SEND && !destination.startsWith("/app/"))
+                        || (cmd == StompCommand.SUBSCRIBE && !destination.startsWith("/topic/")
+                        && !destination.startsWith("/user/queue/"))) {
+                    throw new IllegalArgumentException("Invalid STOMP destination");
+                }
+                validateWorkspaceDestinationAccess(destination, user);
             }
         }
         return message;
@@ -131,10 +158,12 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     private static final class StompAccountAuthentication extends UsernamePasswordAuthenticationToken {
         private final String userId;
+        private final long authEpoch;
 
         private StompAccountAuthentication(User user) {
             super(user, null, user.getAuthorities());
             this.userId = user.getId();
+            this.authEpoch = user.getAuthEpoch();
         }
 
         @Override

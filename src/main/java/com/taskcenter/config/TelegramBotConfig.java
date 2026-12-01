@@ -79,16 +79,18 @@ public class TelegramBotConfig implements DisposableBean {
     public TelegramBotsApi telegramBotsApi(TelegramBotService telegramBotService) {
         String effectiveWebhookUrl = resolveEffectiveWebhookUrl();
         if (effectiveWebhookUrl != null && !effectiveWebhookUrl.isBlank()) {
+            String normalizedSecret = webhookSecret == null ? "" : webhookSecret.trim();
+            if (normalizedSecret.isBlank()) {
+                log.error("Telegram webhook ro'yxatdan o'tkazilmadi: TELEGRAM_BOT_WEBHOOK_SECRET sozlanmagan.");
+                return null;
+            }
             log.info("Telegram Bot Webhook rejimida: {}. Long-polling (DefaultBotSession) va DB advisory lock o'chirildi.", effectiveWebhookUrl);
             try {
-                SetWebhook.SetWebhookBuilder builder = SetWebhook.builder().url(effectiveWebhookUrl);
-                if (webhookSecret != null && !webhookSecret.isBlank()) {
-                    builder.secretToken(webhookSecret.trim());
-                }
-                telegramBotService.execute(builder.build());
+                telegramBotService.execute(SetWebhook.builder().url(effectiveWebhookUrl)
+                        .secretToken(normalizedSecret).build());
                 log.info("Telegram Bot Webhook muvaffaqiyatli o'rnatildi: {}", effectiveWebhookUrl);
             } catch (TelegramApiException e) {
-                log.warn("Telegram Webhook o'rnatishda xatolik: {}", e.getMessage());
+                log.warn("Telegram Webhook o'rnatishda xatolik: {}", e.getClass().getSimpleName());
             }
             return null;
         }

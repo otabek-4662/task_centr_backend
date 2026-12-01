@@ -41,9 +41,12 @@ class AdminControllerTest {
     @MockBean
     private AdminService adminService;
 
+    @MockBean
+    private com.taskcenter.service.PlatformControlService controls;
+
     @Test
-    @DisplayName("Admin dashboard stats - ROLE_ADMIN uchun 200 qaytadi")
-    @WithMockUser(roles = "ADMIN")
+    @DisplayName("Admin dashboard stats - ROLE_SUPER_ADMIN uchun 200 qaytadi")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void getDashboardStats_asAdmin_returns200() throws Exception {
         AdminDashboardStatsDto stats = AdminDashboardStatsDto.builder()
                 .totalUsers(120)
@@ -78,7 +81,7 @@ class AdminControllerTest {
 
     @Test
     @DisplayName("Foydalanuvchilar ro'yxati - sahifalash bilan 200 qaytadi")
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void getUsers_asAdmin_returnsList() throws Exception {
         AdminUserDto userDto = AdminUserDto.builder()
                 .id("u-1")
@@ -101,7 +104,7 @@ class AdminControllerTest {
 
     @Test
     @DisplayName("Foydalanuvchi rolini ADMIN ga o'zgartirish")
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void updateUserRole_asAdmin_updatesSuccessfully() throws Exception {
         AdminUserRoleRequest request = AdminUserRoleRequest.builder()
                 .role(User.Role.ADMIN)
@@ -124,7 +127,7 @@ class AdminControllerTest {
 
     @Test
     @DisplayName("Ish maydonlari ro'yxati - 200 OK")
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void getWorkspaces_asAdmin_returnsWorkspaces() throws Exception {
         AdminWorkspaceDto ws = AdminWorkspaceDto.builder()
                 .id("ws-1")
@@ -145,7 +148,7 @@ class AdminControllerTest {
 
     @Test
     @DisplayName("Telegram orqali ommaviy xabarnoma (Broadcast) yuborish")
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void broadcastTelegramMessage_asAdmin_returnsDeliveryStats() throws Exception {
         AdminBroadcastRequest request = AdminBroadcastRequest.builder()
                 .message("Tizimda muhim yangilanish o'tkazildi!")
@@ -170,8 +173,8 @@ class AdminControllerTest {
     }
 
     @Test
-    @DisplayName("Platforma audit jurnali (Audit Logs) - ROLE_ADMIN uchun 200 qaytadi")
-    @WithMockUser(roles = "ADMIN")
+    @DisplayName("Platforma audit jurnali (Audit Logs) - ROLE_SUPER_ADMIN uchun 200 qaytadi")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void getAuditLogs_asAdmin_returnsAuditLogs() throws Exception {
         com.taskcenter.dto.TaskActivityDto act = com.taskcenter.dto.TaskActivityDto.builder()
                 .id("act-1")
@@ -196,7 +199,7 @@ class AdminControllerTest {
 
     @Test
     @DisplayName("Barcha keshlarni tozalash (Cache Evict)")
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(roles = "SUPER_ADMIN")
     void evictAllCaches_asAdmin_callsService() throws Exception {
         mockMvc.perform(post("/api/admin/cache/evict"))
                 .andExpect(status().isOk())

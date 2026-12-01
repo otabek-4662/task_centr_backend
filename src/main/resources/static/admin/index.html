@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>CHOYLASHAMIZ · Boshqaruv</title>
+  <link rel="stylesheet" href="/admin/panel.css">
+  <script defer src="/admin/panel.js"></script>
+</head>
+<body>
+  <header><a href="/admin">CHOYLASHAMIZ</a><span>Boshqaruv</span><button id="logout" hidden>Chiqish</button></header>
+  <main>
+    <p id="message" role="status" aria-live="polite" hidden></p>
+    <form id="login" class="login" method="post">
+      <h1>Administrator kirishi</h1>
+      <label>Login <input name="name" autocomplete="username" required></label>
+      <label>Parol <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Kirish</button>
+    </form>
+    <div id="panel" hidden>
+      <nav aria-label="Boshqaruv bo‘limlari">
+        <button data-view="dashboard">Umumiy</button><button data-view="users">Foydalanuvchilar</button>
+        <button data-view="workspaces">Ish maydonlari</button><button data-view="flags">Sozlamalar</button>
+        <button data-view="audit">Audit</button><a href="/swagger-ui/index.html?urls.primaryName=admin">Admin Swagger</a>
+      </nav>
+      <section id="view" aria-label="Bo‘lim mazmuni"></section>
+    </div>
+  </main>
+</body>
+</html>

@@ -44,12 +44,24 @@ class TelegramBotConfigTest {
     void telegramBotsApi_withWebhookError_handlesGracefully() throws Exception {
         TelegramBotConfig config = new TelegramBotConfig();
         ReflectionTestUtils.setField(config, "webhookUrl", "https://api.taskcenter.uz/api/webhooks/telegram");
+        ReflectionTestUtils.setField(config, "webhookSecret", "synthetic-secret");
 
         doThrow(new TelegramApiException("Network error")).when(telegramBotService).execute(any(SetWebhook.class));
 
         TelegramBotsApi botsApi = config.telegramBotsApi(telegramBotService);
         assertNull(botsApi);
         verify(telegramBotService, times(1)).execute(any(SetWebhook.class));
+    }
+
+    @Test
+    void telegramBotsApi_withoutWebhookSecret_doesNotRegisterWebhook() {
+        TelegramBotConfig config = new TelegramBotConfig();
+        ReflectionTestUtils.setField(config, "webhookUrl", "https://api.taskcenter.uz/api/webhooks/telegram");
+        ReflectionTestUtils.setField(config, "webhookSecret", " ");
+
+        assertNull(config.telegramBotsApi(telegramBotService));
+
+        verifyNoInteractions(telegramBotService);
     }
 
     @Test

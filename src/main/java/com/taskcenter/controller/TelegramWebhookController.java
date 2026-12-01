@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.telegram.telegrambots.meta.api.objects.Update;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 @Slf4j
 @Hidden
 @Tag(name = "Telegram Webhook", description = "Telegram Bot webhook so'rovlarini qabul qilish")
@@ -25,7 +28,7 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 public class TelegramWebhookController {
 
     private final TelegramBotService telegramBotService;
-    private final String expectedSecret;
+    private final byte[] expectedSecret;
     private final org.springframework.core.task.TaskExecutor taskExecutor;
 
     public TelegramWebhookController(
@@ -40,7 +43,8 @@ public class TelegramWebhookController {
             @Value("${telegram.bot.webhook-secret:}") String expectedSecret,
             org.springframework.core.task.TaskExecutor taskExecutor) {
         this.telegramBotService = telegramBotService;
-        this.expectedSecret = expectedSecret;
+        String normalizedSecret = expectedSecret == null ? "" : expectedSecret.trim();
+        this.expectedSecret = normalizedSecret.isBlank() ? null : normalizedSecret.getBytes(StandardCharsets.UTF_8);
         this.taskExecutor = taskExecutor;
     }
 
@@ -54,11 +58,9 @@ public class TelegramWebhookController {
             @RequestHeader(value = "X-Telegram-Bot-Api-Secret-Token", required = false) String secretToken,
             @RequestBody Update update) {
 
-        if (expectedSecret != null && !expectedSecret.isBlank()) {
-            if (secretToken == null || !expectedSecret.trim().equals(secretToken.trim())) {
-                log.warn("Telegram Webhook xavfsizlik xatosi: noto'g'ri secret token");
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-            }
+        if (expectedSecret == null || secretToken == null
+                || !MessageDigest.isEqual(expectedSecret, secretToken.getBytes(StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
         if (update != null) {

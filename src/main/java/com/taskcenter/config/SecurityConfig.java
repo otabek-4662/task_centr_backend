@@ -226,6 +226,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/**", "/api/auth/**", "/api/webhooks/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/config/public", "/favicon.ico", "/api/invitations/*", "/api/calendar/feed/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/admin", "/admin/", "/admin/index.html", "/admin/panel.js", "/admin/panel.css").permitAll()
                     .requestMatchers("/favicon.ico", "/ws/**").permitAll();
 
                 // Swagger UI va OpenAPI hujjatlari agar yoqilgan bo'lsa ochiq bo'ladi (default true)
@@ -245,7 +246,7 @@ public class SecurityConfig {
                 authz
                     .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                     .requestMatchers("/actuator/metrics/**", "/actuator/prometheus").hasRole("ADMIN")
-                    .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                    .requestMatchers("/api/admin/**").hasRole("SUPER_ADMIN")
                     // Admin only endpoints (workspaceId parametri berilmaganda faqat admin ko'ra oladi)
                     .requestMatchers(request -> "GET".equalsIgnoreCase(request.getMethod())
                             && ("/api/users".equals(request.getRequestURI()) || "/api/users".equals(request.getServletPath()))

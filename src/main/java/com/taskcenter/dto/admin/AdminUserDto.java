@@ -17,6 +17,7 @@ public class AdminUserDto {
     private String fullName;
     private String email;
     private String role;
+    private boolean blocked;
     private Long telegramChatId;
     private boolean telegramLinked;
     private LocalDateTime lastSeenAt;

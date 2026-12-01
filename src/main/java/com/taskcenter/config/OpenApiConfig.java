@@ -16,6 +16,11 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class OpenApiConfig {
+    @Bean
+    public org.springdoc.core.models.GroupedOpenApi adminOpenApi(OpenApiCustomizer customizer) {
+        return org.springdoc.core.models.GroupedOpenApi.builder().group("admin").pathsToMatch("/api/admin/**")
+                .addOpenApiCustomizer(customizer).build();
+    }
 
     @Bean
     public OpenAPI customOpenAPI(@Value("${spring.profiles.active:local}") String activeProfile) {

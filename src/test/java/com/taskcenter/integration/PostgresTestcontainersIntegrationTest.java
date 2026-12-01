@@ -238,7 +238,7 @@ class PostgresTestcontainersIntegrationTest {
 
     @Test
     void migrationAtV64ValidatesAndRejectsChangedChecksum() {
-        assertEquals("65", flyway.info().current().getVersion().getVersion());
+        assertEquals("66", flyway.info().current().getVersion().getVersion());
         assertEquals(0, flyway.migrate().migrationsExecuted);
         int checksum = jdbcTemplate.queryForObject(
                 "SELECT checksum FROM flyway_schema_history WHERE version = '64'", Integer.class);
@@ -397,6 +397,10 @@ class PostgresTestcontainersIntegrationTest {
         Integer revokedColCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'refresh_tokens' AND column_name = 'revoked'", Integer.class);
         assertEquals(1, revokedColCount, "refresh_tokens.revoked ustuni PostgreSQL da mavjud bo'lishi kerak");
+
+        assertEquals(5, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM platform_settings", Integer.class));
+        assertEquals(Boolean.FALSE, jdbcTemplate.queryForObject(
+                "SELECT enabled FROM platform_settings WHERE name = 'MAINTENANCE'", Boolean.class));
     }
 
     @Test

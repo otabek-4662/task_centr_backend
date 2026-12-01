@@ -167,3 +167,9 @@
 | 163 | Workspace Members | `POST` | `/api/workspaces/{workspaceId}/members` | `inviteWorkspaceMember` | Workspace ga yangi a'zo taklif qilish / qo'shish | ✅ Faol |
 | 164 | Workspace Members | `DELETE` | `/api/workspaces/{workspaceId}/members/{userId}` | `removeWorkspaceMember` | Workspace a'zosini chiqarib yuborish yoki jamoani tark etish | ✅ Faol |
 | 165 | Workspace Members | `PATCH` | `/api/workspaces/{workspaceId}/members/{userId}` | `updateWorkspaceMemberRole` | Workspace a'zosining rolini o'zgartirish | ✅ Faol |
+| 166 | platform-control-controller | `GET` | `/api/admin/control/audit` | `audit` | - | ✅ Faol |
+| 167 | platform-control-controller | `GET` | `/api/admin/control/flags` | `flags` | - | ✅ Faol |
+| 168 | platform-control-controller | `PUT` | `/api/admin/control/flags/{key}` | `flag` | - | ✅ Faol |
+| 169 | platform-control-controller | `GET` | `/api/admin/control/health` | `health` | - | ✅ Faol |
+| 170 | platform-control-controller | `PUT` | `/api/admin/control/users/{id}/blocked` | `block` | - | ✅ Faol |
+| 171 | platform-control-controller | `POST` | `/api/admin/control/workspaces/{id}/remove` | `removeWorkspace` | - | ✅ Faol |

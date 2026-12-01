@@ -81,8 +81,15 @@ public class AuthService {
     }
 
     public String createRefreshToken(String userId) {
+        User user = userRepository.findById(userId).filter(User::canAuthenticate)
+                .orElseThrow(() -> new ForbiddenException("Foydalanuvchi hisobi faol emas"));
+        return createRefreshToken(user);
+    }
+
+    private String createRefreshToken(User user) {
         RefreshToken refreshToken = RefreshToken.builder()
-                .userId(userId)
+                .userId(user.getId())
+                .authEpoch(user.getAuthEpoch())
                 .token(UUID.randomUUID().toString())
                 .expiryDate(LocalDateTime.now().plusDays(30))
                 .build();
@@ -163,7 +170,7 @@ public class AuthService {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         String jwt = tokenProvider.generateToken(authentication);
-        String refreshToken = createRefreshToken(savedUser.getId());
+        String refreshToken = createRefreshToken(savedUser);
 
         return new AuthResponse(jwt, refreshToken, AuthResponse.UserDto.fromEntity(savedUser));
     }
@@ -188,7 +195,7 @@ public class AuthService {
 
         String jwt = tokenProvider.generateToken(authentication);
         User user = getUserByNameOrEmail(request.getName());
-        String refreshToken = createRefreshToken(user.getId());
+        String refreshToken = createRefreshToken(user);
 
         return new AuthResponse(jwt, refreshToken, AuthResponse.UserDto.fromEntity(user));
     }
@@ -220,7 +227,7 @@ public class AuthService {
 
         User user = userRepository.findById(token.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-        if (!user.canAuthenticate()) {
+        if (!user.canAuthenticate() || token.getAuthEpoch() != user.getAuthEpoch()) {
             throw new ForbiddenException("Foydalanuvchi hisobi faol emas");
         }
 
@@ -231,6 +238,7 @@ public class AuthService {
 
         RefreshToken newRefreshToken = RefreshToken.builder()
                 .userId(user.getId())
+                .authEpoch(user.getAuthEpoch())
                 .token(newRefreshTokenStr)
                 .expiryDate(LocalDateTime.now().plusDays(30))
                 .revoked(false)

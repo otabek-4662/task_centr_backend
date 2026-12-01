@@ -281,6 +281,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
     @Override
     public void onUpdateReceived(Update update) {
         if (update.hasInlineQuery()) {
+            if (userRepository.existsByTelegramChatIdAndBlockedTrue(update.getInlineQuery().getFrom().getId())) return;
             handleInlineQuery(update.getInlineQuery());
             return;
         }
@@ -290,8 +291,11 @@ public class TelegramBotService extends TelegramLongPollingBot {
                 !"private".equals(update.getCallbackQuery().getMessage().getChat().getType())) {
                 return;
             }
+            if (userRepository.existsByTelegramChatIdAndBlockedTrue(update.getCallbackQuery().getMessage().getChatId())) return;
             handleCallbackQuery(update.getCallbackQuery());
         } else if (update.hasMessage() && update.getMessage().hasText()) {
+            var sender = update.getMessage().getFrom();
+            if (sender != null && userRepository.existsByTelegramChatIdAndBlockedTrue(sender.getId())) return;
             if (update.getMessage().getChat() == null || 
                 !"private".equals(update.getMessage().getChat().getType())) {
                 String grpText = update.getMessage().getText();
@@ -304,6 +308,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
             }
             String text = update.getMessage().getText().trim();
             Long chatId = update.getMessage().getChatId();
+            if (userRepository.existsByTelegramChatIdAndBlockedTrue(chatId)) return;
 
             if (text.startsWith("/start")) {
                 taskCreationStates.remove(chatId);

@@ -1,7 +1,9 @@
 package com.taskcenter.config;
 
 import com.taskcenter.model.User;
+import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.repository.UserRepository;
+import com.taskcenter.service.PlatformControlService;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -23,10 +25,19 @@ import java.util.concurrent.ConcurrentHashMap;
 public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
 
     private final UserRepository userRepository;
-    private final Map<String, String> accountBySession = new ConcurrentHashMap<>();
+    private final PlatformControlService controls;
+    private final Map<String, Account> accountBySession = new ConcurrentHashMap<>();
+
+    private record Account(String id, long authEpoch) {}
 
     public WebSocketDeliveryGuard(UserRepository userRepository) {
+        this(userRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls) {
         this.userRepository = userRepository;
+        this.controls = controls;
     }
 
     @EventListener
@@ -35,7 +46,7 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
         String sessionId = SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders());
         if (sessionId != null && event.getUser() instanceof Authentication authentication
                 && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User user) {
-            accountBySession.put(sessionId, user.getId());
+            accountBySession.put(sessionId, new Account(user.getId(), user.getAuthEpoch()));
         }
     }
 
@@ -51,13 +62,16 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
             return message;
         }
         String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
-        String userId = sessionId == null ? null : accountBySession.get(sessionId);
-        if (userId == null) {
+        Account account = sessionId == null ? null : accountBySession.get(sessionId);
+        if (account == null) {
+            return null;
+        }
+        if (controls != null && controls.enabled(Key.MAINTENANCE)) {
             return null;
         }
         // An existing subscription can receive data without another inbound STOMP frame.
-        if (!userRepository.existsByIdAndDeletedAtIsNull(userId)) {
-            accountBySession.remove(sessionId, userId);
+        if (!userRepository.existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.id(), account.authEpoch())) {
+            accountBySession.remove(sessionId, account);
             return null;
         }
         return message;
