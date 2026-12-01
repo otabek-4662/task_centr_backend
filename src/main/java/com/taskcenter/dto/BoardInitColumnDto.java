@@ -28,6 +28,8 @@ public class BoardInitColumnDto {
     @Schema(description = "Tugallanganlik (Done) ustunimi", example = "false")
     private Boolean isDone;
 
+    private Boolean isDefault;
+
     @Schema(description = "Ustundagi vazifalar maksimal limiti (WIP Limit)", example = "5")
     private Integer wipLimit;
 
@@ -40,6 +42,7 @@ public class BoardInitColumnDto {
                 .title(c.getTitle())
                 .order(c.getOrder())
                 .isDone(c.getIsDone())
+                .isDefault(c.getIsDefault())
                 .wipLimit(c.getWipLimit())
                 .cards(tasks.stream().map(TaskCardDto::fromEntity).collect(Collectors.toList()))
                 .build();

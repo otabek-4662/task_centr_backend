@@ -76,18 +76,6 @@ public class UserController {
         return ApiResponse.success("ok", tasks);
     }
 
-    @Deprecated
-    @Operation(operationId = "getMyAssignedTasksLegacy", summary = "Joriy foydalanuvchiga biriktirilgan vazifalar (eski alias)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend integratsiyasi uchun GET /api/users/me/tasks dan foydalaning.",
-            deprecated = true)
-    @GetMapping("/me/tasks")
-    public ApiResponse<Page<TaskDto>> getMyTasksAlias(
-            @AuthenticationPrincipal User currentUser,
-            @ParameterObject @ModelAttribute TaskFilterRequest filter,
-            @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return getMyTasks(currentUser, filter, pageable);
-    }
-
     @Operation(operationId = "getWorkspaceUsers", summary = "Workspace dagi foydalanuvchilar ro'yxatini olish",
             description = "Berilgan workspace ga a'zo barcha foydalanuvchilar ro'yxatini sahifalab qaytaradi.")
     @GetMapping("/users")

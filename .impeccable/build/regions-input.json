@@ -1,0 +1,484 @@
+{
+  "regions": [
+    {
+      "id": "cosmos",
+      "kind": "image",
+      "pixelBox": {
+        "x": 0,
+        "y": 0,
+        "w": 1672,
+        "h": 941
+      },
+      "note": "Midnight planetary horizons and faceted amethyst slopes behind the workspace",
+      "bleed": true
+    },
+    {
+      "id": "piyola",
+      "kind": "plate",
+      "pixelBox": {
+        "x": 832,
+        "y": 0,
+        "w": 626,
+        "h": 232
+      },
+      "note": "Glazed floral tea bowl, amber steam and elliptic gold violet orbits",
+      "bleed": true
+    },
+    {
+      "id": "brand-icon",
+      "kind": "plate",
+      "pixelBox": {
+        "x": 22,
+        "y": 0,
+        "w": 125,
+        "h": 90
+      },
+      "note": "Miniature tea bowl with gold rim and orbital light",
+      "bleed": true
+    },
+    {
+      "id": "brand",
+      "kind": "text",
+      "pixelBox": {
+        "x": 149,
+        "y": 26,
+        "w": 245,
+        "h": 43
+      },
+      "note": "Three-colour serif wordmark Choylashamiz"
+    },
+    {
+      "id": "title",
+      "kind": "text",
+      "pixelBox": {
+        "x": 413,
+        "y": 117,
+        "w": 282,
+        "h": 47
+      },
+      "note": "Jamoa doskasi, pearl serif with a violet and gold accent"
+    },
+    {
+      "id": "subtitle",
+      "kind": "text",
+      "pixelBox": {
+        "x": 414,
+        "y": 165,
+        "w": 179,
+        "h": 22
+      },
+      "note": "Workspace subtitle"
+    },
+    {
+      "id": "team-icon",
+      "kind": "control",
+      "pixelBox": {
+        "x": 326,
+        "y": 114,
+        "w": 70,
+        "h": 72
+      },
+      "note": "Circular workspace symbol"
+    },
+    {
+      "id": "sprint",
+      "kind": "control",
+      "pixelBox": {
+        "x": 432,
+        "y": 24,
+        "w": 283,
+        "h": 49
+      },
+      "note": "Sprint filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "create",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1282,
+        "y": 18,
+        "w": 211,
+        "h": 52
+      },
+      "note": "Primary task action"
+    },
+    {
+      "id": "notifications",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1508,
+        "y": 18,
+        "w": 51,
+        "h": 51
+      },
+      "note": "Notifications in the desktop navigation or toolbar"
+    },
+    {
+      "id": "account",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1577,
+        "y": 16,
+        "w": 87,
+        "h": 59
+      },
+      "note": "Account in the desktop navigation or toolbar"
+    },
+    {
+      "id": "rail",
+      "kind": "chrome",
+      "pixelBox": {
+        "x": 15,
+        "y": 112,
+        "w": 270,
+        "h": 635
+      },
+      "note": "Sidebar surface in the desktop navigation or toolbar",
+      "container": true
+    },
+    {
+      "id": "nav-0",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 119,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-1",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 182,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-2",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 245,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-3",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 308,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-4",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 371,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-5",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 434,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "nav-6",
+      "kind": "control",
+      "pixelBox": {
+        "x": 22,
+        "y": 497,
+        "w": 253,
+        "h": 51
+      },
+      "note": "Navigation item in the desktop navigation or toolbar"
+    },
+    {
+      "id": "profile",
+      "kind": "control",
+      "pixelBox": {
+        "x": 19,
+        "y": 664,
+        "w": 267,
+        "h": 85
+      },
+      "note": "Persistent profile control"
+    },
+    {
+      "id": "search",
+      "kind": "control",
+      "pixelBox": {
+        "x": 313,
+        "y": 231,
+        "w": 296,
+        "h": 47
+      },
+      "note": "Search field in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-0",
+      "kind": "control",
+      "pixelBox": {
+        "x": 690,
+        "y": 232,
+        "w": 113,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-1",
+      "kind": "control",
+      "pixelBox": {
+        "x": 823,
+        "y": 232,
+        "w": 125,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-2",
+      "kind": "control",
+      "pixelBox": {
+        "x": 966,
+        "y": 232,
+        "w": 143,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-3",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1126,
+        "y": 232,
+        "w": 131,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-4",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1271,
+        "y": 232,
+        "w": 127,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "filter-5",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1423,
+        "y": 232,
+        "w": 227,
+        "h": 44
+      },
+      "note": "Board filter in the desktop navigation or toolbar"
+    },
+    {
+      "id": "column-0",
+      "kind": "chrome",
+      "pixelBox": {
+        "x": 311,
+        "y": 305,
+        "w": 434,
+        "h": 434
+      },
+      "note": "Dynamic board column",
+      "container": true
+    },
+    {
+      "id": "column-title-0",
+      "kind": "text",
+      "pixelBox": {
+        "x": 387,
+        "y": 322,
+        "w": 160,
+        "h": 38
+      },
+      "note": "Column name in the desktop navigation or toolbar"
+    },
+    {
+      "id": "task-0-0",
+      "kind": "control",
+      "pixelBox": {
+        "x": 321,
+        "y": 375,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-0-1",
+      "kind": "control",
+      "pixelBox": {
+        "x": 321,
+        "y": 494,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-0-2",
+      "kind": "control",
+      "pixelBox": {
+        "x": 321,
+        "y": 613,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "column-1",
+      "kind": "chrome",
+      "pixelBox": {
+        "x": 762,
+        "y": 305,
+        "w": 434,
+        "h": 434
+      },
+      "note": "Dynamic board column",
+      "container": true
+    },
+    {
+      "id": "column-title-1",
+      "kind": "text",
+      "pixelBox": {
+        "x": 838,
+        "y": 322,
+        "w": 160,
+        "h": 38
+      },
+      "note": "Column name in the desktop navigation or toolbar"
+    },
+    {
+      "id": "task-1-0",
+      "kind": "control",
+      "pixelBox": {
+        "x": 772,
+        "y": 375,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-1-1",
+      "kind": "control",
+      "pixelBox": {
+        "x": 772,
+        "y": 494,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-1-2",
+      "kind": "control",
+      "pixelBox": {
+        "x": 772,
+        "y": 613,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "column-2",
+      "kind": "chrome",
+      "pixelBox": {
+        "x": 1216,
+        "y": 305,
+        "w": 434,
+        "h": 434
+      },
+      "note": "Dynamic board column",
+      "container": true
+    },
+    {
+      "id": "column-title-2",
+      "kind": "text",
+      "pixelBox": {
+        "x": 1292,
+        "y": 322,
+        "w": 160,
+        "h": 38
+      },
+      "note": "Column name in the desktop navigation or toolbar"
+    },
+    {
+      "id": "task-2-0",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1226,
+        "y": 375,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-2-1",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1226,
+        "y": 494,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "task-2-2",
+      "kind": "control",
+      "pixelBox": {
+        "x": 1226,
+        "y": 613,
+        "w": 414,
+        "h": 110
+      },
+      "note": "Editable task card with title, priority, assignees, labels and date"
+    },
+    {
+      "id": "shortcuts",
+      "kind": "control",
+      "pixelBox": {
+        "x": 573,
+        "y": 829,
+        "w": 527,
+        "h": 80
+      },
+      "note": "Shortcut dock in the desktop navigation or toolbar"
+    }
+  ]
+}

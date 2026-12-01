@@ -14,6 +14,9 @@ import com.taskcenter.model.User;
 import com.taskcenter.service.TaskService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +25,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -42,7 +46,7 @@ public class TaskController {
     @Operation(
             operationId = "listWorkspaceTasks",
             summary = "Workspace ga tegishli vazifalar ro'yxatini olish (qidiruv, filter va pagination bilan)",
-            description = "Filtrlar (columnId, priority, assigneeId, directionId, labelId, sprintId, isArchived, search) va Pageable (page, size, sort) parametrlari bo'yicha vazifalarni sahifalab qaytaradi."
+            description = "Vazifalarni columnId, priority, assigneeId va search orqali filtrlash mumkin. archivedOnly=true faqat arxivni, includeArchived=true faol va arxivdagi vazifalarni qaytaradi. Sahifalash uchun page, size, sort ishlatiladi."
     )
     @GetMapping
     public ApiResponse<Page<TaskDto>> getTasks(
@@ -74,7 +78,7 @@ public class TaskController {
     @Operation(
             operationId = "getTaskSubtasks",
             summary = "Ota vazifaga biriktirilgan ostki vazifalar (Subtasks) ro'yxatini olish",
-            description = "Berilgan vazifa ID si bo'yicha barcha sub-tasklarni LexoRank tartibida qaytaradi."
+            description = "Bevosita farzandlarni LexoRank bo'yicha o'sish tartibida qaytaradi. Arxivdagi farzandlar ham kiradi. Farzandlar bo'lmasa data bo'sh massiv."
     )
     @GetMapping("/{id}/subtasks")
     public ApiResponse<List<TaskDto>> getSubtasks(
@@ -90,7 +94,7 @@ public class TaskController {
     @Operation(
             operationId = "getTaskWorklogs",
             summary = "Vazifa bo'yicha sarflangan ish vaqti (Worklogs) tarixini olish",
-            description = "Vazifaga yozilgan barcha vaqt qaydlarini (soatlar, tavsif, sana, foydalanuvchi) qaytaradi."
+            description = "Vaqt qaydlarini createdAt bo'yicha yangidan eskiga qaytaradi. Qaydlar bo'lmasa data bo'sh massiv."
     )
     @GetMapping("/{id}/worklogs")
     public ApiResponse<List<TaskWorklogDto>> getWorklogs(
@@ -106,7 +110,7 @@ public class TaskController {
     @Operation(
             operationId = "addTaskWorklog",
             summary = "Vazifaga sarflangan ish vaqtini (Worklog) qo'shish",
-            description = "Vazifaga yangi worklog yozuvini qo'shadi va vazifaning umumiy loggedHours qiymatini avtomatik yangilaydi."
+            description = "Musbat soatni yuboring, masalan 1.5. Sana berilmasa Toshkentdagi bugungi sana olinadi. Javobda yangi qayd keladi. Jami loggedHours uchun taskni qayta o'qing."
     )
     @PostMapping("/{id}/worklogs")
     public ApiResponse<TaskWorklogDto> addWorklog(
@@ -123,7 +127,7 @@ public class TaskController {
     @Operation(
             operationId = "createWorkspaceTask",
             summary = "Yangi vazifa yaratish",
-            description = "Yangi vazifa yaratadi. Multiple ijrochilar (assigneeIds), multiple yo'nalishlar (directionIds) va multiple teglar (labelIds) qabul qiladi. Lexorank avtomatik hisoblanishi mumkin."
+            description = "columnId va title majburiy. Ijrochilar uchun assigneeIds, yo'nalishlar uchun directionIds, teglar uchun labelIds yuborish mumkin. Javobdagi data.id keyingi task amallarida ishlatiladi."
     )
     @PostMapping
     public ApiResponse<TaskDto> createTask(
@@ -137,8 +141,8 @@ public class TaskController {
 
     @Operation(
             operationId = "updateWorkspaceTask",
-            summary = "Vazifani to'liq yangilash",
-            description = "Vazifaning sarlavhasi, tavsifi, ustuni, muhimligi, ijrochilari, yo'nalishlari va teglarini yangilaydi."
+            summary = "Vazifani yangilash (PUT moslik yo'li)",
+            description = "PATCH bilan bir xil yangilash qoidalari ishlaydi. Yangi integratsiyalarda shu manzilga PATCH yuboring."
     )
     @PutMapping("/{id}")
     public ApiResponse<TaskDto> updateTask(
@@ -155,7 +159,10 @@ public class TaskController {
     @Operation(
             operationId = "patchWorkspaceTask",
             summary = "Vazifani qisman yangilash",
-            description = "Vazifaning faqat berilgan maydonlarini o'zgartiradi (PATCH amali)."
+            description = """
+                    Berilmagan maydonlar saqlanadi. parentId, dueDate, storyPoints va estimatedHours qiymatini tozalash uchun null yuboring.
+                    assigneeIds, directionIds yoki labelIds berilsa, tegishli ro'yxat almashtiriladi. Boshqa alias yuborilmagan bo'lsa, bo'sh massiv ro'yxatni tozalaydi.
+                    """
     )
     @PatchMapping("/{id}")
     public ApiResponse<TaskDto> patchTask(
@@ -163,6 +170,18 @@ public class TaskController {
             @PathVariable String workspaceId,
             @Parameter(description = "Vazifa (task) ID si", example = "task-uuid-123")
             @PathVariable String id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = TaskUpdateRequest.class),
+                    examples = {
+                            @ExampleObject(name = "titleOnly", summary = "Faqat sarlavhani yangilash",
+                                    value = "{\"title\":\"Yangilangan vazifa\"}"),
+                            @ExampleObject(name = "clearDueDate", summary = "Muddatni tozalash",
+                                    value = "{\"dueDate\":null}"),
+                            @ExampleObject(name = "replaceAssignees", summary = "Ijrochilarni almashtirish",
+                                    description = "Namuna ID o'rniga workspace a'zosining haqiqiy ID sini kiriting.",
+                                    value = "{\"assigneeIds\":[\"550e8400-e29b-41d4-a716-446655440000\"]}")
+                    }))
             @Valid @RequestBody TaskUpdateRequest request,
             @AuthenticationPrincipal User currentUser) {
         TaskDto task = taskService.updateTask(workspaceId, id, request, currentUser);
@@ -189,7 +208,7 @@ public class TaskController {
     @Operation(
             operationId = "rebalanceColumnLexoRanks",
             summary = "Ustundagi barcha vazifalar LexoRank tartibini qayta muvozanatlash (Rebalance)",
-            description = "Ko'p marta drag-and-drop qilingan ustundagi vazifalarning LexoRank qiymatlarini Base-36 bo'yicha tekis masofada qayta raqamlaydi."
+            description = "Butun ustundagi, shu jumladan arxivdagi vazifalarning LexoRank qiymatlarini qayta taqsimlaydi. Body yuborilmaydi. Bo'sh ustunda data bo'sh massiv."
     )
     @PostMapping("/columns/{columnId}/rebalance")
     public ApiResponse<List<TaskDto>> rebalanceColumnRanks(
@@ -205,7 +224,7 @@ public class TaskController {
     @Operation(
             operationId = "toggleTaskWatch",
             summary = "Vazifani kuzatish / kuzatishni to'xtatish (Watch)",
-            description = "Joriy foydalanuvchini vazifa kuzatuvchilari ro'yxatiga qo'shadi yoki olib tashlaydi (toggle)."
+            description = "Joriy foydalanuvchining kuzatuv holatini teskarisiga o'zgartiradi. Body yuborilmaydi. 200 javobida data null. Yangi holatni GET task javobidagi watchers dan oling."
     )
     @PostMapping("/{id}/watch")
     public ApiResponse<Void> watchTask(
@@ -269,7 +288,11 @@ public class TaskController {
     @Operation(
             operationId = "toggleTaskAssignee",
             summary = "Vazifaga foydalanuvchini biriktirish / olib tashlash",
-            description = "Vazifaga bitta foydalanuvchini biriktiradi yoki olib tashlaydi (userId orqali), yoki butun biriktirilganlar ro'yxatini almashtiradi (assigneeIds orqali)."
+            description = """
+                    Bitta ijrochini qo'shish yoki olib tashlash uchun query yoki body orqali userId yuboring. Query qiymati ustun.
+                    Body'da null bo'lmagan assigneeIds kelsa, ro'yxat almashtiriladi va userId ishlatilmaydi. Bo'sh massiv ro'yxatni tozalaydi.
+                    Yangi integratsiyalarda ro'yxatni almashtirishni asosiy task PATCH orqali bajaring.
+                    """
     )
     @PostMapping("/{id}/assign")
     public ApiResponse<TaskDto> assignTask(
@@ -277,8 +300,19 @@ public class TaskController {
             @PathVariable String workspaceId,
             @Parameter(description = "Vazifa (task) ID si", example = "task-uuid-123")
             @PathVariable String id,
-            @Parameter(description = "Biriktiriladigan foydalanuvchi ID si (ixtiyoriy, agar request body bo'lmasa)", example = "user-uuid-123")
+            @Parameter(description = "Toggle qilinadigan foydalanuvchi ID si. Body'da selektor bo'lmasa yuborish kerak.", example = "user-uuid-123")
             @RequestParam(required = false) String userId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = TaskAssignRequest.class),
+                    examples = {
+                            @ExampleObject(name = "toggleUser", summary = "Bitta ijrochini qo'shish yoki olib tashlash",
+                                    description = "Namuna ID o'rniga foydalanuvchining haqiqiy ID sini kiriting.",
+                                    value = "{\"userId\":\"550e8400-e29b-41d4-a716-446655440000\"}"),
+                            @ExampleObject(name = "replaceAssignees", summary = "Moslik uchun to'liq ro'yxat",
+                                    description = "Namuna ID o'rniga workspace a'zolarining haqiqiy ID larini kiriting.",
+                                    value = "{\"assigneeIds\":[\"550e8400-e29b-41d4-a716-446655440000\"]}")
+                    }))
             @RequestBody(required = false) TaskAssignRequest request,
             @AuthenticationPrincipal User currentUser) {
         String targetUserId = userId;

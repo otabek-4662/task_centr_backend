@@ -48,7 +48,7 @@
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 36 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 35 ta
 
 - `AdminController.java`
 - `AttachmentController.java`
@@ -73,7 +73,6 @@
 - `ReportController.java`
 - `SprintController.java`
 - `TaskActivityController.java`
-- `TaskChecklistController.java`
 - `TaskChecklistDirectController.java`
 - `TaskController.java`
 - `TaskControllerV2.java`

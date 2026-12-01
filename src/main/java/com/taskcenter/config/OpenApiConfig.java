@@ -312,7 +312,6 @@ public class OpenApiConfig {
                         method.getDeclaringClass().equals(com.taskcenter.controller.CommentController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.AttachmentController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.TaskActivityController.class) ||
-                        method.getDeclaringClass().equals(com.taskcenter.controller.TaskChecklistController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.TaskChecklistDirectController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.LabelController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.DirectionController.class))

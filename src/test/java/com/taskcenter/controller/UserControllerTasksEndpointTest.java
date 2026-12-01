@@ -49,15 +49,6 @@ class UserControllerTasksEndpointTest {
     }
 
     @Test
-    void getMyTasks_AliasEndpoint_ReturnsOk() throws Exception {
-        mvc.perform(get("/api/me/tasks")
-                        .header("Authorization", bearer("elshod")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").isArray());
-    }
-
-    @Test
     void getMyTasks_Unauthenticated_ReturnsUnauthorized() throws Exception {
         mvc.perform(get("/api/users/me/tasks"))
                 .andExpect(status().isUnauthorized());

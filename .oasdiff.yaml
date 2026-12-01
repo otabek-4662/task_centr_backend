@@ -1,1 +1,2 @@
 severity-levels: .oasdiff-severity.txt
+err-ignore: .oasdiff-ignored-errors.txt

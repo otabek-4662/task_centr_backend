@@ -430,7 +430,9 @@ async function api(path, opts = {}, retry = true) {
       try {
         const parsed = JSON.parse(txt);
         errMsg = parsed.message || parsed.error || txt;
-        if (parsed.data && typeof parsed.data === 'object') {
+        if (Array.isArray(parsed.fieldErrors) && parsed.fieldErrors.length) {
+          errMsg += '\n' + parsed.fieldErrors.map(item => item.field + ': ' + item.message).join('\n');
+        } else if (parsed.data && typeof parsed.data === 'object') {
           const details = Object.entries(parsed.data).map(([k, v]) => `${k}: ${v}`).join('\n');
           if (details) errMsg += '\n' + details;
         }
@@ -1492,7 +1494,7 @@ async function loadArchivedCards() {
   if (!workspaceId) return;
   try {
     for (let page = 0; ; page++) {
-      const result = await api(endpoints.tasks(workspaceId) + '?includeArchived=true&size=100&page=' + page);
+      const result = await api(endpoints.tasks(workspaceId) + '?archivedOnly=true&size=100&page=' + page);
       if (version !== archiveLoadVersion || workspaceId !== currentWsId || boardVersion !== boardLoadVersion || currentFilter !== 'archived') return;
       const batch = result?.data;
       if (!Array.isArray(batch?.content)) return;
@@ -2144,7 +2146,7 @@ window.saveTask = async function () {
 
     const path = id ? endpoints.taskDetails(workspaceId, id) : endpoints.tasks(workspaceId);
     const { data: saved } = await api(path, {
-      method: id ? 'PUT' : 'POST', body: JSON.stringify(payload)
+      method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload)
     });
     const sprintSaved = await syncTaskSprint(workspaceId, saved, sprintId);
     if (workspaceId !== currentWsId) return;
@@ -2221,7 +2223,7 @@ async function loadChecklists(taskId) {
   const txt = document.getElementById('checklist-progress-text');
   list.innerHTML = '<div class="skeleton" style="height:32px;margin-bottom:8px;"></div>';
   try {
-    const res = await api(`/api/workspaces/${currentWsId}/tasks/${taskId}/checklists`);
+    const res = await api(`/api/tasks/${taskId}/checklists`);
     const items = res?.data || [];
     list.innerHTML = '';
 
@@ -2259,7 +2261,7 @@ window.addChecklist = async function () {
   if (!title || !currentTaskId) return;
   input.disabled = true;
   try {
-    await api(`/api/workspaces/${currentWsId}/tasks/${currentTaskId}/checklists`, {
+    await api(`/api/tasks/${currentTaskId}/checklists`, {
       method: 'POST',
       body: JSON.stringify({ title })
     });
@@ -2271,7 +2273,7 @@ window.addChecklist = async function () {
 
 async function toggleChecklist(itemId, isCompleted) {
   try {
-    await api(`/api/workspaces/${currentWsId}/tasks/${currentTaskId}/checklists/${itemId}`, {
+    await api(`/api/tasks/${currentTaskId}/checklists/${itemId}`, {
       method: 'PUT',
       body: JSON.stringify({ isCompleted })
     });
@@ -2283,7 +2285,7 @@ async function toggleChecklist(itemId, isCompleted) {
 
 async function deleteChecklist(itemId) {
   try {
-    await api(`/api/workspaces/${currentWsId}/tasks/${currentTaskId}/checklists/${itemId}`, { method: 'DELETE' });
+    await api(`/api/tasks/${currentTaskId}/checklists/${itemId}`, { method: 'DELETE' });
     loadChecklists(currentTaskId);
   } catch (e) {}
 }

@@ -28,7 +28,11 @@ public class TaskControllerV2 {
     @Operation(
             operationId = "createTaskV2",
             summary = "Yangi vazifa yaratish (v2)",
-            description = "Toza DTO lar orqali yangi vazifa yaratadi. Ijrochilar faqat ushbu workspace a'zolari bo'lishi shart, yo'nalishlar (direction) qabul qilinadi. Javobda dueDate, storyPoints va workspace dagi a'zolik rollari qaytariladi."
+            description = """
+                    V2 uchun ijrochilar ID larini users, yo'nalish nomlari yoki ID larini direction orqali yuboring.
+                    Ijrochilar shu workspace a'zolari bo'lishi kerak. Javobda users ishchi maydondagi rollari bilan qaytadi.
+                    assigneeIds, directionIds yoki labelIds ishlatadigan klientlar /api/workspaces/{workspaceId}/tasks endpointidan foydalanishi mumkin.
+                    """
     )
     @PostMapping
     public ApiResponse<TaskResponseV2> createTaskV2(

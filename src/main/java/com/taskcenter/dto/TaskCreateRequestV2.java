@@ -13,7 +13,7 @@ import java.util.List;
 
 @Schema(
         description = "Yangi vazifa yaratish so'rovi (v2)",
-        example = "{\"columnId\": \"col-12345\", \"title\": \"Swagger UI integratsiyasini ulash\", \"description\": \"Frontendda Swagger UI guruhlarini ko'rsatish\", \"priority\": \"HIGH\", \"issueType\": \"TASK\", \"dueDate\": \"2026-10-15\", \"storyPoints\": 5, \"direction\": [\"Frontend\", \"Backend\"], \"users\": [\"a1b2c3d4-e5f6-7890-abcd-ef1234567890\"]}"
+        example = "{\"columnId\":\"550e8400-e29b-41d4-a716-446655440000\",\"title\":\"Yangi vazifa\"}"
 )
 public record TaskCreateRequestV2(
         @Schema(
