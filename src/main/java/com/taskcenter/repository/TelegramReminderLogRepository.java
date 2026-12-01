@@ -37,7 +37,7 @@ public interface TelegramReminderLogRepository extends JpaRepository<TelegramRem
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query(value = "INSERT INTO telegram_reminder_log (log_key, type, sent_at) " +
                    "VALUES (:logKey, :type, CURRENT_TIMESTAMP) " +
-                   "ON CONFLICT (log_key) WHERE log_key IS NOT NULL DO NOTHING", nativeQuery = true)
+                   "ON CONFLICT DO NOTHING", nativeQuery = true)
     int claimLogKey(@Param("logKey") String logKey, @Param("type") String type);
 
     @Modifying

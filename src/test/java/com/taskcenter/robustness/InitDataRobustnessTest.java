@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
+@SpringBootTest(properties = "telegram.bot.token=123456:synthetic-init-data-test-token")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 public class InitDataRobustnessTest {

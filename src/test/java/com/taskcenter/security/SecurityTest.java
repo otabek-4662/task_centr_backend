@@ -206,14 +206,14 @@ class SecurityTest {
 
     @Test
     void adminEndpoint_userRole_rejected() throws Exception {
-        String token = signedWith(secret, new Date(System.currentTimeMillis() + 600_000));
+        String token = registerAndGetToken("security_admin_access_user");
         mvc.perform(get("/api/users").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void createWorkspace_oversizedTitle_rejected() throws Exception {
-        String token = signedWith(secret, new Date(System.currentTimeMillis() + 600_000));
+        String token = registerAndGetToken("security_oversized_workspace");
         String longTitle = "T".repeat(300);
         mvc.perform(post("/api/workspaces")
                         .header("Authorization", "Bearer " + token)
@@ -224,7 +224,7 @@ class SecurityTest {
 
     @Test
     void createWorkspace_invalidBgColor_rejected() throws Exception {
-        String token = signedWith(secret, new Date(System.currentTimeMillis() + 600_000));
+        String token = registerAndGetToken("security_invalid_workspace_color");
         mvc.perform(post("/api/workspaces")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -240,7 +240,7 @@ class SecurityTest {
 
     @Test
     void taskDirect_nonMember_returns404() throws Exception {
-        String token = signedWith(secret, new Date(System.currentTimeMillis() + 600_000));
+        String token = registerAndGetToken("security_nonmember");
         mvc.perform(get("/api/tasks/some-id")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound()); // doesn't leak

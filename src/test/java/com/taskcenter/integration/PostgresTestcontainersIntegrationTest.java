@@ -51,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext
 @ActiveProfiles("test")
 @EnabledIf("isDockerAvailable")
 class PostgresTestcontainersIntegrationTest {

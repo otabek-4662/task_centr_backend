@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext
 @ActiveProfiles("test")
 @EnabledIf("isDockerAvailable")
 public class WorkspaceInvitationConcurrencyIntegrationTest {
