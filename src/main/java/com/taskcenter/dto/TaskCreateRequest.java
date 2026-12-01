@@ -16,7 +16,7 @@ import java.util.Set;
 @Data
 @Schema(
         description = "Yangi vazifa yaratish so'rovi",
-        example = "{\"columnId\": \"col-12345\", \"title\": \"Swagger UI integratsiyasini ulash\", \"description\": \"Frontendda Swagger UI guruhlarini ko'rsatish\", \"priority\": \"HIGH\", \"issueType\": \"TASK\", \"dueDate\": \"2026-10-15\", \"storyPoints\": 5, \"direction\": [\"Frontend\", \"Backend\"], \"users\": [\"usr-12345\"]}"
+        example = "{\"columnId\":\"550e8400-e29b-41d4-a716-446655440000\",\"title\":\"Yangi vazifa\"}"
 )
 public class TaskCreateRequest {
     @Schema(description = "Vazifa joylashadigan ustun ID si", example = "col-12345", requiredMode = Schema.RequiredMode.REQUIRED)

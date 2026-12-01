@@ -1,0 +1,135 @@
+{
+  "measures": [
+    {
+      "width": 1672,
+      "height": 941,
+      "boardY": 272,
+      "boardHeight": 612,
+      "pageWidth": 1672,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "boardY": 295,
+      "boardHeight": 720,
+      "pageWidth": 1920,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "boardY": 262,
+      "boardHeight": 583,
+      "pageWidth": 1440,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "boardY": 225,
+      "boardHeight": 446,
+      "pageWidth": 1280,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "boardY": 277,
+      "boardHeight": 441,
+      "pageWidth": 1024,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "boardY": 261,
+      "boardHeight": 712,
+      "pageWidth": 768,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "boardY": 250,
+      "boardHeight": 543,
+      "pageWidth": 390,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "boardY": 244,
+      "boardHeight": 505,
+      "pageWidth": 360,
+      "renderer": "webgl",
+      "state": "running",
+      "columns": 4
+    }
+  ],
+  "perf": {
+    "frames": 100,
+    "medianMs": 16.700000000000728,
+    "p95Ms": 16.900000000001455
+  },
+  "assets": {
+    "assets": {
+      "theme.css": [
+        200,
+        "text/css",
+        "nosniff"
+      ],
+      "scene.css": [
+        200,
+        "text/css",
+        "nosniff"
+      ],
+      "scene.js": [
+        200,
+        "text/javascript",
+        "nosniff"
+      ],
+      "piyola.webp": [
+        200,
+        "image/webp",
+        "nosniff"
+      ],
+      "cosmos.webp": [
+        200,
+        "image/webp",
+        "nosniff"
+      ],
+      "porcelain.webp": [
+        200,
+        "image/webp",
+        "nosniff"
+      ],
+      "fonts/rufina-bold.ttf": [
+        200,
+        "font/ttf",
+        "nosniff"
+      ],
+      "fonts/barlow-semi-bold.ttf": [
+        200,
+        "font/ttf",
+        "nosniff"
+      ]
+    },
+    "protectedApi": 401,
+    "csp": "default-src 'self'; script-src 'self' https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' ws: wss: http: https:; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://telegram.org"
+  }
+}

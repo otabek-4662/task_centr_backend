@@ -1,0 +1,1 @@
+POST /api/auth/register removed the success response with the status `200`

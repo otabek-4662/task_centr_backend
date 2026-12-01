@@ -1,0 +1,436 @@
+diff --git a/src/main.ts b/src/main.ts
+index 94f5760..a511643 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -47,7 +47,7 @@ async function boot() {
+   const { scene, camera, renderer } = engine;
+   // the display refresh (for the frame cap), measured while the main thread mostly waits on the island data; the
+   // engine keeps re-measuring it from its own frame times later
+-  const refreshMeasured = engine.measureRefresh();
++  void engine.measureRefresh();
+   loading.gpu(`${gpuName || engine.adapterInfo.description || engine.adapterInfo.vendor || ''} · ${engine.backendName} · ${preset}`);
+   initAssets(renderer);
+   // the bar moves with every model and texture that arrives (a slow connection spends most of the wait here)
+@@ -74,7 +74,7 @@ async function boot() {
+   // ---- light and sky
+   loading.status('Lighting the sky');
+   const sunLight = new THREE.DirectionalLight(0xffffff, 10);
+-  sunLight.castShadow = !new URLSearchParams(location.search).has('noshadow');
++  sunLight.castShadow = preset !== 'low' && !new URLSearchParams(location.search).has('noshadow');
+   sunLight.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
+   sunLight.shadow.camera.near = 1;
+   // the cascades sit lightMargin (400 m) toward the sun from their receivers and need their own depth beyond that;
+@@ -145,7 +145,7 @@ async function boot() {
+   const tv = performance.now();
+   veg.build();
+   // the plants (helpers' GLBs) load and scatter while the rest of the island comes up
+-  const plantsReady = veg.buildGlb().then(() => {
++  const loadPlants = () => veg.buildGlb().then(() => {
+     console.log(`plants in ${(performance.now() - tv).toFixed(0)} ms`);
+     mark('plants');
+   }, (e) => console.warn('plants', e));
+@@ -154,7 +154,7 @@ async function boot() {
+   if (!skip.has('canopy')) scene.add(buildCanopy(hf, renderer));
+   // rocks stream in with the props: the helper's jointed basalt blocks (the island's own dark volcanic rock, the cliff
+   // kit's palette), each set into the ground by its buried part rather than resting on its lowest point
+-  const rocksReady = (async () => {
++  const loadRocks = async () => {
+     const set = await loadVariants('assets/rocks/boulders.glb');
+     const mats = new Map<THREE.Material, THREE.Material>();
+     const model = (name: string, big: boolean): RockModel | null => {
+@@ -169,11 +169,11 @@ async function boot() {
+     const out = [model('basalt_a', false), model('basalt_b', false), model('basalt_c', true), model('basalt_d', true)].filter((m): m is RockModel => !!m);
+     veg.addRocks(out);
+     mark('rocks');
+-  })().catch((e) => console.warn('rocks', e));
++  };
+   // cliff faces, sea stacks and the gorge of the falls
+   const kit = new RockKit(rockPlan, colliders);
+   if (!skip.has('rockkit')) scene.add(kit.group);
+-  const kitReady = kit.load().then(() => mark('rock kit'), (e) => console.warn('rock kit', e));
++  const loadRockKit = () => kit.load().then(() => mark('rock kit'), (e) => console.warn('rock kit', e));
+ 
+   // ---- player and camera
+   loading.status('Waking the traveller');
+@@ -303,14 +303,13 @@ async function boot() {
+     sky.setDrift(wdir.x, wdir.y, t, tod.hour);
+     sky.update(dt, scene);
+     // (the FFT runs in compute shaders: on the WebGL 2 fallback the sea keeps its first, still state)
+-    if (!skip.has('oceansim') && webgpu) ocean.update(renderer, camera, t, dt);
++    if (!skip.has('oceansim') && webgpu) ocean.update(renderer, camera, t, dt, preset !== 'low');
+     spray.update(dt, camera);
+     (sprayU.sun.value as THREE.Color).copy(sunLight.color).multiplyScalar(sunLight.intensity);
+   });
+ 
+   // stream the terrain layer textures after the first frames
+   let streaming = 3;
+-  rocksReady.then(() => streaming--);
+   const done = () => streaming--;
+   terrainM.loadLayers().then(() => { mark('terrain layers'); done(); }, (e) => {
+     console.warn('terrain layers', e);
+@@ -329,57 +328,11 @@ async function boot() {
+   veg.update(camera, 60, true);
+   engine.asyncPipelines = true;
+ 
+-  // ---- shaders. Priming frames draw everything once, out of view or not (frustum culling off), so every pipeline
+-  // the island needs is created behind the loading screen instead of the first time the falls, the village or the
+-  // lighthouse come into view. A batch of materials per frame (every mesh goes on the layer of its batch, and the
+-  // camera and the sun's shadow cameras see one more layer each frame): the frame builds that batch's shaders and
+-  // hands its pipelines to the driver, which compiles them in parallel on its worker threads while the next batches,
+-  // the plants and the rock kit go on (a mesh whose pipeline is still compiling is just not drawn yet).
+-  // (not compileAsync: in three r186 its pipelines do not match the ones the post chain's MRT scene pass uses, so
+-  // every one compiled twice; these frames go through the real passes)
+-  const viewers = () => [camera, sunLight.shadow.camera, ...((csm as unknown as { lights?: THREE.DirectionalLight[] }).lights ?? []).map((l) => l.shadow.camera)];
++  // Let the visible scene compile with its ordinary frustum culling enabled.
++  // Compiling the whole island before opening the beach can stall the browser's main thread.
+   const frame = async () => {
+-    const f = engine.frame;
+-    while (engine.frame <= f) await new Promise((r) => setTimeout(r, 4));
+-  };
+-  const prime = async (label: string, from?: number, to?: number, maxBatches = 14) => {
+-    const unculled: THREE.Object3D[] = [];
+-    const parts: { o: THREE.Object3D; mask: number }[] = [];
+-    const byMaterial = new Map<string, THREE.Object3D[]>();
+-    scene.traverse((o) => {
+-      if (!(o as THREE.Mesh).isMesh && !(o as THREE.Sprite).isSprite) return;
+-      if (o.frustumCulled) {
+-        o.frustumCulled = false;
+-        unculled.push(o);
+-      }
+-      parts.push({ o, mask: o.layers.mask });
+-      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+-      const key = Array.isArray(mat) ? mat.map((x) => x.uuid).join() : mat?.uuid ?? o.uuid;
+-      (byMaterial.get(key) ?? byMaterial.set(key, []).get(key)!).push(o);
+-    });
+-    const groups = [...byMaterial.values()];
+-    // (enough batches that no frame builds for more than a few hundred ms: the loading screen keeps moving)
+-    const batches = Math.max(1, Math.min(maxBatches, groups.length));
+-    groups.forEach((g, i) => {
+-      for (const o of g) o.layers.set(1 + Math.floor((i * batches) / groups.length));
+-    });
+-    const viewMasks = viewers().map((c) => c.layers.mask);
+-    veg.prime = weather.prime = lighthouse.prime = kit.prime = batches + 2;
+-    const times: string[] = [];
+-    for (let b = 0; b < batches; b++) {
+-      // (only this batch: the earlier ones' pipelines are already with the driver)
+-      for (const c of viewers()) c.layers.mask = 1 | (2 ** (b + 1));
+-      const tb = performance.now(), p0 = engine.pipelinesCompiled + engine.pipelinesPending;
+-      await frame();
+-      times.push(`${(performance.now() - tb).toFixed(0)}ms/+${engine.pipelinesCompiled + engine.pipelinesPending - p0}`);
+-      loading.status(`${label} ${b + 1} / ${batches}`);
+-      if (from !== undefined && to !== undefined) loading.progress(from + ((to - from) * (b + 1)) / batches);
+-    }
+-    if (params.test) console.info(`[island] ${label}: ${groups.length} materials, batches ${times.join(' ')}`);
+-    await frame();
+-    for (const { o, mask } of parts) o.layers.mask = mask;
+-    viewers().forEach((c, i) => (c.layers.mask = viewMasks[i] ?? 1));
+-    for (const o of unculled) o.frustumCulled = true;
++    const previous = engine.frame;
++    while (engine.frame <= previous) await new Promise((resolve) => setTimeout(resolve, 16));
+   };
+   let booting = true;
+   engine.start();
+@@ -451,46 +404,34 @@ async function boot() {
+   };
+   const harness = installHarness(ctx);
+   ctx.timeline = timeline;
+-  // the island so far compiles while the plants and the rock kit are still streaming in
+-  // (the bar keeps following the downloads meanwhile)
+-  await prime('Catching the light', undefined, undefined, Number(new URLSearchParams(location.search).get('primeb')) || 14);
+-  mark('island primed');
+-  loading.status('Growing the jungle');
+-  await Promise.all([plantsReady, kitReady]);
+-  await veg.addLedges(kit.ledges).catch((e) => console.warn('ledge plants', e));
+-  veg.update(camera, 60, true);
+-  mark('scene ready');
+   assetBar = false;
+-  await prime('Dressing the palms', 0.75, 0.8, 2);
+-  rocksReady.then(() => (veg.prime = Math.max(veg.prime, 3)));
+-  // the driver's threads finish the pipelines while ordinary frames run
+-  const t0 = performance.now();
+-  // the screen starts to fade once the driver has most of the last pipelines done: the fade's slow start hides the
+-  // few still compiling (it waited for every one, then faded for another second)
+-  const p0 = engine.pipelinesPending;
+-  let lifting: Promise<void> | null = null;
+-  const lift = async () => {
+-    await refreshMeasured;
+-    loading.progress(1);
+-    mark('first frame');
+-    lifting = loading.done();
+-  };
+-  while (engine.pipelinesPending > 0 && performance.now() - t0 < 120000) {
+-    const total = engine.pipelinesCompiled + engine.pipelinesPending;
+-    loading.status(`Settling the tide ${engine.pipelinesCompiled} / ${total}`);
+-    loading.progress(0.8 + (0.18 * engine.pipelinesCompiled) / Math.max(1, total));
+-    if (!lifting && engine.pipelinesPending <= p0 * 0.3) await lift();
+-    await frame();
+-  }
+-  console.info(`[island] ${engine.pipelinesCompiled} pipelines compiled in parallel, ${((performance.now() - t0) / 1000).toFixed(1)} s after the last prime`);
++  loading.status('Sohil tayyorlanmoqda…');
+   await frame();
++  const deadline = performance.now() + 4500;
++  while (engine.pipelinesPending > 0 && performance.now() < deadline) await frame();
+   await frame();
+-  if (!lifting) await lift();
+-  // (ready() waits for the screen to be gone: round 2's first capture caught it fading)
+-  await lifting;
++  loading.progress(1);
++  mark('first frame');
++  await loading.done();
+   booting = false;
+   engine.resetPacing();
+-  // (the ready milestone in timeline() whether or not a harness asks for it)
++
++  // Start with the beach and player. Stream distant models in order to avoid
++  // uploading the forest and the cliff textures at the same time.
++  void (async () => {
++    try {
++      await loadPlants();
++      await loadRockKit();
++      await veg.addLedges(kit.ledges).catch((error) => console.warn('ledge plants', error));
++      veg.update(camera, 60, true);
++      await loadRocks();
++    } catch (error) {
++      console.warn('island scenery', error);
++    } finally {
++      streaming--;
++      mark('scene ready');
++    }
++  })();
+   void harness.ready();
+ }
+ 
+diff --git a/src/audio/Audio.ts b/src/audio/Audio.ts
+index 5c4100d..c54e875 100644
+--- a/src/audio/Audio.ts
++++ b/src/audio/Audio.ts
+@@ -90,7 +90,7 @@ export class AudioSystem {
+     // stream every layer, then the one-shots
+     for (const l of this.layers) this.load(l.files[0]).then((b) => b && this.loop(l, b));
+     for (const list of Object.values(STEP_FILES)) for (const f of list) this.load(f);
+-    for (const f of ['splash_big', 'splash_small', 'thunder_1', 'thunder_2', 'thunder_3', 'land_sand']) this.load(f);
++    for (const f of ['splash_big', 'splash_small', 'thunder_1', 'thunder_2', 'thunder_3']) this.load(f);
+   }
+ 
+   private async load(name: string): Promise<AudioBuffer | null> {
+diff --git a/src/core/Engine.ts b/src/core/Engine.ts
+index 539f397..7e0baf0 100644
+--- a/src/core/Engine.ts
++++ b/src/core/Engine.ts
+@@ -215,7 +215,7 @@ export class Engine {
+     if (w < 2 || h < 2) return;
+     this.camera.aspect = w / h;
+     this.camera.updateProjectionMatrix();
+-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
++    const dpr = Math.min(window.devicePixelRatio || 1, preset === 'low' ? 1 : 2);
+     this.renderer.setPixelRatio(dpr * this.renderScale);
+     this.renderer.setSize(w, h);
+   }
+@@ -312,7 +312,7 @@ export class Engine {
+     ts.sort((a, b) => a - b);
+     const med = ts[Math.floor(ts.length / 2)] || 16.7;
+     this.refreshHz = snapHz(1000 / med);
+-    this.applyCap(params.fps);
++    this.applyCap(params.fps === 'auto' && preset === 'low' ? 30 : params.fps);
+   }
+ 
+   /** every rAF tick: a low percentile of the recent intervals is the refresh (late frames only make intervals longer) */
+diff --git a/src/core/quality.ts b/src/core/quality.ts
+index 5d1661d..97f9fa6 100644
+--- a/src/core/quality.ts
++++ b/src/core/quality.ts
+@@ -33,7 +33,7 @@ export interface Knobs {
+ }
+ 
+ export const TABLE: Record<Preset, Knobs> = {
+-  low: { renderScale: 0.7, shadowMap: 1024, shadowMid: 1024, shadowFarMap: 1024, cascades: 2, shadowFar: 140, ao: false, aoScale: 0.5, taa: true, bloom: true, density: 0.45, grassFar: 28, lodScale: 0.6, oceanSegments: 128, cloudSteps: 8, rainParticles: 4000 },
++  low: { renderScale: 0.55, shadowMap: 768, shadowMid: 768, shadowFarMap: 768, cascades: 1, shadowFar: 75, ao: false, aoScale: 0.5, taa: true, bloom: false, density: 0.28, grassFar: 20, lodScale: 0.42, oceanSegments: 128, cloudSteps: 8, rainParticles: 4000 },
+   medium: { renderScale: 0.85, shadowMap: 2048, shadowMid: 1024, shadowFarMap: 1024, cascades: 3, shadowFar: 260, ao: true, aoScale: 0.5, taa: true, bloom: true, density: 0.7, grassFar: 42, lodScale: 0.8, oceanSegments: 192, cloudSteps: 12, rainParticles: 8000 },
+   high: { renderScale: 1, shadowMap: 2048, shadowMid: 2048, shadowFarMap: 1024, cascades: 3, shadowFar: 380, ao: true, aoScale: 0.5, taa: true, bloom: true, density: 1, grassFar: 60, lodScale: 1, oceanSegments: 256, cloudSteps: 16, rainParticles: 14000 },
+   ultra: { renderScale: 1, shadowMap: 4096, shadowMid: 4096, shadowFarMap: 2048, cascades: 4, shadowFar: 520, ao: true, aoScale: 1, taa: true, bloom: true, density: 1.3, grassFar: 85, lodScale: 1.35, oceanSegments: 320, cloudSteps: 24, rainParticles: 20000 },
+diff --git a/src/veg/Vegetation.ts b/src/veg/Vegetation.ts
+index 3e1384b..0e62993 100644
+--- a/src/veg/Vegetation.ts
++++ b/src/veg/Vegetation.ts
+@@ -209,7 +209,10 @@ export class Vegetation {
+     return sp;
+   }
+ 
++  private instancesChanged = false;
++
+   private setInstances(sp: Species, list: number[]) {
++    this.instancesChanged = true;
+     sp.inst = new Float32Array(list);
+     sp.count = list.length / 6;
+     for (let i = 0; i < sp.count; i++) {
+@@ -416,8 +419,15 @@ export class Vegetation {
+ 
+     // ---- the beach front: palms in loose groves 8-120 m inland (short leaners near the sea, tall straight ones
+     // behind), young palms and fallen nuts sprouting among them, scrub mounds on the berm
++    const firstColumn = -950;
++    let yieldAt = performance.now() + 10;
++    const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 34));
+     const STEP = 4.2 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += STEP) for (let x = -950; x < 950; x += STEP) {
++    for (let z = -700; z < 700; z += STEP) for (let x = firstColumn; x < 950; x += STEP) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * STEP, pz = z + r.range(-0.5, 0.5) * STEP;
+       const s = hf.shoreDist(px, pz);
+       if (s < 6 || s > 150) continue;
+@@ -449,7 +459,11 @@ export class Vegetation {
+     }
+     // scrub on the berm and the dune crest: clumps of two or three mounds, wind-pruned toward the sea
+     const SS = 3.4 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += SS) for (let x = -950; x < 950; x += SS) {
++    for (let z = -700; z < 700; z += SS) for (let x = firstColumn; x < 950; x += SS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * SS, pz = z + r.range(-0.5, 0.5) * SS;
+       const s = hf.shoreDist(px, pz);
+       if (s < 14 || s > 62) continue;
+@@ -480,7 +494,11 @@ export class Vegetation {
+     // pandanus: lone trees and clumps of two or three on the berm behind the beaches and along the rock shelves,
+     // where the salt spray keeps the palms back; they lean out over the sand toward the sea (+x of the model)
+     const PS = 9 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += PS) for (let x = -950; x < 950; x += PS) {
++    for (let z = -700; z < 700; z += PS) for (let x = firstColumn; x < 950; x += PS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * PS, pz = z + r.range(-0.5, 0.5) * PS;
+       const s = hf.shoreDist(px, pz);
+       if (s < 9 || s > 48) continue;
+@@ -509,7 +527,11 @@ export class Vegetation {
+     // the summit) grown over with thickets of shrubs and a few small trees, as untended tropical grassland is, not
+     // lawn; the village's own ground, the trails and the lighthouse platform stay open
+     const BS = 3.6 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += BS) for (let x = -950; x < 950; x += BS) {
++    for (let z = -700; z < 700; z += BS) for (let x = firstColumn; x < 950; x += BS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * BS, pz = z + r.range(-0.5, 0.5) * BS;
+       // (open ground is grass and the bare dirt of the slopes alike; under a sparse forest the lawn shows too)
+       const dirt = hf.dirt(px, pz), forest = hf.forest(px, pz);
+@@ -540,7 +562,11 @@ export class Vegetation {
+     // candidates per cell anywhere in it, thinned by a clumping noise and kept apart by their trunks, so stands and
+     // groves form and no rows read from the sea or the summit
+     const TS = 11 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += TS) for (let x = -950; x < 950; x += TS) for (let cand = 0; cand < 2; cand++) {
++    for (let z = -700; z < 700; z += TS) for (let x = firstColumn; x < 950; x += TS) for (let cand = 0; cand < 2; cand++) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       if (cand === 1 && r.next() > 0.4) continue;
+       const px = x + r.range(-0.5, 0.5) * TS, pz = z + r.range(-0.5, 0.5) * TS;
+       const f = hf.forest(px, pz);
+@@ -566,7 +592,11 @@ export class Vegetation {
+     }
+     // midstorey between the trunks
+     const MS = 8.5 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += MS) for (let x = -950; x < 950; x += MS) {
++    for (let z = -700; z < 700; z += MS) for (let x = firstColumn; x < 950; x += MS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * MS, pz = z + r.range(-0.5, 0.5) * MS;
+       const f = hf.forest(px, pz);
+       if (f < 0.3 || r.next() > f * 0.6 || clearing(px, pz, 2)) continue;
+@@ -578,7 +608,11 @@ export class Vegetation {
+     }
+     // understory: tree ferns and fan palms in the shade, bananas and aroids in gaps and along the edges
+     const US = 3.4 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += US) for (let x = -950; x < 950; x += US) {
++    for (let z = -700; z < 700; z += US) for (let x = firstColumn; x < 950; x += US) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * US, pz = z + r.range(-0.5, 0.5) * US;
+       const f = hf.forest(px, pz), g = hf.grass(px, pz);
+       if ((f < 0.22 && g < 0.45) || clearing(px, pz, -8)) continue;
+@@ -594,7 +628,11 @@ export class Vegetation {
+     }
+     // ground: ferns and herbs, and the leaf litter that covers the forest floor
+     const GS = 1.8 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += GS) for (let x = -950; x < 950; x += GS) {
++    for (let z = -700; z < 700; z += GS) for (let x = firstColumn; x < 950; x += GS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.5, 0.5) * GS, pz = z + r.range(-0.5, 0.5) * GS;
+       const f = hf.forest(px, pz);
+       if (f < 0.3 || clearing(px, pz, -10) || hf.water(px, pz) > 0.05 || hf.height(px, pz) < 1.5) continue;
+@@ -603,7 +641,11 @@ export class Vegetation {
+       if (k < 0.44 * f && !inSightline(px, pz)) push(r.pick(grounds), px, pz, r.next() * 6.28, r.range(0.7, 1.35), 0.03);
+     }
+     const LS = 2.9 / Math.sqrt(D);
+-    for (let z = -700; z < 700; z += LS) for (let x = -950; x < 950; x += LS) {
++    for (let z = -700; z < 700; z += LS) for (let x = firstColumn; x < 950; x += LS) {
++      if (x === firstColumn && performance.now() >= yieldAt) {
++        await yieldFrame();
++        yieldAt = performance.now() + 10;
++      }
+       const px = x + r.range(-0.4, 0.4) * LS, pz = z + r.range(-0.4, 0.4) * LS;
+       const f = hf.forest(px, pz);
+       if (f < 0.3 || hf.water(px, pz) > 0.05 || hf.dirt(px, pz) > 0.6 || hf.height(px, pz) < 1.5) continue;
+@@ -612,9 +654,11 @@ export class Vegetation {
+       if (r.next() < 0.02 && free(px, pz, 2)) push(r.pick(logs), px, pz, r.next() * 6.28, r.range(0.8, 1.2), 0.1);
+     }
+     let total = 0;
++    let activated = 0;
+     for (const sp of [...palms, ...youngs, ...scrubs, tall, ...pandans, ...trees, ...mids, ...unders, ...grounds, ...litter, ...logs]) {
+       this.setInstances(sp, lists.get(sp) ?? []);
+       total += sp.count;
++      if (++activated % 4 === 0) await yieldFrame();
+     }
+     console.log('vegetation (glb)', [...lists.entries()].map(([s, l]) => `${s.name}:${l.length / 6}`).join(' '), 'total', total);
+     return total;
+@@ -789,7 +833,8 @@ export class Vegetation {
+     // the frame after priming re-culls so the collapsed instances go away
+     // (nothing in the lists depends on anything but the camera: a periodic re-cull of a still camera only re-uploaded
+     // megabytes of identical instances, a 40-80 ms stall every 20th frame whenever the GPU queue was full)
+-    if (!force && !priming && !moved && !this.unprime) return;
++    if (!force && !priming && !moved && !this.unprime && !this.instancesChanged) return;
++    this.instancesChanged = false;
+     this.unprime = priming;
+     this.lastCam.copy(cam);
+     this.lastDir.copy(dir);
+@@ -811,6 +856,7 @@ export class Vegetation {
+     const counts: number[] = [];
+     const cx = cam.x, cy = cam.y, cz = cam.z;
+     for (const sp of this.species) {
++      if (!sp.meshes.length) continue;
+       const nL = sp.lods.length;
+       const maxD = sp.lods[nL - 1].maxDist * (sp.shrink ? this.reach : 1);
+       const maxD2 = maxD * maxD;
+diff --git a/src/water/Ocean.ts b/src/water/Ocean.ts
+index aa0e477..7b6250d 100644
+--- a/src/water/Ocean.ts
++++ b/src/water/Ocean.ts
+@@ -334,13 +334,13 @@ export class Ocean {
+     return m;
+   }
+ 
+-  update(renderer: THREE.WebGPURenderer, camera: THREE.Camera, t: number, dt: number) {
++  update(renderer: THREE.WebGPURenderer, camera: THREE.Camera, t: number, dt: number, simulate = true) {
+     oceanU.time.value = t;
+     surfU.time.value = t;
+     surfU.storm.value = oceanU.storm.value as number;
+     // a squall's wind raises the sea: steeper, folding crests (whitecaps from the foam history) and a rougher chop
+     this.sim.amplitudeU.value = THREE.MathUtils.lerp(OCEAN.amplitude, OCEAN.amplitude * 1.75, oceanU.storm.value as number);
+-    this.sim.update(renderer, t, dt);
++    if (simulate) this.sim.update(renderer, t, dt);
+     const s = this.followStep;
+     this.followXU.value = Math.round(camera.position.x / s) * s;
+     this.followZU.value = Math.round(camera.position.z / s) * s;

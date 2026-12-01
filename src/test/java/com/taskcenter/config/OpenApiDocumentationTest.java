@@ -191,6 +191,63 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    @DisplayName("Task sinovi guruhida joriy server, bosqichlar va tayyor request namunalari bor")
+    void testTaskWorkflowPublishesCanonicalCallsAndExamples() throws Exception {
+        JsonNode workflow = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/task-workflow"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode paths = workflow.path("paths");
+        String tasks = "/api/workspaces/{workspaceId}/tasks";
+        String task = tasks + "/{id}";
+
+        assertThat(workflow.at("/servers/0/url").asText()).isEqualTo("/");
+        JsonNode register = paths.path("/api/auth/register").path("post");
+        assertThat(register.path("responses").has("201")).isTrue();
+        assertThat(register.path("security").isArray()).isTrue();
+        assertThat(register.path("security").isEmpty()).isTrue();
+        assertThat(paths.path("/api/auth/login").path("post").path("security").isArray()).isTrue();
+        assertThat(paths.path("/api/workspaces").has("post")).isTrue();
+        assertThat(paths.path("/api/workspaces/{workspaceId}/columns").has("get")).isTrue();
+        assertThat(paths.path("/api/workspaces/{workspaceId}/members").has("get")).isTrue();
+        assertThat(paths.path("/api/workspaces/{workspaceId}/directions").has("get")).isTrue();
+        assertThat(paths.path("/api/workspaces/{workspaceId}/labels").has("get")).isTrue();
+        assertThat(paths.path(tasks).has("post")).isTrue();
+
+        JsonNode patch = paths.path(task).path("patch");
+        assertThat(patch.at("/tags/0").asText()).isEqualTo("2. Task yaratish va tahrirlash");
+        assertThat(patch.at("/requestBody/required").asBoolean()).isTrue();
+        assertThat(patch.at("/requestBody/content/application~1json/examples/titleOnly/value/title").isTextual()).isTrue();
+        assertThat(patch.at("/requestBody/content/application~1json/examples/clearDueDate/value/dueDate").isNull()).isTrue();
+        assertThat(paths.path(task).has("put")).isFalse();
+        assertThat(paths.path(task + "/assign").path("post")
+                .at("/requestBody/content/application~1json/examples").size()).isEqualTo(2);
+        assertThat(paths.path(task + "/watch").path("post").at("/tags/0").asText()).isEqualTo("3. Ijrochilar va kuzatuv");
+        assertThat(paths.path(task + "/worklogs").path("get").at("/tags/0").asText()).isEqualTo("4. Worklogs");
+        assertThat(paths.path(task + "/worklogs").path("post").at("/tags/0").asText()).isEqualTo("4. Worklogs");
+        assertThat(workflow.at("/components/schemas/TaskWorklogCreateRequest/properties/hours/exclusiveMinimum").asBoolean()).isTrue();
+        assertThat(paths.path(task + "/subtasks").path("get").at("/tags/0").asText()).isEqualTo("5. Subtasks");
+        assertThat(paths.path(tasks + "/columns/{columnId}/rebalance").path("post").at("/tags/0").asText()).isEqualTo("6. Kanban tartibi");
+        assertThat(paths.path("/api/v2/workspaces/{workspaceId}/tasks").path("post").at("/tags/0").asText()).isEqualTo("7. V2 create");
+    }
+
+    @Test
+    @DisplayName("Swagger menyusi Task sinovi guruhini ko‘rsatadi va umumiy shartnomada PUT saqlanadi")
+    void testTaskWorkflowIsListedWithoutReplacingFullSpec() throws Exception {
+        JsonNode settings = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/swagger-config"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<String> groupUrls = new ArrayList<>();
+        settings.path("urls").forEach(group -> groupUrls.add(group.path("url").asText()));
+        assertThat(groupUrls).contains("/v3/api-docs/task-workflow", "/v3/api-docs/0-all");
+        assertThat(settings.path("filter").asBoolean()).isTrue();
+
+        JsonNode full = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/0-all"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode task = full.path("paths").path("/api/workspaces/{workspaceId}/tasks/{id}");
+        assertThat(task.has("put")).isTrue();
+        assertThat(task.has("patch")).isTrue();
+        assertThat(task.path("patch").at("/tags/0").asText()).isEqualTo("Tasks");
+    }
+
+    @Test
     @DisplayName("Legacy guruhidagi OpenAPI JSON barcha endpointlarni o'z ichiga oladi")
     void testLegacyOpenApiIncludesAll() throws Exception {
         MvcResult result = mockMvc.perform(get("/v3/api-docs/legacy"))

@@ -2146,7 +2146,7 @@ window.saveTask = async function () {
 
     const path = id ? endpoints.taskDetails(workspaceId, id) : endpoints.tasks(workspaceId);
     const { data: saved } = await api(path, {
-      method: id ? 'PUT' : 'POST', body: JSON.stringify(payload)
+      method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload)
     });
     const sprintSaved = await syncTaskSprint(workspaceId, saved, sprintId);
     if (workspaceId !== currentWsId) return;

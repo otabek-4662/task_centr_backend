@@ -2,6 +2,10 @@
 
 So‘rovlar backend domeniga `Authorization: Bearer <token>` bilan yuboriladi. Muvaffaqiyatli javobdagi natija `data` ichida keladi.
 
+Swagger’da **Task sinovi** guruhini tanlang. **Boshlash** bo‘limida login yoki register, workspace yaratish hamda ustun, a’zo, yo‘nalish va teglar ro‘yxati bor. `data.token`ni **Authorize**ga kiriting va shu muhitdagi haqiqiy ID’larni qo‘llang. Guruh Swagger ochilgan serverga so‘rov yuboradi.
+
+PATCH’da **Examples** orqali sarlavhani tahrirlash, muddatni `null` bilan tozalash yoki ijrochilar ro‘yxatini almashtirish misolini tanlang. Eski `PUT` va `POST /assign` imkoniyatlari to‘liq Swagger guruhlarida ham bor.
+
 | Amal | So‘rov | Frontendda ishlatilishi |
 | --- | --- | --- |
 | Doskani ochish | `GET /api/workspaces/{ws}/board/init` | `data[]` ichida ustunlar, har bir ustunda `cards[]`. Kartada `id`, `title`, `lexoRank`, `labels: string[]`, `members: string[]` bor. React ustunidagi `tasks`ga `column.cards`ni bering. Faol sprint bo‘lsa, shu sprint tanlanadi. Muayyan sprint uchun `sprintId` yuboring. |

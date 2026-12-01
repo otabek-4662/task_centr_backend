@@ -15,7 +15,7 @@ import java.util.Set;
 @Data
 @Schema(
         description = "Vazifani yangilash so'rovi (barcha maydonlar ixtiyoriy)",
-        example = "{\"title\": \"Yangi vazifa nomi\", \"description\": \"Vazifaning yangilangan tafsilotlari\", \"priority\": \"HIGH\", \"issueType\": \"TASK\", \"dueDate\": \"2026-10-20\", \"storyPoints\": 5, \"direction\": [\"Frontend\", \"Backend\"], \"users\": [\"usr-12345\"]}"
+        example = "{\"title\":\"Yangilangan vazifa\"}"
 )
 public class TaskUpdateRequest {
     @Schema(description = "Yangi sarlavha", example = "Yangi vazifa nomi", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
@@ -30,7 +30,8 @@ public class TaskUpdateRequest {
     @Schema(description = "Ko'chiriladigan ustun ID si", example = "col-123", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String columnId;
 
-    @Schema(description = "Ota vazifa (Parent Task) ID si", example = "task-parent-123", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Ota vazifa ID si. Bog'lanishni tozalash uchun null yuboring.", example = "task-parent-123",
+            nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String parentId;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
@@ -50,7 +51,8 @@ public class TaskUpdateRequest {
     @Schema(description = "Vazifa turi (TASK, BUG, STORY, EPIC)", example = "TASK", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private IssueType issueType;
 
-    @Schema(description = "Bajarilish muddati (YYYY-MM-DD)", example = "2026-10-20", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Bajarilish muddati (YYYY-MM-DD). Tozalash uchun null yuboring.", example = "2026-10-20",
+            nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private LocalDate dueDate;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
@@ -61,7 +63,8 @@ public class TaskUpdateRequest {
         this.dueDateProvided = true;
     }
 
-    @Schema(description = "Story Points (Agile bahosi)", example = "5", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Story Points. Tozalash uchun null yuboring.", example = "5",
+            nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Integer storyPoints;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
@@ -72,7 +75,8 @@ public class TaskUpdateRequest {
         this.storyPointsProvided = true;
     }
 
-    @Schema(description = "Taxmin qilingan soatlar", example = "4.0", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Taxmin qilingan soatlar. Tozalash uchun null yuboring.", example = "4.0",
+            nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Double estimatedHours;
 
     @com.fasterxml.jackson.annotation.JsonIgnore

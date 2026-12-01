@@ -63,7 +63,7 @@ island/assets/foliage/grass.ktx2
 island/assets/foliage/palm_bark_n.ktx2
 island/assets/foliage/palm_bark.ktx2
 island/assets/foliage/palm_frond.ktx2
-island/assets/index-D7-KQ_9y.js
+island/assets/index-D-dw6WAW.js
 island/assets/props/anthurium_botany_01.glb
 island/assets/props/bananas.glb
 island/assets/props/fern_02.glb
@@ -224,11 +224,11 @@ sunset-drive/mouse-controls.js
 sunset-drive/music/custom/manifest.json
 sunset-drive/sprites/manifest.json
 sunset-drive/style.css
-tidewater/assets/Bench-D4tYy6bj.js
+tidewater/assets/Bench-O2BYv3Hv.js
 tidewater/assets/Frame-Baeda3sr.js
 tidewater/assets/GPU-CCgDO5fU.js
 tidewater/assets/index-BLPDbtK3.css
-tidewater/assets/index-CeX9k8cv.js
+tidewater/assets/index-ZglUor4a.js
 tidewater/audio/bail_click.ogg
 tidewater/audio/big_splash.ogg
 tidewater/audio/bird_dove.ogg
