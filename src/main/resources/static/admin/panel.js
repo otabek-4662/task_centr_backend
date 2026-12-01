@@ -142,19 +142,19 @@ async function section(name, page, search) {
     items.push(form);
   }
   const heads = {
-    users: ['Login', 'Email', 'Holat', 'Amal'],
-    workspaces: ['Ish maydoni', 'Egasi', 'Vazifalar', 'Amal'],
+    users: ['ID', 'Login', 'Email', 'Holat', 'Amal'],
+    workspaces: ['ID', 'Ish maydoni', 'Egasi', 'Vazifalar', 'Amal'],
     audit: ['Vaqt', 'Amal', 'Administrator ID', 'Obyekt']
   };
   const rows = data.content.map(row => {
-    if (name === 'users') return [row.name, row.email, row.blocked ? 'Bloklangan' : 'Faol',
+    if (name === 'users') return [node('code', row.id), row.name, row.email, row.blocked ? 'Bloklangan' : 'Faol',
       button(row.blocked ? 'Faollashtirish' : 'Bloklash', async () => {
         if (!window.confirm(row.name + ' hisobining holatini o‘zgartirasizmi?')) return;
         await api(control + '/users/' + encodeURIComponent(row.id) + '/blocked', 'PUT',
           { enabled: !row.blocked, confirmed: true });
         await open(name, page, search);
       }, !row.blocked)];
-    if (name === 'workspaces') return [row.name, row.ownerName, row.taskCount,
+    if (name === 'workspaces') return [node('code', row.id), row.name, row.ownerName, row.taskCount,
       button('O‘chirish', async () => {
         if (!window.confirm(row.name + ' ish maydonini o‘chirasizmi?')) return;
         await api(control + '/workspaces/' + encodeURIComponent(row.id) + '/remove', 'POST', { confirmed: true });
