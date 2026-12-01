@@ -75,6 +75,23 @@ function table(headers, rows) {
   return wrapper;
 }
 
+function idCell(id) {
+  if (!id) return '—';
+  const cell = node('div');
+  cell.className = 'id-cell';
+  const copy = button('Nusxalash', async () => {
+    if (!navigator.clipboard?.writeText) {
+      notice('ID’ni belgilab nusxalang.', true);
+      return;
+    }
+    await navigator.clipboard.writeText(id);
+    notice('ID nusxalandi.');
+  });
+  copy.setAttribute('aria-label', 'ID’ni nusxalash: ' + id);
+  cell.append(node('code', id), copy);
+  return cell;
+}
+
 async function open(name, page = 0, search = '') {
   const request = ++selection;
   notice('');
@@ -147,14 +164,14 @@ async function section(name, page, search) {
     audit: ['Vaqt', 'Amal', 'Administrator ID', 'Obyekt']
   };
   const rows = data.content.map(row => {
-    if (name === 'users') return [node('code', row.id), row.name, row.email, row.blocked ? 'Bloklangan' : 'Faol',
+    if (name === 'users') return [idCell(row.id), row.name, row.email, row.blocked ? 'Bloklangan' : 'Faol',
       button(row.blocked ? 'Faollashtirish' : 'Bloklash', async () => {
         if (!window.confirm(row.name + ' hisobining holatini o‘zgartirasizmi?')) return;
         await api(control + '/users/' + encodeURIComponent(row.id) + '/blocked', 'PUT',
           { enabled: !row.blocked, confirmed: true });
         await open(name, page, search);
       }, !row.blocked)];
-    if (name === 'workspaces') return [node('code', row.id), row.name, row.ownerName, row.taskCount,
+    if (name === 'workspaces') return [idCell(row.id), row.name, row.ownerName, row.taskCount,
       button('O‘chirish', async () => {
         if (!window.confirm(row.name + ' ish maydonini o‘chirasizmi?')) return;
         await api(control + '/workspaces/' + encodeURIComponent(row.id) + '/remove', 'POST', { confirmed: true });

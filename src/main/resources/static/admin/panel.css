@@ -27,5 +27,8 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 caption { text-align: left; color: #abb6c8; }
 th, td { padding: .75rem; border-bottom: 1px solid #333b48; overflow-wrap: anywhere; }
 th { color: #abb6c8; }
+.id-cell { display: grid; justify-items: start; gap: .3rem; }
+.id-cell code { user-select: all; }
+.id-cell button { padding: .2rem .45rem; font-size: .8rem; }
 .actions { margin-top: .75rem; }
 .danger { color: #ffa295; }
