@@ -2,7 +2,6 @@ package com.taskcenter.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Priority;
 import com.taskcenter.model.RecurrenceRule;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -48,9 +47,6 @@ public class TaskUpdateRequest {
     @Schema(description = "Yangi muhimlik darajasi (LOW, MEDIUM, HIGH, URGENT)", example = "HIGH", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Priority priority;
 
-    @Schema(description = "Vazifa turi (TASK, BUG, STORY, EPIC)", example = "TASK", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private IssueType issueType;
-
     @Schema(description = "Bajarilish muddati (YYYY-MM-DD). Tozalash uchun null yuboring.", example = "2026-10-20",
             nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private LocalDate dueDate;
@@ -61,18 +57,6 @@ public class TaskUpdateRequest {
     public void setDueDate(LocalDate value) {
         this.dueDate = value;
         this.dueDateProvided = true;
-    }
-
-    @Schema(description = "Story Points. Tozalash uchun null yuboring.", example = "5",
-            nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private Integer storyPoints;
-
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    private boolean storyPointsProvided;
-
-    public void setStoryPoints(Integer value) {
-        this.storyPoints = value;
-        this.storyPointsProvided = true;
     }
 
     @Schema(description = "Taxmin qilingan soatlar. Tozalash uchun null yuboring.", example = "4.0",

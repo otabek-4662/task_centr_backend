@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/v2/workspaces/{workspaceId}/tasks")
+@Deprecated
 public class TaskControllerV2 {
 
     private final TaskService taskService;
@@ -27,8 +28,10 @@ public class TaskControllerV2 {
 
     @Operation(
             operationId = "createTaskV2",
-            summary = "Yangi vazifa yaratish (v2)",
+            summary = "Vazifa yaratish (v2 moslik yo‘li)",
+            deprecated = true,
             description = """
+                    Yangi mijozlar uchun POST /api/workspaces/{workspaceId}/tasks tavsiya etiladi.
                     V2 uchun ijrochilar ID larini users, yo'nalish nomlari yoki ID larini direction orqali yuboring.
                     Ijrochilar shu workspace a'zolari bo'lishi kerak. Javobda users ishchi maydondagi rollari bilan qaytadi.
                     assigneeIds, directionIds yoki labelIds ishlatadigan klientlar /api/workspaces/{workspaceId}/tasks endpointidan foydalanishi mumkin.

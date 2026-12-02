@@ -111,7 +111,6 @@ class TaskServiceTest {
 
         assertThat(result.getTitle()).isEqualTo("New Task");
         assertThat(result.getPriority()).isEqualTo(com.taskcenter.model.Priority.MEDIUM);
-        assertThat(result.getIssueType()).isEqualTo(com.taskcenter.model.IssueType.TASK);
         verify(taskRepository).save(any(Task.class));
     }
 
@@ -136,7 +135,6 @@ class TaskServiceTest {
         TaskDto result = taskService.createTask("ws1", req, testUser());
 
         assertThat(result.getPriority()).isEqualTo(com.taskcenter.model.Priority.URGENT);
-        assertThat(result.getIssueType()).isEqualTo(com.taskcenter.model.IssueType.TASK);
     }
 
     @Test
@@ -171,9 +169,7 @@ class TaskServiceTest {
         req.setTitle("Swagger UI integratsiyasini ulash");
         req.setDescription("Frontendda Swagger UI guruhlarini ko'rsatish");
         req.setPriority(com.taskcenter.model.Priority.HIGH);
-        req.setIssueType(com.taskcenter.model.IssueType.TASK);
         req.setDueDate(java.time.LocalDate.of(2026, 10, 15));
-        req.setStoryPoints(5);
         req.setDirection(Set.of("Frontend", "Backend"));
         req.setUsers(Set.of("u1", "bekmurod@example.com"));
 
@@ -181,9 +177,7 @@ class TaskServiceTest {
 
         assertThat(result.getTitle()).isEqualTo("Swagger UI integratsiyasini ulash");
         assertThat(result.getPriority()).isEqualTo(com.taskcenter.model.Priority.HIGH);
-        assertThat(result.getIssueType()).isEqualTo(com.taskcenter.model.IssueType.TASK);
         assertThat(result.getDueDate()).isEqualTo(java.time.LocalDate.of(2026, 10, 15));
-        assertThat(result.getStoryPoints()).isEqualTo(5);
         assertThat(result.getDirections()).hasSize(2);
         assertThat(result.getAssignees()).hasSize(2);
     }

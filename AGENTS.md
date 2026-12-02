@@ -1,143 +1,65 @@
-# task_center_backend — AGENTS.md
+@C:\Users\Bekmurod\.codex\RTK.md
 
-Spring Boot 3.2.5 + Java 17 + PostgreSQL + Flyway + WebSocket (STOMP) + Telegram Bot & Mini App (`/app/**`) backend.
-Asosiy paket: `com.taskcenter`.
+# CHOYLASHAMIZ — AGENTS.md
 
----
+## Kontekst va ish doirasi
 
-## 0. Yangi Chatda Taxminlarsiz Ishlash Protokoli (Zero-Guessing & Context-First Rule)
+- Ish boshida [loyiha xaritasi](docs/PROJECT_MAP.md) va joriy `git status`ni o‘qing. Paket `com.taskcenter`, backend Java 17, Spring Boot 3.2.5, Maven Wrapper, PostgreSQL va Flyway asosida ishlaydi. Telegram Bot, REST, STOMP va `src/main/resources/static/app/` dagi veb/Mini App shu loyihada.
+- Mahsulot talablari uchun [PRODUCT.md](PRODUCT.md), ECLIPSE Kanban mavzusi uchun [DESIGN.md](DESIGN.md), ishga tushirish uchun [README.md](README.md), xavfsizlik siyosati uchun [SECURITY.md](SECURITY.md)ni o‘qing. Versiyalarni `pom.xml` va `.mvn/wrapper/maven-wrapper.properties`dan, amaldagi xatti-harakatni kod, migratsiya va testlardan tekshiring.
+- Endpoint, metod va ustun nomlarini manbadan tasdiqlang. Vazifa ustuni `tasks.column_id` orqali, tugallanganligi `board_columns.is_done` orqali aniqlanadi. `chat_messages`da `workspace_id` yo‘q. Xabarlar `PUBLIC` yoki `DIRECT` bo‘lib, `sender_id` va `recipient_id` ishlatiladi.
+- Yangi controller, service, entity yoki Flyway migratsiyasi qo‘shilganda `scripts/generate-project-map.py` orqali xaritani yangilang. Foydalanuvchining joriy o‘zgarishlarini saqlang, tahrirlarni topshiriq doirasida tuting.
 
-Har safar yangi AI sessiyasida (Cursor, Claude Code, Gemini, Copilot, Windsurf) vazifa bajarishdan oldin agent **quyidagi 3 ta qadamni bajarishi shart**:
-1. **`docs/PROJECT_MAP.md` ni o'qing:** Loyihadagi barcha 28 ta JPA Entity va DB ustunlari, 24 ta Controller endpointlari, 25 ta Service metodlari, 22 ta Repository interfeyslari hamda `V1`–`V62` Flyway migratsiyalari `docs/PROJECT_MAP.md` ichida to'liq ro'yxatga olingan.
-2. **Hech qachon jadval ustuni yoki metod nomini taxmin qilmang:**
-   - `tasks` jadvalida `status` ustuni **yo'q** — vazifa holati `column_id` (`board_columns.id`) va tugallanganligi `board_columns.is_done` orqali aniqlanadi.
-   - `chat_messages` jadvalida `workspace_id` ustuni **yo'q** — xabarlar `PUBLIC` yoki `DIRECT` (`sender_id`, `recipient_id`) turiga ega.
-   - `User` entity hech qachon WebSocket yoki REST javobida to'g'ridan-to'g'ri qaytarilmaydi — har doim `UserDto`, `ChatUserDto` yoki `TaskDto` ishlatiladi.
-3. **Xaritani yangilab boring:** Agar yangi Controller, Service, Entity yoki Flyway migratsiyasi qo'shsangiz, ish yakunida `python scripts/generate-project-map.py` skriptini ishga tushirib `docs/PROJECT_MAP.md` ni yangilang.
+## MCP vositalari
 
----
+Avval joriy sessiyada vosita, kirish huquqi va to‘g‘ri loyiha mavjudligini tekshiring. Kerakli vosita ishlamasa, aniq to‘siqni va ishlatilgan muqobil yo‘lni qayd eting. Taxminiy natijani tekshirilgan deb yozmang.
 
-## 1. Loyiha Arxitekturasi va Modullar
+| Vosita | Qo‘llanishi va muqobil yo‘l |
+| --- | --- |
+| IntelliJ MCP | Simvollar, chaqiruvlar, IDE diagnostikasi va xavfsiz refactoring. Zaruratda `rg`, Git va Maven Wrapper ishlating. |
+| Context7 | Kutubxona ID sini toping va loyihadagi versiyaga mos rasmiy hujjatni tekshiring. Versiya mosligi noaniq bo‘lsa, ishlab chiqaruvchining versiyalangan hujjatiga o‘ting. |
+| GitHub | CI, PR, commit va issue bo‘yicha dalillar. Xatoda check-run annotatsiyalari, Step Summary va CI artefaktlarini tekshiring. MCP ishlamasa, avtorizatsiyalangan `gh` yoki GitHub UI/API ishlating. Ichki loglarni ochiq paste servislariga yuklamang. |
+| Supabase | Faqat vazifada ko‘rsatilgan ajratilgan Supabase test loyihasining read-only metama’lumotlari va advisor natijalari. Ilova sxemasining jonli auditi uchun quyidagi lokal PostgreSQL qoidasi amal qiladi. |
+| Render | Ruxsatli servisning loglari, metrikalari va deploy holatini o‘qish. Zaruratda Render Dashboard/CLI. Production DB so‘rovlari taqiqlanadi. |
+| Playwright | Desktop va mobil funksional hamda vizual tekshiruv, skrinshotlar. MCP bo‘lmasa, mavjud Playwright runner yoki CLI’ni ishlating. Brauzer emulyatsiyasi va haqiqiy Telegram WebView sinovini hisobotda alohida ko‘rsating. Playwright mavjud bo‘lmasa, brauzer vositasidan foydalaning va sinov usulini qayd eting. |
 
-| Paket / Katalog | Javobgarlik doirasi | Asosiy fayllar / Eslatmalar |
-| :--- | :--- | :--- |
-| `config/` | Spring Security, CORS, CSP, Cache, Async, ShedLock, WebSocket, OpenAPI, Bot Leader Lock | `SecurityConfig`, `CacheConfig`, `TelegramBotConfig`, `WebSocketConfig`, `OpenApiConfig`, `SchedulerLockConfig` |
-| `security/` | JWT, Telegram `initData` HMAC-SHA256, Rate Limiting, `@CurrentUser` | `JwtAuthenticationFilter` (`TelegramWebAppAuthFilter` dan **oldin** ishlaydi!), `JwtTokenProvider`, `TelegramInitDataValidator`, `RateLimitFilter` |
-| `controller/` | REST API (`/api/**`), Legacy v1 (`/api/v1/**`), Webhooks (`/api/webhooks/**`), STOMP (`/app/**`) | Barcha javoblar `ApiResponse<T>` yoki xatolikda `ApiError` (`GlobalExceptionHandler`) formatida qaytadi |
-| `service/` | Biznes mantiq, tranzaksiyalar, bildirishnomalar, kesh tozalash, GC cronlar | `TaskService`, `SprintService`, `ChatService`, `WorkspaceInvitationService`, `TelegramBotService`, `EmailService` |
-| `service/storage/` | Fayl saqlash strategiyalari (`storage.type`: `local`, `db`, `s3`) | `LocalFileStorageService`, `DatabaseFileStorageService` (`stored_files`), `S3FileStorageService` |
-| `repository/` | Spring Data JPA, `@EntityGraph`, JPQL va PostgreSQL native so'rovlar | `TaskRepository`, `ChatMessageRepository`, `WorkspaceInvitationRepository`, `TelegramReminderLogRepository` |
-| `model/` | JPA Entity'lar, `@Version` (optimistic lock), `@SQLDelete` / `deleted_at` (soft-delete) | `Task`, `Workspace`, `BoardColumn`, `Sprint`, `User` (`@JsonIgnore` on `password`/`telegramLinkToken`), `ChatMessage`, `WorkspaceInvitation`, `EmailJob` |
-| `util/` | LexoRank (Base-36), vaqt (`AppTime`), DB URL normalizatsiyasi, token xeshlash | `LexoRankUtil`, `LexoRank`, `AppTime` (Storage: `UTC`, User: `Asia/Tashkent`), `InvitationTokenUtil` |
-| `resources/db/migration/` | Flyway migratsiyalari (`V1` .. `V62`) | Faqat yangi `V<N>__*.sql` qo'shiladi; mavjud migratsiyalar o'zgartirilmaydi |
-| `resources/static/app/` | Telegram Mini App & Responsive Web UI ("Choylashamiz") | `index.html`, `app.js`, `ui-bind.js` (CSP-compliant), `style.css` |
+## Skill tanlash
 
----
+Vazifa va joriy stackka mos `SKILL.md`ni o‘qing. Bir xil nomdagi nusxalarda loyiha konfiguratsiyasiga mosini tanlang. Faqat zarur havola va qo‘shimchalarni yuklang. Yangi skill o‘rnatishdan oldin loyiha, foydalanuvchi va IDE kataloglarini tekshiring. Yetishmayotgan skillni rasmiy manbadan oling, tarkibi va skriptlarini ishga tushirishdan oldin tekshiring. SSL yoki tarmoq xatosida sertifikat tekshiruvini yoqilgan holda qoldiring va bir xil urinishni takrorlamang.
 
-## 2. Argon 4 Majburiy Qoidalari (Zero-Regression & Audit Rules)
+| Vazifa | Mos skilllar |
+| --- | --- |
+| Backend va ma’lumotlar bazasi | `backend-architecture`, sxema uchun `schema-migration-planner`, so‘rovlar uchun `supabase-postgres-best-practices` |
+| Xavfsizlik va testlar | `security-audit`, `automated-testing`, STOMP oqimi uchun `spring-websocket-testing` |
+| DevOps va reliz | `render-deployment`, holat yoki loglar uchun `render-monitor` / `render-debug`, reliz auditi uchun `production-ready` |
+| Frontend va dizayn | Prototip uchun loyihadagi `frontend-design`, vizual tanqid va sayqal uchun `impeccable`, komponent izchilligi uchun `design-system`, UI va accessibility auditi uchun `web-design-guidelines` |
+| Brauzer va Mini App | HTML/CSS va mijoz JS implementatsiyasi boshida `modern-web-guidance`. Vazifaga qarab `responsive-design`, `uzbek-localization` yoki `browser-testing` |
+| Harakat va 3D | `animation-design`, WebGPU yoki Three.js TSL ishlari uchun `webgpu-threejs-tsl`, o‘lchash uchun `performance-optimization` |
 
-Oldingi sessiyalarda yo'l qo'yilgan xatolar (ketma-ket CI yiqilishi, terminal osilib qolishi, zip ustiga yozish oqibatida prod qulashi) qaytarilmasligi uchun quyidagi **6 ta qat'iy qoida** bajarilishi shart:
+## Backend va ma’lumotlar
 
-### 2.1. Master branch, CI va Render’da sinov
+- Joriy Java, Spring Boot va Maven versiyalariga mos ishlang. Dependency yangilash, Kotlin yoki Gradle’ga o‘tish uchun aniq topshiriq talab qilinadi. Kotlin yoki yangi Spring versiyasiga yozilgan skill misollarini Java 17 va amaldagi API’ga mosligini tekshirib qo‘llang.
+- Constructor injection ishlating. Sikl uchun `@Lazy` zarur bo‘lsa, uni konstruktor parametriga qo‘ying. API va STOMP kontraktlarini, shu jumladan legacy `/api/v1/**` mijozlarini saqlang. REST javoblarida mavjud `ApiResponse.success("ok", data)` va `GlobalExceptionHandler` orqali `ApiError` formatiga rioya qiling. Stack trace tashqi javobga chiqmasin. `POST`, `PUT`, `PATCH` JSON DTO’larini `@Valid @RequestBody` bilan tekshiring. REST va STOMP’da `User` entity o‘rniga tegishli DTO ishlating.
+- JWT filtri Telegram `initData` autentifikatsiyasidan oldin ishlashini saqlang. JWT, Telegram HMAC, rol va workspace nazorati, rate limit, CORS/CSP, STOMP destination ruxsatlari hamda Swagger/OpenAPI kirish qoidalarini tegishli o‘zgarishlarda tekshiring.
+- Katta ro‘yxatlarni DB darajasida `Pageable` bilan sahifalang. Takroriy o‘qishlarda `CacheConfig`ga mos `@Cacheable`ni qo‘llang. N+1 va Dekart ko‘paytmasini boshqarish uchun `@EntityGraph` bilan `@BatchSize(size = 25)` yoki ikki bosqichli ID pagination kabi mavjud yechimlarni tanlang. `CacheConfig`dagi tegishli Caffeine keshlarini o‘zgartirishdan keyin `CacheInvalidationService` yoki `@CacheEvict` bilan tozalang. DB vaqti uchun `AppTime.nowUtc()`, foydalanuvchi sanasi va cron uchun `Asia/Tashkent` (`AppTime.today()`) ishlating.
+- Flyway’da faqat yangi `src/main/resources/db/migration/V<N>__*.sql` qo‘shing. Keyingi versiya va sxemani joriy migratsiya fayllari hamda JPA mapping bilan tasdiqlang. Indekslarda `IF NOT EXISTS`, trigger almashtirishda `DROP TRIGGER IF EXISTS`, faol yozuvlar indeksida `WHERE deleted_at IS NULL` ishlating. Flyway yoqilgan PostgreSQL Testcontainers testi uchun `LexoRankReorderPostgresIntegrationTest` namunasiga qarang.
+- Render Free uchun `Dockerfile`, profillar va `render.yaml`dagi resurs budjetiga rioya qiling. Hikari pool standarti 5 ta ulanish. Docker’dagi `MaxRAMPercentage=75` va `TieredStopAtLevel=1` sozlamalarini hisobga oling. Telegram, Brevo va S3 HTTP chaqiruvlarini DB tranzaksiyasidan tashqarida bajaring. Production’da `STORAGE_TYPE=db` va efemer diskni hisobga oling. `ByteArrayResource` bilan mos ishlang, MIME turini `MediaTypeFactory.getMediaType(resource)` orqali aniqlang. `resource.getFile()`ga tayanmang.
+- Ilovaning jonli sxema tekshiruvi faqat lokal PostgreSQL’da `scripts/setup-readonly-db-user.sql` orqali tayyorlangan `readonly_agent` (`SELECT`, `default_transaction_read_only = on`) bilan bajariladi. MCP va agent vositalarida bevosita DDL/DML hamda production PostgreSQL ulanishi taqiqlanadi. Production connection stringini vositalarga bermang.
 
-1. **Yagona branch.** Loyiha uchun yagona ish va deploy branchi `master`. Push faqat Render deploy qiladigan branchga, ya’ni `origin/master`ga qilinadi. Pushdan oldin joriy branch va Render servisiga ulangan branch `master` ekanini tekshiring. Ikkalasi mos kelmasa, pushni to‘xtating.
-2. **Avtomatik testlar.** H2, profil, PostgreSQL Testcontainers va OpenAPI moslik tekshiruvlari GitHub Actions’da (`.github/workflows/ci.yml`) bajariladi. DTO, controller yoki Swagger annotatsiyasi o‘zgarsa, `OpenApiDocumentationTest` generatsiya qilgan `docs/openapi.json`ni `swagger-v1.json` bilan solishtiring. Testcontainers uchun Flyway’ni `LexoRankReorderPostgresIntegrationTest` namunasidek yoqing. Deploydan oldin push qilingan commitning CI natijasini tekshiring.
-3. **Serverdagi testlar.** Swagger, Postman, Mini App va WebSocket funksional sinovlari ikkala dasturchi foydalanadigan Render serverida, ajratilgan test hisoblari va `API Test` workspace’ida bajariladi. Lokal backend va lokal qo‘lda sinov majburiy emas. Telegramga bog‘liq sinovda test chatidan foydalaning.
-4. **Deploy va versiya.** `render.yaml`da `autoDeploy: false` ko‘rsatilgan. Deploy so‘ralganda, Render’da CI’dan o‘tgan aynan shu `master` commitini deploy qiling va testni shu versiyada bajaring. CI yoki server sinovi yiqilsa, natijani qayd qiling va tuzatilgan commitni qayta tekshiring.
+## Frontend va 3D
 
-### 2.2. Muhit va OS Qoidalari (Windows & Terminal Hardening)
-1. **To'liq Interpreter Yo'li (`Path Hardening`):**
-   - Windows muhitida `python` buyrug'ini tekshirmasdan to'g'ridan-to'g'ri chaqirmang (`C:\Windows\System32\python.exe` Windows Store stubi jarayonni stdin kutib osib qo'yadi).
-   - Oldin `where.exe python` orqali tekshiring yoki aniq interpreter yo'lini ishlating (masalan: `C:\Users\<User>\AppData\Local\Programs\Python\Python311\python.exe`).
-2. **PowerShell Multiline Taqiqi:**
-   - PowerShell terminaliga ichida `\n` yoki murakkab qo'shtirnoqlar bo'lgan inline `python -c "..."` kodlarini uzatmang.
-   - Har doim yordamchi skriptni tizimning `%TEMP%` (yoki `.gemini/scratch/`) katalogiga `.py` fayl sifatida yozib, so'ngra ishga tushiring.
+- Choylashamiz vizual yo‘nalishi — Cinematic UI, Spatial UI va Visual Maximalism. Premium badiiy yo‘nalish, ijodiy tipografika, dinamik yorug‘lik, fazoviy chuqurlik va o‘zbekona identifikatsiyani ravon o‘zbek tili hamda kundalik ish oqimi bilan uyg‘unlashtiring. Shablon SaaS paneli, bir xil kartochkalar va maqsadsiz gradientlardan qoching. Milliy bezaklar ixtiyoriy.
+- Yangi ekran, komponent yoki vizual qayta dizayn uchun referenslar, badiiy yo‘nalish va desktop hamda Telegram Mini App o‘lchamlariga mos prototip tayyorlang. Dizayn egasi prototipni aniq tasdiqlagach, uni referens sifatida saqlab, asosiy frontendga integratsiyani boshlang. Tasdiqlangan kompozitsiya, effekt yoki animatsiyadan jiddiy chetga chiqish uchun rozilik oling.
+- Tasdiqlangan konseptga mos sahifalarda interaktiv Three.js sahnasi, cinematic hero, parallax, fizikaga mos o‘tishlar va foydali mikrointeraksiyalarni qo‘llang. Three.js, GSAP, CSS yoki mavjud vositani arxitektura va o‘lchangan ehtiyojga qarab tanlang. Ortiqcha kutubxona qo‘shmang.
+- GPU yukini mobil qurilmada o‘lchang. Og‘ir sahnalarni kech yuklang, sifat va piksel zichligini moslang, fondagi yoki ko‘rinmaydigan animatsiyani to‘xtating. WebGPU ishlatilsa WebGL fallback, GPU sahnasi ishlamasa statik tasvir bering. `prefers-reduced-motion` va foydalanuvchi sozlamalarini hurmat qiling. Telegram safe area, sensorli boshqaruv, klaviatura fokusi va asosiy amallarning ochiqligini tekshiring. ECLIPSE uchun `DESIGN.md`dagi budjetlar amal qiladi.
+- Mini App JS/CSS o‘zgarsa `index.html`dagi tegishli `?v=<N>`ni yangilang. CSP uchun hodisalarni `data-action` orqali `ui-bind.js`da bog‘lang. Inline `onclick` ishlatmang. Himoyalangan fayllarni `downloadTaskAttachment` namunasi bo‘yicha avtorizatsiyali `fetch` va `Blob` bilan yuklang.
 
-### 2.3. Tashqi Kod / Zip Arxivlar va DB Migratsiyalar Diff Tekshiruvi
-1. **Ko'r-ko'rona Overwrite Taqiqlanadi:**
-   - Tashqaridan berilgan `.zip` arxiv yoki fayllarni loyiha ustiga tekshiruvsiz ko'chirmang.
-   - O'zgarishlarni qo'llashdan oldin va keyin `git status` hamda `git diff` orqali quyidagi kritik fayllarni solishtiring:
-     - `src/main/resources/application.yml` (`spring.jpa.database-platform: org.hibernate.dialect.PostgreSQLDialect` va `hibernate.dialect` o'chib ketmasligi shart!)
-     - `src/main/resources/application-prod.yml` va `application-test.yml`
-     - `Dockerfile` va `render.yaml`
-2. **Flyway Sxema Auditi:**
-   - Har bir yangi `V<N>__*.sql` migratsiya yozishdan oldin maqsadli jadvalning haqiqiy ustunlarini `docs/PROJECT_MAP.md`, `V1`..`V62` migratsiyalari va JPA Entity (`model/*.java`) bilan solishtiring.
-   - PostgreSQL indeks va triggerlarida `IF NOT EXISTS` / `DROP TRIGGER IF EXISTS` ishlating hamda soft-delete jadvallarda `WHERE deleted_at IS NULL` partial index shartini unutmang.
+## Tekshiruv va operatsion chegaralar
 
-### 2.4. Render Cloud Production Cheklovlari (Render Free / Starter Guardrails)
-- **Xotira va CPU (`Dockerfile` & `render.yaml`):** Konteyner `512MB RAM` va `0.1 CPU` muhitida ishlaydi (`-XX:MaxRAMPercentage=75.0 -XX:TieredStopAtLevel=1`). Xotizada katta ro'yxatlarni (`findAll()`) saqlamang, har doim DB darajasida sahifalash (`Pageable`) va `@Cacheable` (`CacheConfig`) ishlating.
-- **HikariCP Connection Pool (`maximum-pool-size: 5`):** Tashqi HTTP chaqiruvlar (Telegram Bot API, Brevo Email API, S3) ketayotgan metodlar ustiga `@Transactional` qo'ymang — aks holda 5 ta DB ulanishi to'lib qolib, butun backend javob bermay qoladi (`Connection is not available`).
-- **Fayl Saqlash (`STORAGE_TYPE=db`):** Render Free disk efemer (vaqtinchalik) bo'lgani uchun prod'da `storage.type=db` (`DatabaseFileStorageService` -> `ByteArrayResource`) ishlatiladi. Hech qachon `resource.getFile()` ga tayanmang (`MediaTypeFactory.getMediaType(resource)` ishlating).
-
-### 2.5. Kuzatuvchanlik va CI Diagnostikasi (Zero-Guessing Logging)
-- GitHub Actions'ning `/jobs/{id}/logs` endpointi ochiq repozitoriyalarda ham avtorizatsiya (`Sign in to view logs`) talab qiladi — brauzer yoki `curl` orqali xom loglarni taxminan o'qishga vaqt sarflamang.
-- CI xatolarini GitHub API'ning ochiq `/commits/<sha>/check-runs` endpointidagi `output.annotations` (`::error file=...,title=...::`) yoki `$GITHUB_STEP_SUMMARY` orqali o'qing.
-- **Xavfsizlik:** Ichki test loglarini `dpaste.org` kabi tashqi ochiq servislarga yuklamang (`actions/upload-artifact` va GitHub Step Summary yetarli).
-
-### 2.6. Repozitoriy Tozaligi (Zero Repo Pollution)
-- Loyiha ildizida (`root`) vaqtinchalik utilitalar (`oasdiff.exe`, `oasdiff.tar.gz`, `LICENSE`), commit xabarlari (`commit_msg*.txt`), test skriptlar (`test_*.py`) yoki log fayllarni qoldirmang.
-- Barcha vaqtinchalik fayllar faqat `%TEMP%` yoki `.gitignore` ga kiritilgan `.gemini/scratch/` katalogida yaratilishi va ish yakunida tozalanishi shart.
-
----
-
-## 3. Kodlash va Arxitektura Konvensiyalari
-
-- **Dependency Injection:** Faqat constructor injection (`@Autowired` field injection taqiqlanadi). Circular dependency bo'lsa (masalan, `TelegramBotConfig` ↔ `TelegramBotService`), `@Lazy` faqat konstruktor parametrida ishlatiladi.
-- **API Javob Formatlari:**
-  - Muvaffaqiyatli javoblar: `ApiResponse.success("ok", data)`
-  - Xatolar: `@RestControllerAdvice` (`GlobalExceptionHandler`) orqali `ApiError` qaytariladi (stack trace hech qachon tashqariga chiqarilmaydi).
-  - Ro'yxatlar: `Pageable` (`page`, `size`, `sort`) bilan sahifalanadi.
-- **Validatsiya:** Har bir mutating (`POST`, `PUT`, `PATCH`) endpointda `@Valid @RequestBody` bo'lishi shart.
-- **Ma'lumotlar Bazasi va N+1 Oldini Olish:**
-  - Ko'pga-ko'p (`assignees`, `labels`, `directions`, `watchers`) bog'lanishlarda Cartesian Product portlashini oldini olish uchun `@EntityGraph` ni `@BatchSize(size = 25)` yoki ikki bosqichli ID pagination (`findIdsByWorkspaceIdFiltered` → `findByIdIn`) bilan birga ishlating.
-  - Vaqt mintaqasi: Bazaga yoziladigan timestamp'lar `UTC` (`AppTime.nowUtc()`), foydalanuvchi kunlik sanalari va cron'lar `Asia/Tashkent` (`AppTime.today()`).
-- **Keshlash (`Caffeine`):**
-  - `CacheConfig` dagi keshlar (`users`, `workspaces`, `workspaceRoles`, `columns`, `labels`, `sprints`) o'zgartirilganda `CacheInvalidationService` yoki `@CacheEvict` orqali tozalanishi shart.
-- **Telegram Mini App (`/app/`):**
-  - `src/main/resources/static/app/` ichidagi JS/CSS o'zgartirilsa, `index.html` dagi `?v=<N>` versiya raqamini yangilang (Telegram WebView keshini yangilash uchun).
-  - `SecurityConfig` dagi Content-Security-Policy (`script-src 'self' ...`) talabi sababli `index.html` ichida inline `onclick="..."` yozmang; barcha hodisalarni `data-action="..."` orqali `ui-bind.js` da bog'lang.
-  - Himoyalangan fayllarni yuklab olishda `window.open()` emas (`Authorization` header yubormagani uchun 401 beradi), `fetch()` + `Blob` (`downloadTaskAttachment`) funksiyasidan foydalaning.
-
----
-
-## 4. Buyruqlar Ma'lumotnomasi
-
-| Amal | Linux / macOS | Windows (CMD / PowerShell) |
-| :--- | :--- | :--- |
-| Kompilyatsiya | `./mvnw -q test-compile` | `mvnw.cmd -q test-compile` |
-| Barcha testlar (CI) | `./mvnw -B clean verify` | `mvnw.cmd -B clean verify` |
-| Yagona test klassi | `./mvnw test -Dtest=TaskServiceTest` | `mvnw.cmd test -Dtest=TaskServiceTest` |
-| Lokal diagnostika (ixtiyoriy) | `./mvnw spring-boot:run` | `mvnw.cmd spring-boot:run` |
-| OpenAPI eksport | `./scripts/export-openapi.sh` | `scripts\export-openapi.bat` |
-| Loyiha xaritasini yangilash | `python3 scripts/generate-project-map.py` | `python scripts\generate-project-map.py` |
-| Swagger UI (serverda sinov) | Render servisida `/swagger-ui.html` | Render servisida `/swagger-ui.html` |
-| Mini App UI (serverda sinov) | Render servisida `/app/` | Render servisida `/app/` |
-
----
-
-## 5. MCP va Database Vositalari Xavfsizlik Qoidalari (Zero-Production-Access & Read-Only Sandbox)
-
-1. **Production DB Izolyatsiyasi (Qat'iy Taqiqlangan):**
-   - Hech qanday MCP serveri yoki agent vositasiga Render Cloud Production PostgreSQL ma'lumotlar bazasi connection stringi berilmaydi.
-   - Render Free pool hajmi atigi 5 ta bo'lganligi sababli, har qanday tashqi ulanish prod tizimni butunlay to'xtatib qo'yishi mumkin.
-2. **Lokal Read-Only Sandbox:**
-   - Ma'lumotlar bazasi sxemasini va jadvallarni tekshirish kerak bo'lsa, faqat lokal PostgreSQL muhiti ishlatiladi.
-   - Ulanish faqat `scripts/setup-readonly-db-user.sql` orqali yaratilgan `readonly_agent` (faqat `SELECT`, `default_transaction_read_only = on`) foydalanuvchisi orqali amalga oshiriladi.
-3. **DDL va DML Mutatsiyalar Taqiqi:**
-   - MCP yoki agent vositalari orqali to'g'ridan-to'g'ri `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER` bajarish taqiqlanadi.
-   - Sxemaga har qanday o'zgarish faqat yangi Flyway migratsiyasi (`resources/db/migration/V<N>__*.sql`) orqali kiritiladi va Testcontainers orqali tekshiriladi.
-4. **Token va Maxfiylik Himoyasi:**
-   - GitHub PAT yoki tashqi servis tokenlari hech qachon loyiha fayllariga (`.env`, `.properties`) yozilmaydi.
-   - Barcha MCP server sozlamalari faqat global `~/.gemini/config/mcp_config.json` da saqlanadi va Git'dan tashqarida turadi.
-
----
-
-## 6. Frontend dizayn jarayoni
-
-Yangi frontend ekrani, komponenti yoki mavjud interfeysning vizual qayta dizayni uchun ushbu tartib amal qiladi. Bu talab desktop brauzer va Telegram Mini App’ni, jumladan ish ekranlari, landing va vitrina sahifalarini qamrab oladi. Mahsulot talablari `PRODUCT.md` faylida.
-
-1. Avval professional dizayn tadqiqotini o‘tkazing, tegishli vizual referenslarni yig‘ing va badiiy yo‘nalishni belgilang. Kerakli ekran o‘lchamlarida yuqori sifatli konsept rasmlari va maketlarni tayyorlang.
-2. Frontend implementatsiyasini faqat dizayn egasi vizual maketni aniq tasdiqlaganidan keyin boshlang. Tasdiqlangan maketni keyingi tekshiruvlar uchun referens sifatida saqlang.
-3. Tasdiqlangan kompozitsiya, komponentlar, vizual effektlar va animatsiyalarni amalga oshiring. Ularni soddalashtirish yoki maketdan muhim darajada chetga chiqish uchun dizayn egasining roziligini oling.
-4. Implementatsiyadan keyin tegishli o‘lchamlarda haqiqiy brauzer skrinshotlarini oling va tasdiqlangan maket bilan solishtiring. Ko‘rinadigan tafovutlarni tuzating va qayta tekshiring.
-5. `impeccable` ko‘nikmasidan vizual tanqid, kreativ yechimlarni rivojlantirish, animatsiyalarni ishlash va yakuniy sifat nazorati uchun foydalaning. Ko‘nikma ish ekrani uchun koddan boshlashni tavsiya qilgan taqdirda ham, ushbu loyihada maket tasdig‘i implementatsiyadan oldin olinadi.
+- Backend o‘zgarishida tegishli Maven testlarini bajaring. Windows’da `.\mvnw.cmd test "-Dtest=TaskServiceTest"`, Linux/macOS’da `./mvnw test -Dtest=TaskServiceTest` namunasidan foydalaning. To‘liq CI tekshiruvi `.github/workflows/ci.yml`dagi `./mvnw -B clean verify` orqali H2, profil va PostgreSQL Testcontainers testlarini qamrab oladi.
+- DTO, controller yoki Swagger annotatsiyasi o‘zgarsa, `OpenApiDocumentationTest` orqali `docs/openapi.json`ni generatsiya qiling va CI’dagi `oasdiff` tekshiruvi bilan `swagger-v1.json`ga nisbatan orqaga moslikni tekshiring. Eksport skriptlari `scripts/export-openapi.sh` va `scripts/export-openapi.bat`.
+- Frontend o‘zgarishida Playwright orqali desktop va mobil o‘lchamlarda tegishli oqimlarni tekshiring. Vizual ishda haqiqiy skrinshotlarni tasdiqlangan maket bilan solishtiring, tafovutlarni tuzating va qayta tekshiring. Render’dagi umumiy Swagger, Postman, Mini App va STOMP sinovlari uchun ajratilgan test hisoblari, `API Test` workspace’i va Telegram test chatidan foydalaning.
+- Ta’sirlangan yo‘llarda xavfsizlik, regressiya va unumdorlikni tekshiring. Yakunda bajarilgan testlar va natijalarini yozing. Bajarilmagan sinovlar uchun sababni ayting. Faqat hujjat o‘zgarsa, tegishli diff va havolalarni tekshiring.
+- Ish va deploy branchi `master`. Commit va push faqat aniq ruxsat bilan bajariladi. Pushdan oldin joriy branch va Render servisiga ulangan branch `master` ekanini tekshiring. Push faqat `origin/master`ga. Production deploy faqat alohida topshiriq bilan boshlanadi. `autoDeploy: false` sharoitida CI’dan o‘tgan aynan o‘sha SHA’ni deploy qiling va health check hamda funksional sinovni shu versiyada bajaring.
+- Secret, token va API key’larni log, chat yoki repo fayllariga yozmang. MCP ulanish sozlamalarini Git’dan tashqaridagi tegishli vosita konfiguratsiyasida saqlang.
+- Tashqi fayl yoki ZIP’dan o‘zgarish olishda avval tarkibni tekshiring. Joriy `git status` va diffni oldin/keyin solishtiring. `application.yml`dagi PostgreSQL `database-platform` va `hibernate.dialect`, `application-prod.yml`, `application-test.yml`, `Dockerfile` va `render.yaml`ni tekshiring.
+- Windows’da Python yo‘lini `where.exe python` bilan tekshiring yoki haqiqiy interpreter yo‘lini bering. Murakkab Python kodini alohida `.py` faylga yozing. Vaqtinchalik skript, log va utilitalarni `%TEMP%` yoki Git’dan chiqarilgan `.gemini/scratch/`da saqlang va ish tugagach tozalang.

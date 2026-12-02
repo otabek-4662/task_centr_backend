@@ -84,7 +84,6 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     @Query("SELECT t.id FROM Task t WHERE t.workspaceId = :workspaceId " +
            "AND (:#{#filter.columnId} IS NULL OR t.columnId = :#{#filter.columnId}) " +
            "AND (:#{#filter.priority} IS NULL OR t.priority = :#{#filter.priority}) " +
-           "AND (:#{#filter.issueType} IS NULL OR t.issueType = :#{#filter.issueType}) " +
            "AND (:#{#filter.sprintId} IS NULL OR t.sprintId = :#{#filter.sprintId}) " +
            "AND (:#{#filter.status} IS NULL OR t.columnId = :#{#filter.status}) " +
            "AND (:#{#filter.assigneeId} IS NULL OR EXISTS (SELECT 1 FROM t.assignees a WHERE a.id = :#{#filter.assigneeId})) " +
@@ -106,7 +105,6 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (:#{#filter.workspaceId} IS NULL OR t.workspaceId = :#{#filter.workspaceId}) " +
            "AND (:#{#filter.columnId} IS NULL OR t.columnId = :#{#filter.columnId}) " +
            "AND (:#{#filter.priority} IS NULL OR t.priority = :#{#filter.priority}) " +
-           "AND (:#{#filter.issueType} IS NULL OR t.issueType = :#{#filter.issueType}) " +
            "AND (:#{#filter.sprintId} IS NULL OR t.sprintId = :#{#filter.sprintId}) " +
            "AND (:#{#filter.status} IS NULL OR t.columnId = :#{#filter.status}) " +
            "AND (:#{#filter.isOverdue} IS NULL OR (:#{#filter.isOverdue} = true AND t.dueDate < :#{#filter.today})) " +
@@ -124,7 +122,6 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     @Query("SELECT t FROM Task t WHERE t.workspaceId = :workspaceId " +
            "AND (:#{#filter.columnId} IS NULL OR t.columnId = :#{#filter.columnId}) " +
            "AND (:#{#filter.priority} IS NULL OR t.priority = :#{#filter.priority}) " +
-           "AND (:#{#filter.issueType} IS NULL OR t.issueType = :#{#filter.issueType}) " +
            "AND (:#{#filter.sprintId} IS NULL OR t.sprintId = :#{#filter.sprintId}) " +
            "AND (:#{#filter.status} IS NULL OR t.columnId = :#{#filter.status}) " +
            "AND (:#{#filter.assigneeId} IS NULL OR EXISTS (SELECT 1 FROM t.assignees a WHERE a.id = :#{#filter.assigneeId})) " +
@@ -181,12 +178,13 @@ public interface TaskRepository extends JpaRepository<Task, String> {
 
     @Query("SELECT u.id AS userId, u.name AS userName, u.fullName AS userFullName, " +
            "COUNT(t.id) AS totalTasks, " +
-           "SUM(CASE WHEN t.columnId = :doneColumnId THEN 1 ELSE 0 END) AS completedTasks, " +
-           "SUM(CASE WHEN t.columnId != :doneColumnId THEN 1 ELSE 0 END) AS activeTasks " +
+           "SUM(CASE WHEN c.isDone = true THEN 1 ELSE 0 END) AS completedTasks, " +
+           "SUM(CASE WHEN c.isDone = true THEN 0 ELSE 1 END) AS activeTasks " +
            "FROM Task t JOIN t.assignees u " +
+           "LEFT JOIN BoardColumn c ON c.id = t.columnId AND c.workspaceId = t.workspaceId " +
            "WHERE t.workspaceId = :workspaceId " +
            "GROUP BY u.id, u.name, u.fullName")
-    List<UserWorkloadProjection> getWorkspaceWorkloadStats(@Param("workspaceId") String workspaceId, @Param("doneColumnId") String doneColumnId);
+    List<UserWorkloadProjection> getWorkspaceWorkloadStats(@Param("workspaceId") String workspaceId);
 
     @Transactional
     void deleteByColumnId(String columnId);

@@ -32,7 +32,7 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(operationId = "registerUser", summary = "Register - token beradi", description = "Body: {name, password}. Token 7 kun amal qiladi.")
+    @Operation(operationId = "registerUser", summary = "Ro‘yxatdan o‘tish", description = "name va password orqali hisob yaratadi. Olingan access token keyingi himoyalangan so‘rovlarda ishlatiladi.")
     @SecurityRequirements
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -42,7 +42,7 @@ public class AuthController {
                 .body(ApiResponse.success("Muvaffaqiyatli ro'yxatdan o'tdingiz", response));
     }
 
-    @Operation(operationId = "loginUser", summary = "Login - token beradi", description = "Body: {name, password}. Token ni Swagger Authorize 🔓 ga qo'ying.")
+    @Operation(operationId = "loginUser", summary = "Tizimga kirish", description = "name va password tasdiqlanganda access va refresh tokenlarini qaytaradi.")
     @SecurityRequirements
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> authenticateUser(@Valid @RequestBody LoginRequest request) {

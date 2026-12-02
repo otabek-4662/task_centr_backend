@@ -155,6 +155,9 @@ public class OpenApiConfig {
             ApiResponse forbidden = new ApiResponse().description("Amalni bajarish uchun ruxsat yetarli emas (403 Forbidden)").content(errorContent);
             ApiResponse notFound = new ApiResponse().description("Resurs topilmadi (404 Not Found)").content(errorContent);
             ApiResponse conflict = new ApiResponse().description("Ma'lumotlar to'qnashuvi yoki dublikat (409 Conflict)").content(errorContent);
+            ApiResponse unsupportedMediaType = new ApiResponse()
+                    .description("So‘rov tanasining Content-Type formati qo‘llab-quvvatlanmaydi (415)")
+                    .content(errorContent);
             ApiResponse rateLimited = new ApiResponse().description("So'rovlar soni limiti oshdi (429 Too Many Requests)").content(errorContent);
             ApiResponse serverError = new ApiResponse().description("Server ichki xatoligi (500 Internal Server Error)").content(errorContent);
 
@@ -173,6 +176,9 @@ public class OpenApiConfig {
                     pathItem.readOperations().forEach(operation -> {
                         ApiResponses responses = operation.getResponses();
                         if (responses != null) {
+                            if (operation.getRequestBody() != null) {
+                                responses.putIfAbsent("415", unsupportedMediaType);
+                            }
                             defaultErrorResponses.forEach((code, defaultResp) -> {
                                 ApiResponse existing = responses.get(code);
                                 if (existing == null) {

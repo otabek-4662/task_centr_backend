@@ -2,7 +2,6 @@ package com.taskcenter.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.taskcenter.model.BoardColumn;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Priority;
 import com.taskcenter.model.Task;
 import com.taskcenter.model.User;
@@ -70,14 +69,8 @@ public class ColumnWithCardsDto {
         @Schema(description = "Muhimlik darajasi", example = "HIGH")
         private Priority priority;
 
-        @Schema(description = "Vazifa turi", example = "TASK")
-        private IssueType issueType;
-
         @Schema(description = "Muddati (YYYY-MM-DD)", example = "2026-10-10")
         private LocalDate dueDate;
-
-        @Schema(description = "Story Points bahosi", example = "3")
-        private Integer storyPoints;
 
         @Schema(hidden = true)
         @JsonIgnore
@@ -96,9 +89,7 @@ public class ColumnWithCardsDto {
                     .title(t.getTitle())
                     .lexoRank(t.getLexoRank())
                     .priority(t.getPriority() != null ? t.getPriority() : Priority.MEDIUM)
-                    .issueType(t.getIssueType() != null ? t.getIssueType() : IssueType.TASK)
                     .dueDate(t.getDueDate())
-                    .storyPoints(t.getStoryPoints())
                     .sprintId(t.getSprintId())
                     .labels(t.getLabels() != null ? t.getLabels().stream().map(LabelDto::fromEntity).collect(Collectors.toList()) : List.of())
                     .assignees(t.getAssignees() != null ? t.getAssignees().stream().map(UserDto::fromEntity).collect(Collectors.toList()) : List.of())

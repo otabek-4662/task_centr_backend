@@ -1,6 +1,5 @@
 package com.taskcenter.dto;
 
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Priority;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -20,9 +19,6 @@ public class TaskFilterRequest {
 
     @Schema(description = "Muhimlik darajasi bo'yicha filter", example = "HIGH")
     private Priority priority;
-
-    @Schema(hidden = true)
-    private IssueType issueType;
 
     @Schema(hidden = true)
     @com.fasterxml.jackson.annotation.JsonIgnore

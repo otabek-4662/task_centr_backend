@@ -18,7 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ReportService {
@@ -46,7 +48,7 @@ public class ReportService {
 
         String todoColumnId = null;
         String inProgressColumnId = null;
-        String doneColumnId = null;
+        Set<String> doneColumnIds = new HashSet<>();
 
         for (BoardColumn col : columns) {
             if (Boolean.TRUE.equals(col.getIsDefault())) {
@@ -54,7 +56,7 @@ public class ReportService {
                 else if (col.getOrder() == 2) inProgressColumnId = col.getId();
             }
             if (Boolean.TRUE.equals(col.getIsDone())) {
-                doneColumnId = col.getId();
+                doneColumnIds.add(col.getId());
             }
         }
 
@@ -70,12 +72,12 @@ public class ReportService {
             totalTasks += count;
 
             String colId = proj.getColumnId();
-            if (colId.equals(todoColumnId)) todoTasks += count;
+            if (doneColumnIds.contains(colId)) doneTasks += count;
+            else if (colId.equals(todoColumnId)) todoTasks += count;
             else if (colId.equals(inProgressColumnId)) inProgressTasks += count;
-            else if (colId.equals(doneColumnId)) doneTasks += count;
         }
 
-        List<UserWorkloadProjection> workloadProjections = taskRepository.getWorkspaceWorkloadStats(workspaceId, doneColumnId);
+        List<UserWorkloadProjection> workloadProjections = taskRepository.getWorkspaceWorkloadStats(workspaceId);
         List<UserWorkloadDto> workloadList = new ArrayList<>();
 
         for (UserWorkloadProjection wp : workloadProjections) {
@@ -116,11 +118,10 @@ public class ReportService {
         }
 
         List<BoardColumn> columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
-        String doneColumnId = null;
+        Set<String> doneColumnIds = new HashSet<>();
         for (BoardColumn col : columns) {
             if (Boolean.TRUE.equals(col.getIsDone())) {
-                doneColumnId = col.getId();
-                break;
+                doneColumnIds.add(col.getId());
             }
         }
 
@@ -132,7 +133,7 @@ public class ReportService {
         int completedStoryPoints = 0;
 
         for (Task task : sprintTasks) {
-            boolean isDone = task.getColumnId().equals(doneColumnId);
+            boolean isDone = doneColumnIds.contains(task.getColumnId());
             int points = task.getStoryPoints() != null ? task.getStoryPoints() : 0;
 
             totalStoryPoints += points;

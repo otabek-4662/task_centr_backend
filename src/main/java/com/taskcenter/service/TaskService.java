@@ -7,7 +7,6 @@ import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.exception.ValidationException;
 import com.taskcenter.model.BoardColumn;
 import com.taskcenter.model.Direction;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Label;
 import com.taskcenter.model.Priority;
 import com.taskcenter.model.Sprint;
@@ -608,7 +607,6 @@ public class TaskService {
         }
 
         Priority priority = req.getPriority() != null ? req.getPriority() : Priority.MEDIUM;
-        IssueType issueType = req.getIssueType() != null ? req.getIssueType() : IssueType.TASK;
 
         String sprintId = null;
         if (req.getSprintId() != null && !req.getSprintId().isBlank()) {
@@ -634,9 +632,7 @@ public class TaskService {
                 .description(req.getDescription())
                 .lexoRank(lexoRank)
                 .priority(priority)
-                .issueType(issueType)
                 .dueDate(req.getDueDate())
-                .storyPoints(req.getStoryPoints())
                 .estimatedHours(req.getEstimatedHours())
                 .sprintId(sprintId)
                 .recurrenceRule(req.getRecurrenceRule() != null ? req.getRecurrenceRule() : com.taskcenter.model.RecurrenceRule.NONE)
@@ -716,9 +712,7 @@ public class TaskService {
         v1Req.setTitle(req.title());
         v1Req.setDescription(req.description());
         v1Req.setPriority(req.priority());
-        v1Req.setIssueType(req.issueType());
         v1Req.setDueDate(req.dueDate());
-        v1Req.setStoryPoints(req.storyPoints());
         if (req.direction() != null) {
             v1Req.setDirection(new HashSet<>(req.direction()));
         }
@@ -754,9 +748,7 @@ public class TaskService {
                 createdDto.getTitle(),
                 createdDto.getDescription(),
                 createdDto.getPriority(),
-                createdDto.getIssueType(),
                 createdDto.getDueDate(),
-                createdDto.getStoryPoints(),
                 directionNames,
                 taskUsers,
                 createdDto.getCreatedAt()
@@ -822,20 +814,10 @@ public class TaskService {
             task.setPriority(req.getPriority());
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.PRIORITY_UPDATED, "priority", String.valueOf(oldPriority), String.valueOf(req.getPriority()));
         }
-        if (req.getIssueType() != null && req.getIssueType() != task.getIssueType()) {
-            IssueType oldType = task.getIssueType();
-            task.setIssueType(req.getIssueType());
-            activityService.logActivity(task.getId(), currentUser, TaskActivityType.ISSUE_TYPE_UPDATED, "issueType", String.valueOf(oldType), String.valueOf(req.getIssueType()));
-        }
         if (req.isDueDateProvided() && !java.util.Objects.equals(req.getDueDate(), task.getDueDate())) {
             LocalDate oldDueDate = task.getDueDate();
             task.setDueDate(req.getDueDate());
             activityService.logActivity(task.getId(), currentUser, TaskActivityType.DUE_DATE_UPDATED, "dueDate", String.valueOf(oldDueDate), String.valueOf(req.getDueDate()));
-        }
-        if (req.isStoryPointsProvided() && !java.util.Objects.equals(req.getStoryPoints(), task.getStoryPoints())) {
-            Integer oldPoints = task.getStoryPoints();
-            task.setStoryPoints(req.getStoryPoints());
-            activityService.logActivity(task.getId(), currentUser, TaskActivityType.STORY_POINTS_UPDATED, "storyPoints", String.valueOf(oldPoints), String.valueOf(req.getStoryPoints()));
         }
         if (req.isEstimatedHoursProvided()) {
             task.setEstimatedHours(req.getEstimatedHours());
@@ -921,6 +903,10 @@ public class TaskService {
         }
 
         Task saved = taskRepository.save(task);
+        if ((columnChanged || req.getLexoRank() != null) && LexoRankUtil.needsRebalancing(saved.getLexoRank())) {
+            rebalanceColumnInternal(workspaceId, saved.getColumnId());
+            saved = taskRepository.findById(saved.getId()).orElse(saved);
+        }
         if (columnChanged) {
             telegramNotificationService.sendTaskMovedNotification(saved, currentUser, oldColumnTitle, newColumnTitle);
             if (movedToDone) {

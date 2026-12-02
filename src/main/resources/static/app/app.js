@@ -477,7 +477,6 @@ const endpoints = {
   directions: (ws) => `/api/workspaces/${ws}/directions`,
   sprints: (ws) => `/api/workspaces/${ws}/sprints`,
   backlog: (ws) => `/api/workspaces/${ws}/backlog?size=100`,
-  assign: (ws, id, userId) => `/api/workspaces/${ws}/tasks/${id}/assign?userId=${userId}`
 };
 
 // ===== Startup & Authentication (Works on Desktop + Mobile + Telegram Mini App) =====
@@ -1144,8 +1143,6 @@ function renderBoard() {
     } else if (sort === 'priority') {
       const pMap = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
       colTasks.sort((a, b) => (pMap[b.priority] || 0) - (pMap[a.priority] || 0));
-    } else if (sort === 'points') {
-      colTasks.sort((a, b) => (b.storyPoints || 0) - (a.storyPoints || 0));
     } else {
       colTasks.sort((a, b) => (a.lexoRank || '').localeCompare(b.lexoRank || ''));
     }
@@ -1169,7 +1166,6 @@ function renderBoard() {
           <button type="button" class="col-btn ec-shift" data-shift="-1" aria-label="Ustunni chapga surish" title="Chapga surish" ${columnIndex === 0 ? 'disabled' : ''}>←</button>
           <button type="button" class="col-btn ec-shift" data-shift="1" aria-label="Ustunni o‘ngga surish" title="O‘ngga surish" ${columnIndex === colsData.length - 1 ? 'disabled' : ''}>→</button>
           <button type="button" class="col-btn col-add-task-btn" data-action="new-task" data-col-id="${c.id}" title="Ushbu ustunga vazifa qo‘shish" aria-label="Vazifa qo‘shish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg></button>
-          <button type="button" class="col-btn sort-btn rebal-btn" title="LexoRank tartibini muvozanatlash">⚖️</button>
           <button type="button" class="col-btn sort-btn col-sort-toggle" title="Saralash">⇅</button>
           <span class="col-actions-sep" aria-hidden="true"></span>
           <button type="button" class="col-btn sort-btn del-btn" title="Ustunni o‘chirish" aria-label="Ustunni o‘chirish">×</button>
@@ -1207,14 +1203,6 @@ function renderBoard() {
     }
     const colAddBtn = colEl.querySelector('.col-add-task-btn');
     if (colAddBtn) colAddBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
-    colEl.querySelector('.rebal-btn').onclick = async (e) => {
-      e.stopPropagation();
-      try {
-        await api(`/api/workspaces/${currentWsId}/tasks/columns/${c.id}/rebalance`, { method: 'POST' });
-        showToast("Ustun tartibi muvozanatlandi ⚖️");
-        loadBoard(currentWsId);
-      } catch (err) {}
-    };
     const colSortToggle = colEl.querySelector('.col-sort-toggle');
     if (colSortToggle) colSortToggle.onclick = (e) => { e.stopPropagation(); cycleSortColumn(c.id); };
     colEl.querySelector('.del-btn').onclick = (e) => { e.stopPropagation(); promptDeleteColumn(c.id); };
@@ -1342,8 +1330,6 @@ function createCard(t) {
   };
   card.onclick = () => openSheet('view', t.id);
 
-  const issueIcons = { TASK: '📋', BUG: '🐞', STORY: '📘', EPIC: '🚀' };
-  const issueIcon = issueIcons[t.issueType] || '📋';
   const prioMap = { URGENT: 'Shoshilinch', HIGH: 'Yuqori', MEDIUM: "O'rta", LOW: 'Past' };
   const prioLabel = prioMap[t.priority] || "O'rta";
   const prioClass = (t.priority || 'medium').toLowerCase();
@@ -1351,7 +1337,6 @@ function createCard(t) {
   card.innerHTML = `
     <div class="card-top-row">
       <span class="task-key-badge"></span>
-      <span class="points-slot"></span>
     </div>
     <div class="card-title"></div>
     <div class="card-meta">
@@ -1361,16 +1346,7 @@ function createCard(t) {
   `;
 
   const taskKey = card.querySelector('.task-key-badge');
-  const issueMark = document.createElement('span');
-  issueMark.className = 'issue-mark';
-  issueMark.textContent = issueIcon + ' ';
-  taskKey.append(issueMark, t.publicId || 'Vazifa');
-  if (t.storyPoints != null && t.storyPoints > 0) {
-    const sp = document.createElement('span');
-    sp.className = 'points-badge';
-    sp.textContent = `${t.storyPoints} SP`;
-    card.querySelector('.points-slot').appendChild(sp);
-  }
+  taskKey.textContent = t.publicId || 'Vazifa';
 
   card.querySelector('.card-title').textContent = t.title;
   const badgesEl = card.querySelector('.badges');
@@ -1566,12 +1542,11 @@ window.applyFilters = function () {
 };
 
 function cycleSortColumn(colId) {
-  const order = ['manual', 'priority', 'deadline', 'points'];
+  const order = ['manual', 'priority', 'deadline'];
   const labels = {
     manual: "Qo'lda (LexoRank)",
     priority: "Muhimlik bo'yicha",
     deadline: "Muddat bo'yicha",
-    points: "Story Points bo'yicha"
   };
   const current = sortPrefs[colId] || 'manual';
   const next = order[(order.indexOf(current) + 1) % order.length];
@@ -1749,7 +1724,6 @@ async function quickAddTask(inputEl, colId) {
       body: JSON.stringify({
         title,
         columnId: colId,
-        issueType: 'TASK',
         priority: 'MEDIUM'
       })
     });
@@ -1850,9 +1824,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     document.getElementById('f-title').value = '';
     document.getElementById('f-desc').value = '';
     document.getElementById('f-priority').value = 'MEDIUM';
-    document.getElementById('f-issue-type').value = 'TASK';
     document.getElementById('f-date').value = '';
-    document.getElementById('f-story-points').value = '';
     if (document.getElementById('f-est-hours')) document.getElementById('f-est-hours').value = '';
     if (document.getElementById('f-parent-task')) document.getElementById('f-parent-task').value = '';
     if (document.getElementById('f-recurrence')) document.getElementById('f-recurrence').value = 'NONE';
@@ -1881,9 +1853,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     document.getElementById('f-title').value = task.title || '';
     document.getElementById('f-desc').value = task.description || '';
     document.getElementById('f-priority').value = task.priority || 'MEDIUM';
-    document.getElementById('f-issue-type').value = task.issueType || 'TASK';
     document.getElementById('f-date').value = task.dueDate || '';
-    document.getElementById('f-story-points').value = task.storyPoints != null ? task.storyPoints : '';
     if (document.getElementById('f-est-hours')) document.getElementById('f-est-hours').value = task.estimatedHours != null ? task.estimatedHours : '';
     if (document.getElementById('f-parent-task')) document.getElementById('f-parent-task').value = task.parentId || '';
     if (document.getElementById('f-recurrence')) document.getElementById('f-recurrence').value = task.recurrenceRule || 'NONE';
@@ -1916,7 +1886,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     if (!task) return closeSheet();
     detailView.style.display = 'block';
     document.getElementById('sheet-title').textContent = "Vazifa tafsilotlari";
-    document.getElementById('d-public-id').textContent = `${task.publicId || 'TASK'} • ${task.issueType || 'TASK'}`;
+    document.getElementById('d-public-id').textContent = task.publicId || 'Vazifa';
     document.getElementById('d-title').textContent = task.title;
     document.getElementById('d-desc').textContent = task.description || "Tavsif kiritilmagan";
 
@@ -1958,13 +1928,6 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     pb.className = `badge priority ${(task.priority || 'medium').toLowerCase()}`;
     pb.textContent = prioMap[task.priority] || "O'rta";
     dBadges.appendChild(pb);
-
-    if (task.storyPoints != null) {
-      const sp = document.createElement('span');
-      sp.className = 'points-badge';
-      sp.textContent = `${task.storyPoints} Story Points`;
-      dBadges.appendChild(sp);
-    }
 
     if (task.dueDate) {
       const db = document.createElement('span');
@@ -2075,10 +2038,7 @@ window.saveTask = async function () {
   const title = document.getElementById('f-title').value.trim();
   const desc = document.getElementById('f-desc').value.trim();
   const priority = document.getElementById('f-priority').value;
-  const issueType = document.getElementById('f-issue-type').value;
   const dueDate = document.getElementById('f-date').value || null;
-  const spVal = document.getElementById('f-story-points').value;
-  const storyPoints = spVal !== '' ? parseInt(spVal, 10) : null;
   const sprintId = document.getElementById('f-sprint').value || null;
 
   const assigneeIds = Array.from(document.querySelectorAll('#f-assignee-picker .member-avatar.active')).map(el => el.dataset.id);
@@ -2100,9 +2060,7 @@ window.saveTask = async function () {
       title,
       description: desc,
       priority,
-      issueType,
       dueDate,
-      storyPoints,
       estimatedHours,
       recurrenceRule,
       parentId,
@@ -2305,8 +2263,7 @@ window.addSubtask = async function () {
         title,
         columnId: colId,
         parentId: currentTaskId,
-        priority: 'MEDIUM',
-        issueType: 'TASK'
+        priority: 'MEDIUM'
       })
     });
     if (res?.data && !tasksData.some(task => task.id === res.data.id)) tasksData.push(res.data);
@@ -3212,7 +3169,6 @@ window.loadStats = async function () {
     const inProgress = Math.max(0, total - completed - notStarted);
     const overdue = allTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
     const pct = rep ? Math.round(rep.completionPercentage || 0) : (total ? Math.round((completed / total) * 100) : 0);
-    const totalSp = allTasks.reduce((s, t) => s + (t.storyPoints || 0), 0);
     const totalHours = Math.round(allTasks.reduce((s, t) => s + (t.loggedHours || 0), 0) * 10) / 10;
 
     container.innerHTML = `
@@ -3238,8 +3194,8 @@ window.loadStats = async function () {
           <div class="stat-label">Muddati o‘tgan</div>
         </div>
         <div class="stat-card">
-          <div class="stat-num">${totalSp} SP <span style="font-size:14px;color:var(--hint-color)">• ${totalHours}s</span></div>
-          <div class="stat-label">Story Points va Ish vaqti</div>
+          <div class="stat-num">${totalHours} soat</div>
+          <div class="stat-label">Qayd etilgan ish vaqti</div>
         </div>
       </div>
       <div class="analytics-two-col" id="analytics-top-charts"></div>

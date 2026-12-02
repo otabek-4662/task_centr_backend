@@ -1,10 +1,8 @@
 package com.taskcenter.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Priority;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -49,27 +47,12 @@ public record TaskCreateRequestV2(
         Priority priority,
 
         @Schema(
-                description = "Vazifa turi (TASK, BUG, STORY, EPIC)",
-                example = "TASK",
-                requiredMode = Schema.RequiredMode.NOT_REQUIRED
-        )
-        IssueType issueType,
-
-        @Schema(
                 description = "Bajarilish muddati (YYYY-MM-DD)",
                 example = "2026-10-15",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED
         )
         @JsonFormat(pattern = "yyyy-MM-dd")
         LocalDate dueDate,
-
-        @Schema(
-                description = "Story Points (Agile bahosi, 0 yoki undan katta butun son)",
-                example = "5",
-                requiredMode = Schema.RequiredMode.NOT_REQUIRED
-        )
-        @Min(value = 0, message = "Story points manfiy bo'lishi mumkin emas")
-        Integer storyPoints,
 
         @Schema(
                 description = "Yo'nalishlar (Direction) ro'yxati (nomlari yoki ID lari)",

@@ -51,6 +51,13 @@ class OpenApiDocumentationTest {
         assertThat(components.path("securitySchemes").has("bearerAuth")).isTrue();
         assertThat(components.path("schemas").has("ErrorResponse")).isTrue();
         assertThat(components.path("schemas").has("PageResponse")).isTrue();
+        for (String name : List.of("TaskDto", "TaskCreateRequest", "TaskUpdateRequest",
+                "TaskCreateRequestV2", "TaskResponseV2")) {
+            JsonNode properties = components.path("schemas").path(name).path("properties");
+            assertThat(properties.isObject()).as(name).isTrue();
+            assertThat(properties.has("issueType")).as(name).isFalse();
+            assertThat(properties.has("storyPoints")).as(name).isFalse();
+        }
 
         // 3. Paths tekshiruvi: operationId unikal bo'lishi va kamida 1 ta response bo'lishi
         JsonNode paths = root.path("paths");

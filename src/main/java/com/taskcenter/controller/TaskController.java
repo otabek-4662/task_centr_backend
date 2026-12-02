@@ -142,9 +142,11 @@ public class TaskController {
     @Operation(
             operationId = "updateWorkspaceTask",
             summary = "Vazifani yangilash (PUT moslik yo'li)",
+            deprecated = true,
             description = "PATCH bilan bir xil yangilash qoidalari ishlaydi. Yangi integratsiyalarda shu manzilga PATCH yuboring."
     )
     @PutMapping("/{id}")
+    @Deprecated
     public ApiResponse<TaskDto> updateTask(
             @Parameter(description = "Ishchi maydon (workspace) ID si", example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String workspaceId,
@@ -152,15 +154,15 @@ public class TaskController {
             @PathVariable String id,
             @Valid @RequestBody TaskUpdateRequest request,
             @AuthenticationPrincipal User currentUser) {
-        TaskDto task = taskService.updateTask(workspaceId, id, request, currentUser);
-        return ApiResponse.success("Bosh og'riq yangilandi", task);
+        ApiResponse<TaskDto> updated = patchTask(workspaceId, id, request, currentUser);
+        return ApiResponse.success("Bosh og'riq yangilandi", updated.getData());
     }
 
     @Operation(
             operationId = "patchWorkspaceTask",
             summary = "Vazifani qisman yangilash",
             description = """
-                    Berilmagan maydonlar saqlanadi. parentId, dueDate, storyPoints va estimatedHours qiymatini tozalash uchun null yuboring.
+                    Berilmagan maydonlar saqlanadi. parentId, dueDate va estimatedHours qiymatini tozalash uchun null yuboring.
                     assigneeIds, directionIds yoki labelIds berilsa, tegishli ro'yxat almashtiriladi. Boshqa alias yuborilmagan bo'lsa, bo'sh massiv ro'yxatni tozalaydi.
                     """
     )
@@ -207,10 +209,12 @@ public class TaskController {
 
     @Operation(
             operationId = "rebalanceColumnLexoRanks",
+            deprecated = true,
             summary = "Ustundagi barcha vazifalar LexoRank tartibini qayta muvozanatlash (Rebalance)",
             description = "Butun ustundagi, shu jumladan arxivdagi vazifalarning LexoRank qiymatlarini qayta taqsimlaydi. Body yuborilmaydi. Bo'sh ustunda data bo'sh massiv."
     )
     @PostMapping("/columns/{columnId}/rebalance")
+    @Deprecated
     public ApiResponse<List<TaskDto>> rebalanceColumnRanks(
             @Parameter(description = "Ishchi maydon (workspace) ID si", example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String workspaceId,

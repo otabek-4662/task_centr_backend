@@ -2,7 +2,6 @@ package com.taskcenter.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Priority;
 import com.taskcenter.model.RecurrenceRule;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -41,14 +40,8 @@ public class TaskCreateRequest {
     @Schema(description = "Muhimlik darajasi (LOW, MEDIUM, HIGH, URGENT)", example = "HIGH", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Priority priority;
 
-    @Schema(description = "Vazifa turi (TASK, BUG, STORY, EPIC)", example = "TASK", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private IssueType issueType;
-
     @Schema(description = "Bajarilish muddati (YYYY-MM-DD)", example = "2026-10-15", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private LocalDate dueDate;
-
-    @Schema(description = "Story Points (Agile bahosi)", example = "5", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    private Integer storyPoints;
 
     @Schema(description = "Taxmin qilingan soatlar", example = "4.0", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Double estimatedHours;

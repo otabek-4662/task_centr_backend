@@ -1,7 +1,6 @@
 package com.taskcenter.dto;
 
 import com.taskcenter.model.Direction;
-import com.taskcenter.model.IssueType;
 import com.taskcenter.model.Label;
 import com.taskcenter.model.Priority;
 import com.taskcenter.model.RecurrenceRule;
@@ -59,14 +58,8 @@ public class TaskDto {
     @Schema(description = "Muhimlik darajasi", example = "HIGH")
     private Priority priority;
 
-    @Schema(description = "Vazifa turi", example = "TASK")
-    private IssueType issueType;
-
     @Schema(description = "Muddati (YYYY-MM-DD)", example = "2026-10-15")
     private LocalDate dueDate;
-
-    @Schema(description = "Story Points (Agile bahosi)", example = "5")
-    private Integer storyPoints;
 
     @Schema(description = "Taxmin qilingan soatlar", example = "4.5")
     private Double estimatedHours;
@@ -231,9 +224,7 @@ public class TaskDto {
                 .lexoRank(t.getLexoRank())
                 .rank(t.getLexoRank())
                 .priority(t.getPriority() != null ? t.getPriority() : Priority.MEDIUM)
-                .issueType(t.getIssueType() != null ? t.getIssueType() : IssueType.TASK)
                 .dueDate(t.getDueDate())
-                .storyPoints(t.getStoryPoints())
                 .estimatedHours(t.getEstimatedHours())
                 .loggedHours(t.getLoggedHours())
                 .isOverdue(t.getDueDate() != null && t.getDueDate().isBefore(AppTime.today()))

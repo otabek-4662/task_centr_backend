@@ -80,6 +80,8 @@ class ReportControllerTest {
                 .workspaceId(workspaceId).title("In Progress").order(2).isDefault(true).build());
         BoardColumn done = columnRepository.save(BoardColumn.builder()
                 .workspaceId(workspaceId).title("Done").order(3).isDefault(true).isDone(true).build());
+        BoardColumn verified = columnRepository.save(BoardColumn.builder()
+                .workspaceId(workspaceId).title("Verified").order(4).isDone(true).build());
 
         com.taskcenter.model.Sprint sprint = com.taskcenter.model.Sprint.builder()
                 .workspaceId(workspaceId)
@@ -105,7 +107,7 @@ class ReportControllerTest {
         t2.getAssignees().add(testUser);
 
         Task t3 = Task.builder()
-                .workspaceId(workspaceId).columnId(done.getId()).title("Task 3")
+                .workspaceId(workspaceId).columnId(verified.getId()).title("Task 3")
                 .lexoRank("C").publicId("RPT-003")
                 .sprintId(sprintId).storyPoints(2).build();
         t3.getAssignees().add(testUser);
@@ -113,7 +115,7 @@ class ReportControllerTest {
         Task t4 = Task.builder()
                 .workspaceId(workspaceId).columnId(done.getId()).title("Task 4")
                 .lexoRank("D").publicId("RPT-004").build();
-        // Task 4 ga hech kim biriktirilmagan va u sprintda emas
+        t4.getAssignees().add(testUser);
 
         taskRepository.saveAll(List.of(t1, t2, t3, t4));
     }
@@ -130,9 +132,9 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.data.doneTasks").value(2))
                 .andExpect(jsonPath("$.data.completionPercentage").value(50.0)) // (2 / 4) * 100
                 .andExpect(jsonPath("$.data.workload[0].userId").value(testUser.getId()))
-                .andExpect(jsonPath("$.data.workload[0].totalAssignedTasks").value(3)) // t1, t2, t3
+                .andExpect(jsonPath("$.data.workload[0].totalAssignedTasks").value(4))
                 .andExpect(jsonPath("$.data.workload[0].activeTasks").value(2)) // t1, t2
-                .andExpect(jsonPath("$.data.workload[0].completedTasks").value(1)); // t3
+                .andExpect(jsonPath("$.data.workload[0].completedTasks").value(2)); // t3, t4
     }
 
     @Test

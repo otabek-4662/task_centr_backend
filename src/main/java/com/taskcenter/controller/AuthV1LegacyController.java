@@ -1,11 +1,9 @@
 package com.taskcenter.controller;
 
 import com.taskcenter.dto.*;
-import com.taskcenter.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,10 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auth")
 public class AuthV1LegacyController {
 
-    private final AuthService authService;
+    private final AuthController authController;
 
-    public AuthV1LegacyController(AuthService authService) {
-        this.authService = authService;
+    public AuthV1LegacyController(AuthController authController) {
+        this.authController = authController;
     }
 
     @Deprecated
@@ -30,9 +28,7 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<AuthResponse>> registerUser(@Valid @RequestBody RegisterRequest request) {
-        AuthResponse response = authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Muvaffaqiyatli ro'yxatdan o'tdingiz", response));
+        return authController.registerUser(request);
     }
 
     @Deprecated
@@ -41,8 +37,7 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> authenticateUser(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authService.login(request);
-        return ResponseEntity.ok(ApiResponse.success("Tizimga muvaffaqiyatli kirdingiz", response));
+        return authController.authenticateUser(request);
     }
 
     @Deprecated
@@ -51,8 +46,7 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenRefreshResponse>> refreshUser(@Valid @RequestBody TokenRefreshRequest request) {
-        TokenRefreshResponse response = authService.refresh(request);
-        return ResponseEntity.ok(ApiResponse.success("Token muvaffaqiyatli yangilandi", response));
+        return authController.refreshUser(request);
     }
 
     @Deprecated
@@ -61,8 +55,7 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody TokenRefreshRequest request) {
-        authService.logout(request.getRefreshToken());
-        return ResponseEntity.ok(ApiResponse.success("Muvaffaqiyatli tizimdan chiqildi", null));
+        return authController.logout(request);
     }
 
     @Deprecated
@@ -71,8 +64,7 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
-        return ResponseEntity.ok(ApiResponse.success("Agar ushbu email ro'yxatdan o'tgan bo'lsa, quloqqa aytiladigan so'zni tiklash havolasi yuborildi", null));
+        return authController.forgotPassword(request);
     }
 
     @Deprecated
@@ -81,7 +73,6 @@ public class AuthV1LegacyController {
             deprecated = true)
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        authService.resetPassword(request);
-        return ResponseEntity.ok(ApiResponse.success("Quloqqa aytiladigan so'z muvaffaqiyatli yangilandi. Endi yangi so'z bilan tizimga kirishingiz mumkin", null));
+        return authController.resetPassword(request);
     }
 }
