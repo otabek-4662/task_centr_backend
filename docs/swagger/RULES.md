@@ -41,3 +41,19 @@ ErrorResponse tuzilishi), ochiq muammolar, keyingi qadam.
   va refresh javobidagi `accessToken`) faqat `@Schema` tavsifida aniq yoziladi va `STATE.md`ga qayd qilinadi.
 - `SecurityConfig`dagi `/api/invitations/me` matcher xatosi va prod muhitidagi `SWAGGER_ENABLED`
   standart qiymati istisno tariqasida alohida kichik o'zgarish sifatida to'g'rilanadi.
+
+## Git qoidalari (har bosqich oxirida bajar)
+- Loyiha hali productionda emas, shuning uchun to'g'ridan-to'g'ri master'ga push qilinadi.
+- Bosqich tugab, testlar o'tgandan keyin (testlar yiqilsa push qilma, menga ayt):
+  1. git status va git diff --stat ni ko'r. Faqat shu bosqichga tegishli fayllarni qo'sh
+     (git add -A ishlatma). .env, kalit, parol, token, *.log, target/ va build/ papkalarini
+     hech qachon commit qilma. Shubhali fayl topsang, to'xta va menga ayt.
+  2. Commit'larni mantiqan ajrat: xavfsizlik (SecurityConfig, SecurityTest) alohida, qolgan
+     Swagger o'zgarishlari alohida. Format: "swagger(4A): Auth, User, Contact annotatsiyalari".
+  3. git pull --rebase origin master. Konflikt chiqsa, o'zing hal qilma, menga ayt.
+  4. git push origin HEAD:master
+- Hech qachon git push --force, reset --hard, rebase -i yoki tarixni qayta yozadigan
+  buyruq ishlatma.
+- Agar worktree'da ishlayotgan bo'lsang, push shu worktree'dan HEAD:master bilan bajariladi.
+- Push muvaffaqiyatsiz bo'lsa (tarmoq, ruxsat, rad etish), qayta urinib ko'r va baribir
+  bo'lmasa, to'xtab sababini ayt. Boshqa yo'l izlama.
