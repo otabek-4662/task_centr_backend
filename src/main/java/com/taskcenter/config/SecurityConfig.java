@@ -236,6 +236,7 @@ public class SecurityConfig {
                 if (swaggerEnabled) {
                     authz.requestMatchers(
                         "/swagger-ui.html",
+                        "/swagger",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",
                         "/v3/api-docs",

@@ -279,7 +279,7 @@ class OpenApiDocumentationTest {
         assertThat(groupUrls).containsExactlyInAnyOrder("/v3/api-docs/app", "/v3/api-docs/legacy");
         assertThat(settings.path("filter").asBoolean()).isTrue();
         for (String group : List.of("1-auth-users", "2-workspaces", "3-tasks-board", "4-sprints",
-                "5-chat-more", "admin", "task-workflow")) {
+                "5-chat-more", "admin", "task-workflow", "board-read")) {
             mockMvc.perform(get("/v3/api-docs/{group}", group)).andExpect(status().isOk());
         }
 
@@ -289,6 +289,37 @@ class OpenApiDocumentationTest {
         assertThat(task.has("put")).isTrue();
         assertThat(task.has("patch")).isTrue();
         assertThat(task.path("patch").at("/tags/0").asText()).isEqualTo("Tasks");
+    }
+
+    @Test
+    void appQuickstartLinksPointToOperationsInTheSameSpec() throws Exception {
+        JsonNode spec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/app"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var links = java.util.regex.Pattern.compile("\\]\\(#/([^/]+)/([^)]+)\\)")
+                .matcher(spec.at("/info/description").asText());
+        var targets = new java.util.HashSet<String>();
+        spec.path("paths").elements().forEachRemaining(path -> path.elements().forEachRemaining(operation ->
+                operation.path("tags").forEach(tag ->
+                        targets.add(tag.asText() + "/" + operation.path("operationId").asText()))));
+        var quickstart = new ArrayList<String>();
+        while (links.find()) quickstart.add(links.group(1) + "/" + links.group(2));
+        assertThat(quickstart).hasSize(4);
+        assertThat(targets).containsAll(quickstart);
+    }
+
+    @Test
+    void boardReadGroupShowsOnlyTheReadingFlow() throws Exception {
+        mockMvc.perform(get("/swagger"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/swagger-ui.html"));
+        JsonNode spec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/board-read"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(spec.at("/servers/0/url").asText()).isEqualTo("/");
+        assertThat(spec.at("/info/description").asText()).contains("doneLimit", "tasks", "cards");
+        JsonNode paths = spec.path("paths");
+        assertThat(paths.size()).isEqualTo(5);
+        assertThat(paths.path("/api/workspaces/{workspaceId}/board/init").has("get")).isTrue();
+        assertThat(paths.path("/api/workspaces/{workspaceId}/tasks/{id}").has("patch")).isFalse();
     }
 
     @Test
