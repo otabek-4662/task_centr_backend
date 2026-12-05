@@ -23,6 +23,38 @@ public class OpenApiConfig {
     }
 
     @Bean
+    public org.springdoc.core.models.GroupedOpenApi boardReadOpenApi(OpenApiCustomizer customizer) {
+        var readOperations = java.util.Set.of("getMyWorkspaces", "getKanbanBoardInit", "getKanbanBoard",
+                "listWorkspaceTasks", "getWorkspaceTaskById");
+        return org.springdoc.core.models.GroupedOpenApi.builder()
+                .group("board-read")
+                .displayName("Doska va javob hajmi")
+                .addOpenApiMethodFilter(method -> {
+                    var operation = method.getAnnotation(io.swagger.v3.oas.annotations.Operation.class);
+                    return operation != null && readOperations.contains(operation.operationId());
+                })
+                .addOpenApiCustomizer(customizer)
+                .addOpenApiCustomizer(api -> api.setInfo(new Info()
+                        .title("Doska va javob hajmi")
+                        .version(api.getInfo().getVersion())
+                        .description("""
+                                **Authorize** oynasiga login javobidagi access tokenni kiriting.
+                                Ish maydonlari ro‘yxatidan `workspaceId`ni oling.
+
+                                | Kerakli ma’lumot | Mavjud endpoint |
+                                | --- | --- |
+                                | Sarlavha, tartib, teg va ijrochi nomlari bilan ixcham kartalar | `GET /api/workspaces/{workspaceId}/board/init` |
+                                | Vazifalarni sahifalab o‘qish | `GET /api/workspaces/{workspaceId}/tasks?page=0&size=20` |
+                                | Bitta vazifaning to‘liq tafsilotlari | `GET /api/workspaces/{workspaceId}/tasks/{id}` |
+                                | Tavsif, muhimlik, muddat va ijrochi obyektlari bilan to‘liq doska | `GET /api/workspaces/{workspaceId}/board` |
+
+                                To‘liq doskada `tasks` va `cards` bir xil vazifalar ro‘yxatini beradi.
+                                `sprintId` bilan doirani toraytiring. `doneLimit` faqat tugallangan ustunlarga ta’sir qiladi.
+                                """)))
+                .build();
+    }
+
+    @Bean
     public OpenAPI customOpenAPI(@Value("${spring.profiles.active:local}") String activeProfile) {
         String renderUrl = System.getenv("RENDER_EXTERNAL_URL");
         if (renderUrl == null || renderUrl.isBlank()) {
@@ -48,6 +80,7 @@ public class OpenApiConfig {
 
         String apiDescription = "### Task Center Backend REST API\n\n" +
                 "Loyiha boshqaruvi, Kanban doskalari, vazifalar, sprintlar va jamoaviy chat platformasi.\n\n" +
+                "Swagger menyusidan **Task sinovi**, **Doska va javob hajmi** yoki **admin** guruhini tanlang.\n\n" +
                 "#### 🔐 Autentifikatsiya (JWT):\n" +
                 "1. `POST /api/auth/register` yoki `POST /api/auth/login` orqali tizimga kiring va `token` oling (token 7 kun amal qiladi).\n" +
                 "2. Yuqoridagi **Authorize 🔓** tugmasini bosing va tokenni kiriting (Swagger `Bearer ` prefiksini avtomatik qo'shadi).\n" +
@@ -101,6 +134,7 @@ public class OpenApiConfig {
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Chat").description("Umumiy va shaxsiy chat xabarlari"))
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Fayllar (Files)").description("Fayllarni umumiy yuklash va yuklab olish"))
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Konfiguratsiya (Config)").description("Tizimning umumiy konfiguratsiyasi"))
+                .addServersItem(new Server().url("/").description("Swagger ochilgan server"))
                 .addServersItem(new Server().url("http://localhost:8080").description("Lokal ishlab chiqish muhiti (Local: localhost:8080)"))
                 .addServersItem(new Server().url(renderUrl).description("Jonli server (Production)"));
     }
@@ -258,6 +292,24 @@ public class OpenApiConfig {
                         !method.isAnnotationPresent(Deprecated.class) &&
                         !method.getDeclaringClass().isAnnotationPresent(Deprecated.class))
                 .addOpenApiCustomizer(customizer)
+                .addOpenApiCustomizer(api -> api.setInfo(new Info()
+                        .title(api.getInfo().getTitle())
+                        .version(api.getInfo().getVersion())
+                        .contact(api.getInfo().getContact())
+                        .description("""
+                        ### Sinashni boshlash
+
+                        1. [Login](#/Auth/loginUser) javobidan `data.token`ni olib, **Authorize** oynasiga kiriting.
+                        2. [Ish maydonlari](#/Workspace/getMyWorkspaces) javobidan ishlatmoqchi bo‘lgan `workspaceId`ni oling.
+                        3. [Ixcham doska](#/Board/getKanbanBoardInit) orqali kartalarni o‘qing va kerakli vazifa ID’sini oling.
+                        4. [Vazifa tafsilotlari](#/Tasks/getWorkspaceTaskById) uchun ikkala ID’ni kiriting.
+
+                        **401** — tokenni tekshiring. **403** — hisob yoki ish maydoni ruxsatini tekshiring.
+                        So‘rovni bajarib bo‘lgach, **Curl** blokidan tayyor buyruqni nusxalashingiz mumkin.
+
+                        Boshqa oqimlar uchun yuqoridagi menyudan **Task sinovi**, **Doska va javob hajmi** yoki **admin**ni tanlang.
+                        Eski endpointlar **0. Barchasi (All APIs)** guruhida hamon mavjud.
+                        """)))
                 .build();
     }
 

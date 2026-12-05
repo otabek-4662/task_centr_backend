@@ -92,6 +92,27 @@ function idCell(id) {
   return cell;
 }
 
+function detailCell(name, fields) {
+  const cell = node('div');
+  cell.className = 'record-cell';
+  const details = node('details');
+  const summary = node('summary', 'Tafsilotlar');
+  summary.setAttribute('aria-label', name + ' — tafsilotlar');
+  const list = node('dl');
+  for (const [label, value] of fields) {
+    list.append(node('dt', label), node('dd', value ?? '—'));
+  }
+  details.append(summary, list);
+  cell.append(node('span', name), details);
+  return cell;
+}
+
+function activityTime(value) {
+  if (!value) return 'Qayd etilmagan';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Qayd etilmagan' : date.toLocaleString('uz-UZ');
+}
+
 async function open(name, page = 0, search = '') {
   const request = ++selection;
   notice('');
@@ -164,14 +185,18 @@ async function section(name, page, search) {
     audit: ['Vaqt', 'Amal', 'Administrator ID', 'Obyekt']
   };
   const rows = data.content.map(row => {
-    if (name === 'users') return [idCell(row.id), row.name, row.email, row.blocked ? 'Bloklangan' : 'Faol',
+    if (name === 'users') return [idCell(row.id), detailCell(row.name, [
+      ['Oxirgi faollik', activityTime(row.lastSeenAt)], ['Ish maydonlari', row.workspaceCount]
+    ]), row.email, row.blocked ? 'Bloklangan' : 'Faol',
       button(row.blocked ? 'Faollashtirish' : 'Bloklash', async () => {
         if (!window.confirm(row.name + ' hisobining holatini o‘zgartirasizmi?')) return;
         await api(control + '/users/' + encodeURIComponent(row.id) + '/blocked', 'PUT',
           { enabled: !row.blocked, confirmed: true });
         await open(name, page, search);
       }, !row.blocked)];
-    if (name === 'workspaces') return [idCell(row.id), row.name, row.ownerName, row.taskCount,
+    if (name === 'workspaces') return [idCell(row.id), detailCell(row.name, [
+      ['Egasi', row.ownerName], ['A’zolar', row.memberCount], ['Vazifalar', row.taskCount]
+    ]), row.ownerName, row.taskCount,
       button('O‘chirish', async () => {
         if (!window.confirm(row.name + ' ish maydonini o‘chirasizmi?')) return;
         await api(control + '/workspaces/' + encodeURIComponent(row.id) + '/remove', 'POST', { confirmed: true });

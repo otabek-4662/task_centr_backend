@@ -157,8 +157,13 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+    urls-primary-name: "App (Faol API lar)"
     tags-sorter: alpha
+    operations-sorter: alpha
+    deep-linking: true
     doc-expansion: none
+    default-models-expand-depth: 0
+    display-operation-id: true
     filter: true
     persist-authorization: true
     display-request-duration: true

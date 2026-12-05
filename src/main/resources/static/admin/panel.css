@@ -30,5 +30,11 @@ th { color: #abb6c8; }
 .id-cell { display: grid; justify-items: start; gap: .3rem; }
 .id-cell code { user-select: all; }
 .id-cell button { padding: .2rem .45rem; font-size: .8rem; }
+.record-cell { min-width: 10rem; }
+.record-cell details { margin-top: .25rem; }
+.record-cell summary { width: fit-content; color: #91efcc; cursor: pointer; font-size: .875rem; }
+.record-cell dl { margin: .5rem 0 0; font-size: .875rem; }
+.record-cell dt { color: #abb6c8; }
+.record-cell dd { margin: 0 0 .35rem; font-variant-numeric: tabular-nums; }
 .actions { margin-top: .75rem; }
 .danger { color: #ffa295; }
