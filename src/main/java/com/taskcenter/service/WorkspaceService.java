@@ -45,7 +45,9 @@ public class WorkspaceService {
             throw new ForbiddenException("Foydalanuvchi tizimga kirmagan");
         }
 
-        Page<Workspace> workspacePage = workspaceRepository.findByOwnerIdOrMemberUserIdPaginated(currentUser.getId(), pageable);
+        Page<Workspace> workspacePage = authorizationService.isGlobalWorkspaceAdmin(currentUser.getId())
+                ? workspaceRepository.findAll(pageable)
+                : workspaceRepository.findByOwnerIdOrMemberUserIdPaginated(currentUser.getId(), pageable);
         return workspacePage.map(WorkspaceListDto::fromEntity);
     }
 

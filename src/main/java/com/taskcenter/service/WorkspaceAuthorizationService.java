@@ -11,6 +11,7 @@ import com.taskcenter.repository.WorkspaceRepository;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
@@ -120,15 +121,28 @@ public class WorkspaceAuthorizationService {
         return role.isPresent() && Arrays.asList(allowedRoles).contains(role.get());
     }
 
+    // A request-scoped capability, not a real membership or ownership role.
+    public boolean isGlobalWorkspaceAdmin(String userId) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return userId != null && authentication != null && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof User principal
+                && userId.equals(principal.getId())
+                && authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_GLOBAL_WORKSPACE_ADMIN".equals(a.getAuthority()));
+    }
+
     public boolean hasAccess(Workspace workspace, String userId) {
+        if (workspace != null && isGlobalWorkspaceAdmin(userId)) return true;
         return hasRole(workspace, userId, WorkspaceRole.OWNER, WorkspaceRole.ADMIN, WorkspaceRole.MEMBER, WorkspaceRole.VIEWER);
     }
 
     public boolean canEdit(Workspace workspace, String userId) {
+        if (workspace != null && isGlobalWorkspaceAdmin(userId)) return true;
         return hasRole(workspace, userId, WorkspaceRole.OWNER, WorkspaceRole.ADMIN, WorkspaceRole.MEMBER);
     }
 
     public boolean isViewer(Workspace workspace, String userId) {
+        if (workspace != null && isGlobalWorkspaceAdmin(userId)) return false;
         return hasRole(workspace, userId, WorkspaceRole.VIEWER);
     }
 
@@ -137,6 +151,7 @@ public class WorkspaceAuthorizationService {
     }
 
     public boolean isOwnerOrAdmin(Workspace workspace, String userId) {
+        if (workspace != null && isGlobalWorkspaceAdmin(userId)) return true;
         return hasRole(workspace, userId, WorkspaceRole.OWNER, WorkspaceRole.ADMIN);
     }
 

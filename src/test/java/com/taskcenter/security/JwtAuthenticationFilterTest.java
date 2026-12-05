@@ -171,4 +171,33 @@ class JwtAuthenticationFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verify(filterChain).doFilter(request, response);
     }
+    @Test
+    void globalWorkspaceAuthorityRequiresConfiguredIdAndPasswordAuthentication() throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(filter, "globalWorkspaceAdminUserId", "admin-id");
+        var user = User.builder().id("admin-id").build();
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer password-token");
+        when(tokenProvider.getUserIdFromJWT("password-token")).thenReturn("admin-id");
+        when(userRepository.findById("admin-id")).thenReturn(Optional.of(user));
+        when(tokenProvider.isPasswordAuthenticated("password-token")).thenReturn(true);
+        filter.doFilterInternal(request, new MockHttpServletResponse(), filterChain);
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .contains("ROLE_GLOBAL_WORKSPACE_ADMIN");
+    }
+
+    @Test
+    void globalWorkspaceAuthorityDeniedForNonPasswordSession() throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(filter, "globalWorkspaceAdminUserId", "admin-id");
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer telegram-token");
+        when(tokenProvider.getUserIdFromJWT("telegram-token")).thenReturn("admin-id");
+        when(userRepository.findById("admin-id")).thenReturn(Optional.of(User.builder().id("admin-id").build()));
+        when(tokenProvider.isPasswordAuthenticated("telegram-token")).thenReturn(false);
+        filter.doFilterInternal(request, new MockHttpServletResponse(), filterChain);
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .doesNotContain("ROLE_GLOBAL_WORKSPACE_ADMIN");
+    }
+
 }

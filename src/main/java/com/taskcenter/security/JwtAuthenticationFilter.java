@@ -35,6 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Value("${SUPER_ADMIN_USER_ID:}")
     private String superAdminUserId;
 
+    @Value("${GLOBAL_WORKSPACE_ADMIN_USER_ID:}")
+    private String globalWorkspaceAdminUserId;
+
     public JwtAuthenticationFilter(JwtTokenProvider tokenProvider,
                                    UserRepository userRepository) {
         this.tokenProvider = tokenProvider;
@@ -55,6 +58,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     var authorities = new ArrayList<GrantedAuthority>(user.getAuthorities());
                     if (userId.equals(superAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
                         authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+                    }
+                    if (userId.equals(globalWorkspaceAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_GLOBAL_WORKSPACE_ADMIN"));
                     }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             user, null, authorities);
