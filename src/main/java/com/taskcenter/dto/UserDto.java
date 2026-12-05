@@ -11,34 +11,41 @@ import lombok.*;
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserDto {
-    @Schema(description = "Foydalanuvchi UUID si", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+    @Schema(description = "Foydalanuvchi identifikatori",
+            example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", requiredMode = Schema.RequiredMode.REQUIRED)
     private String id;
 
-    @Schema(description = "Foydalanuvchi login nomi", example = "xusanboy")
+    @Schema(description = "Foydalanuvchi login nomi", example = "elshod", requiredMode = Schema.RequiredMode.REQUIRED)
     private String name;
 
-    @Schema(description = "To'liq ismi", example = "Xusanboy Developer")
+    @Schema(description = "Foydalanuvchining to'liq ismi. Ism belgilanmagan bo'lsa, login nomi qaytadi.",
+            example = "Elshod Karimov", requiredMode = Schema.RequiredMode.REQUIRED)
     private String fullName;
 
-    @Schema(description = "Elektron pochta manzili", example = "xusanboy@example.com")
+    @Schema(description = "Foydalanuvchi email manzili", example = "elshod@example.com", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String email;
 
-    @Schema(description = "Foydalanuvchi roli (USER, ADMIN)", example = "USER")
+    @Schema(description = "Tizim roli. USER - oddiy foydalanuvchi, ADMIN - administrator.",
+            example = "USER", requiredMode = Schema.RequiredMode.NOT_REQUIRED, allowableValues = {"USER", "ADMIN"})
     private String role;
 
-    @Schema(description = "Workspacega allaqachon a'zo bo'lganmi yoki yo'q", example = "true")
+    @Schema(description = "Foydalanuvchi ishchi maydonga allaqachon a'zo bo'lsa true",
+            example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean isAdded;
 
-    @Schema(description = "Vazifalar soni", example = "15")
+    @Schema(description = "Foydalanuvchiga biriktirilgan vazifalar soni", example = "15", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Long taskCount;
 
-    @Schema(description = "Foydalanuvchining o'zbekona maqomi / unvoni", example = "O'zimizning bola")
+    @Schema(description = "Biriktirilgan vazifalar soniga qarab beriladigan unvon",
+            example = "O'zimizning bola", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String statusNickname;
 
-    @Schema(description = "Telegram bot bilan ulanganmi (faqat joriy foydalanuvchi uchun qaytadi)", example = "true")
+    @Schema(description = "Joriy foydalanuvchining Telegram hisobi ulangan bo'lsa true",
+            example = "true", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Boolean telegramLinked;
 
-    @Schema(description = "Avatar havolasi", example = "https://example.com/avatar.png")
+    @Schema(description = "Foydalanuvchi avatari havolasi",
+            example = "https://example.com/avatar.png", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String avatarUrl;
 
     public static String calculateStatusNickname(long count) {

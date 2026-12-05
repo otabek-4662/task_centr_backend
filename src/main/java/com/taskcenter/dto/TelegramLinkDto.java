@@ -15,13 +15,15 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class TelegramLinkDto {
-    @Schema(description = "Botga yuboriladigan bir martalik token (15 daqiqa amal qiladi)", example = "E4X92NPL")
+    @Schema(description = "Botga yuboriladigan 15 daqiqalik bir martalik ulash tokeni",
+            example = "E4X92NPL", requiredMode = Schema.RequiredMode.REQUIRED)
     private String token;
 
-    @Schema(description = "Botni ochuvchi tayyor havola (bot username sozlanmagan bo'lsa qaytmaydi)",
-            example = "https://t.me/task_center_bot?start=E4X92NPL")
+    @Schema(description = "Telegram bot havolasi. Bot nomi sozlangan bo'lsa qaytadi.",
+            example = "https://t.me/task_center_bot?start=E4X92NPL", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String link;
 
-    @Schema(description = "Token amal qilish muddati tugaydigan vaqt", example = "2026-10-05T15:25:00")
+    @Schema(description = "Ulash tokenining amal qilish muddati. ISO-8601 sana-vaqti siljishsiz yuboriladi, masalan, 2026-10-05T15:25:00.",
+            example = "2026-10-05T15:25:00", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDateTime expiresAt;
 }

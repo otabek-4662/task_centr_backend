@@ -9,7 +9,6 @@ import lombok.Data;
         example = "{\"refreshToken\": \"d9b2c8a1-4e7f-4f21-b321-123456789abc\"}"
 )
 public class TokenRefreshRequest {
-    @Schema(description = "JWT Refresh token", example = "d9b2c8a1-4e7f-4f21-b321-123456789abc", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotBlank(message = "Refresh token kiritilishi shart")
+    @Schema(description = "Oxirgi muvaffaqiyatli kirish yoki yangilash javobidagi data.refreshToken qiymati", example = "d9b2c8a1-4e7f-4f21-b321-123456789abc", requiredMode = Schema.RequiredMode.REQUIRED)
     private String refreshToken;
 }

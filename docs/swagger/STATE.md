@@ -13,7 +13,7 @@
 - Swagger UI menyusida faqat `app` va `legacy`, boshlang‘ich guruh `app`. Springdoc avtomatik qo‘shadigan guruhlar UI konfiguratsiyasida filtrlanadi. `0-all`, beshta domen guruhi, `admin` va `task-workflow` ta’riflari hamda JSON manzillari saqlanadi.
 - `legacy` faqat deprecated operatsiyalarni, `app` faol operatsiyalarni, `0-all` barcha ko‘rinadigan operatsiyalarni qamraydi.
 - Tag nomlari qisqa, inglizcha va qavssiz (`Files`, `Config`). Tavsiflar o‘zbekcha. Yangi `operationId`lar `TaskController` uslubida.
-- Login va register javobidagi `data.token` hamda refresh javobidagi `data.accessToken` — Bearer access JWT. `data.refreshToken` refresh javobida yangilanadi. Hujjat tavsiflari 4A da aniqlashtiriladi.
+- Login va register javobidagi `data.token` hamda refresh javobidagi `data.accessToken` — Bearer access JWT. `data.refreshToken` refresh javobida yangilanadi. Swagger access JWT uchun standart 7 kunni, refresh token uchun 30 kunni ko‘rsatadi.
 - Ommaviy `GET /api/invitations/{token}` ochiq. `GET /api/invitations/me` autentifikatsiya talab qiladi.
 - Prod Swagger UI va JSON standarti `${SWAGGER_ENABLED:false}`. Dev profilida ikkalasi ochiq.
 - OpenAPI’dagi `ErrorResponse` va `ApiError` sxemalarining manbasi — `ApiError` DTO. Ixtiyoriy maydonlar qatorida `fieldErrors[{field,message}]`, `data`, `retryAfterSeconds` (int64) va `maskedReceiverEmail` bor.
@@ -24,6 +24,19 @@
 - `docs/openapi.json` test orqali yangilandi. `0-all`dagi 166 operatsiyaning URL, parametr nomlari va javob statuslari saqlandi. `ErrorResponse`ga DTO’dagi `maskedReceiverEmail` qo‘shildi.
 - Audit snapshotidan joriy `master`gacha 165 → 166: `/api/admin/control` ostida 6 operatsiya qo‘shilgan, 4 legacy checklist operatsiyasi va `GET /api/me/tasks` chiqarilgan. `/details` avval ham `0-all`da bor edi. 3-bosqichda `0-all` soni 166 bo‘lib qoldi.
 - CI’dagi `oasdiff` 1.40.0 `swagger-v1.json` bilan solishtirishda 0 xato va avvaldan mavjud 18 ogohlantirishni qaytardi.
+
+## 4A
+
+- Auth, Telegram Auth, Users va Contacts taglari ostida jami 28 HTTP operatsiyasi hujjatlandi. `UserController`da 9 handler bor. Rejada unga qo‘shib hisoblangan `GET /api/users/me/calendar-link` `CalendarController`ga tegishli.
+- 16 ta auth POST operatsiyasida, shu jumladan logout va v1 aliaslarida, `security: []` bor. `GET /api/auth/me` Bearer talabini saqlaydi. Telegram v1 aliaslari mavjud URL va `operationId` bilan `legacy` guruhiga o‘tdi.
+- `GET /api/users` uchun `page=0, size=20, sort=name,asc`. Shaxsiy vazifalarda amaldagi `createdAt,desc` saqlandi. Telegram ulash tokeni 15 daqiqa amal qiladi.
+- Parolga oid so‘rov maydonlari faqat Swagger sxemalaridan yashirildi. Server ularni avvalgidek tekshiradi. Mijoz ishlatadigan access, refresh, tiklash, taklif va Telegram ulash tokenlari hujjatlandi.
+- `POST /api/v1/auth/register` amalda 201 qaytaradi, moslik snapshotida 200. Ro‘yxatdan o‘tish yoki Telegram o‘chirilganda 503 qaytishi mumkin, snapshotda bu statuslar yo‘q. Avvalgi status to‘plamlari saqlandi.
+- `lastSeenAt` va `expiresAt` amaldagi JSON’da siljishsiz ISO-8601 `LocalDateTime`. UTC siljishini qo‘shish JSON shartnomasini o‘zgartiradi. `AuthResponse.user` uchun snapshotdagi umumiy `UserDto` havolasi saqlandi.
+- Operatsiyalar hisobi `0-all`da 166 → 166. Auditdagi 165 dan farq: 6 admin control operatsiyasi qo‘shilgan, 4 eski checklist operatsiyasi va `GET /api/me/tasks` chiqarilgan. `/details` oldindan `0-all`da bor edi.
+- 4A tekshiruvi. `compile` va `OpenApiDocumentationTest` 5/5 o‘tdi. `oasdiff` 1.40.0 da 0 xato, 26 ogohlantirish bor. Oldingi snapshotga nisbatan 8 yangi ogohlantirish faqat parol maydonlarini yashirishdan chiqdi.
+- OpenAPI diffida barcha URL, HTTP metod, status va `operationId`lar saqlandi. Telegram login javobining sxemasi amaldagi `ApiResponseAuthResponse` turiga bog‘landi.
+- Render servisida Auto-Deploy `On Commit` bo‘lgani uchun 4A commit tanasiga `[skip render]` qo‘shildi.
 
 ## 4-bosqich uchun qaydlar
 

@@ -10,6 +10,9 @@ import com.taskcenter.security.JwtTokenProvider;
 import com.taskcenter.security.TelegramInitDataValidator;
 import com.taskcenter.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -27,9 +30,8 @@ import java.util.UUID;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-@Tag(name = "Telegram Auth", description = "Telegram Mini App autentifikatsiyasi API lari. Tavsiya etilgan usul: POST /api/auth/telegram orqali JWT token olish.")
+@Tag(name = "Telegram Auth", description = "Telegram Mini App orqali tizimga kirish va ishchi maydon taklifini bog'lash")
 @RestController
-@RequestMapping({"/api/auth", "/api/v1/auth"})
 public class TelegramAuthController {
 
     private final TelegramInitDataValidator validator;
@@ -81,68 +83,37 @@ public class TelegramAuthController {
     }
 
     public record TelegramAuthRequest(
-            @io.swagger.v3.oas.annotations.media.Schema(description = "Telegram WebApp initData satri (window.Telegram.WebApp.initData)", example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...")
+            @Schema(description = "Telegram Mini App imzolagan window.Telegram.WebApp.initData satri",
+                    example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank String initData) {}
 
     public record TelegramPendingInviteRequest(
-            @io.swagger.v3.oas.annotations.media.Schema(description = "Telegram WebApp initData satri", example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...")
+            @Schema(description = "Telegram Mini App imzolagan window.Telegram.WebApp.initData satri",
+                    example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank String initData,
-            @io.swagger.v3.oas.annotations.media.Schema(description = "Taklif tokeni (masalan: raw token yoki inv_<token>)", example = "pP3aK_91xL-w7Q3zD5eFg8hIjKlMnOpQrStUvWxYz01")
+            @Schema(description = "Taklif havolasidagi token. Asl qiymat yoki inv_ prefiksi bilan yuboriladi.",
+                    example = "inv_namuna-taklif-tokeni", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank String inviteToken) {}
 
     public record TelegramPendingInviteResponse(
-            @io.swagger.v3.oas.annotations.media.Schema(description = "Telegram botga yo'naltiruvchi havola", example = "https://t.me/task_center_bot?start=inv_pP3aK_91xL-w7Q3zD5eFg8hIjKlMnOpQrStUvWxYz01")
+            @Schema(description = "Taklifni davom ettirish uchun Telegram bot havolasi",
+                    example = "https://t.me/task_center_bot?start=inv_namuna-taklif-tokeni",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             String botLink) {}
 
-    @Operation(
-            operationId = "loginWithTelegram",
-            summary = "Telegram Mini App orqali login (Tavsiya etilgan usul)",
-            description = "Frontend Telegram Mini App ochilganda `window.Telegram.WebApp.initData` ni ushbu endpointga yuborib JWT token oladi va keyingi barcha so'rovlarda `Authorization: Bearer <token>` headerini ishlatadi. "
-                    + "Foydalanuvchi tizimda topilsa JWT token qaytariladi. Agar foydalanuvchi akkauntini botga ulamagan bo'lsa, xavfsizlik maqsadida avtomatik hisob ochilmaydi va 401 'Avval botda akkauntingizni ulang' xatosi qaytariladi."
-    )
-    @io.swagger.v3.oas.annotations.responses.ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "200",
-                    description = "Muvaffaqiyatli kirish — standart login bilan bir xil JWT token va foydalanuvchi ma'lumotlari qaytariladi",
-                    content = @io.swagger.v3.oas.annotations.media.Content(
-                            mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = ApiResponse.class),
-                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                                    name = "SuccessResponse",
-                                    value = "{\"success\":true,\"message\":\"Tizimga muvaffaqiyatli kirdingiz\",\"data\":{\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\"refreshToken\":\"d8e3b8a1-7c2e-4b6a-9f1a-8c3d5e7f9a0b\",\"user\":{\"id\":\"u-123456\",\"name\":\"bekmurod\",\"fullName\":\"Bekmurod\",\"telegramLinked\":true}},\"timestamp\":\"2026-10-12T14:40:00Z\"}"
-                            )
-                    )
-            ),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "400",
-                    description = "Validatsiya xatosi (VALIDATION_ERROR) — initData bo'sh bo'lganda",
-                    content = @io.swagger.v3.oas.annotations.media.Content(
-                            mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = com.taskcenter.dto.ApiError.class)
-                    )
-            ),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(
-                    responseCode = "401",
-                    description = "Yaroqsiz/muddati o'tgan initData yoki akkaunt botga ulanmagan",
-                    content = @io.swagger.v3.oas.annotations.media.Content(
-                            mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = com.taskcenter.dto.ApiError.class),
-                            examples = {
-                                    @io.swagger.v3.oas.annotations.media.ExampleObject(
-                                            name = "InvalidInitData",
-                                            summary = "HMAC buzilgan yoki auth_date 24 soatdan oshgan",
-                                            value = "{\"timestamp\":\"2026-10-12T14:40:00Z\",\"status\":401,\"error\":\"UNAUTHORIZED\",\"message\":\"Invalid or expired initData\",\"path\":\"/api/auth/telegram\"}"
-                                    ),
-                                    @io.swagger.v3.oas.annotations.media.ExampleObject(
-                                            name = "UserNotLinked",
-                                            summary = "Telegram foydalanuvchi tizimda topilmadi",
-                                            value = "{\"timestamp\":\"2026-10-12T14:40:00Z\",\"status\":401,\"error\":\"UNAUTHORIZED\",\"message\":\"Avval botda akkauntingizni ulang\",\"path\":\"/api/auth/telegram\"}"
-                                    )
-                            }
-                    )
-            )
-    })
-    @PostMapping("/telegram")
+    @Operation(operationId = "loginWithTelegram", summary = "Telegram Mini App orqali tizimga kirish",
+            description = "Imzolangan initData satrini so'rov tanasida yuboring. Javobdagi data.token himoyalangan "
+                    + "so'rovlarda Authorization: Bearer <JWT> sarlavhasida ishlatiladi. Ulangan faol hisob bilan "
+                    + "Mini App so'rovlarini X-Telegram-Init-Data: <initData> yoki Authorization: tma <initData> "
+                    + "sarlavhasi orqali ham autentifikatsiyalash mumkin. Yangi foydalanuvchi hisobini yaratish "
+                    + "ro'yxatdan o'tish yoqilganida amalga oshadi.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "Kirish muvaffaqiyatli", content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiResponseAuthResponse")))
+    @SecurityRequirements
+    @PostMapping("/api/auth/telegram")
     public ResponseEntity<ApiResponse<AuthResponse>> telegramLogin(@Valid @RequestBody TelegramAuthRequest req) throws Exception {
         Map<String, String> params = validator.validate(req.initData())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired initData"));
@@ -225,16 +196,11 @@ public class TelegramAuthController {
         return ResponseEntity.ok(ApiResponse.success("Tizimga muvaffaqiyatli kirdingiz", response));
     }
 
-    @Operation(operationId = "createPendingTelegramInvite", summary = "Mini App ulanmagan foydalanuvchi uchun kutilayotgan taklif yaratish",
-            description = "initData HMAC va auth_date ni tekshiradi, inviteToken faolligini tekshiradi va telegram_pending_chat_invites ga 24 soatlik yozuv qo'shib botLink qaytaradi.")
-    @io.swagger.v3.oas.annotations.responses.ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Muvaffaqiyatli saqlandi va botLink qaytarildi"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Taklif muddati o'tgan, bekor qilingan yoki limit to'lgan"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Yaroqsiz initData (UNAUTHORIZED)"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Taklif topilmadi (INVITE_NOT_FOUND)"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429", description = "So'rovlar soni me'yordan oshdi (RATE_LIMITED)")
-    })
-    @PostMapping("/telegram/pending-invite")
+    @Operation(operationId = "createPendingTelegramInvite_1", summary = "Telegram uchun taklifni vaqtincha saqlash",
+            description = "So'rov tanasidagi imzolangan initData va taklif tokenini tekshiradi. Amaldagi taklifni "
+                    + "Telegram foydalanuvchisi uchun 24 soatga saqlaydi va bot havolasini qaytaradi.")
+    @SecurityRequirements
+    @PostMapping("/api/auth/telegram/pending-invite")
     public ResponseEntity<ApiResponse<TelegramPendingInviteResponse>> createPendingInvite(
             @Valid @RequestBody TelegramPendingInviteRequest req) throws Exception {
         Map<String, String> params = validator.validate(req.initData())
@@ -248,5 +214,28 @@ public class TelegramAuthController {
 
         String botLink = workspaceInvitationService.registerPendingTelegramChatInvite(telegramUserId, req.inviteToken());
         return ResponseEntity.ok(ApiResponse.success("ok", new TelegramPendingInviteResponse(botLink)));
+    }
+
+    @Deprecated
+    @Operation(operationId = "loginWithTelegram_1", summary = "Eski yo'l orqali Telegram Mini App tizimiga kirish",
+            description = "Bu yo'l o'rniga POST /api/auth/telegram ni ishlating.", deprecated = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "Kirish muvaffaqiyatli", content = @Content(mediaType = "application/json",
+                    schema = @Schema(ref = "#/components/schemas/ApiResponseAuthResponse")))
+    @SecurityRequirements
+    @PostMapping("/api/v1/auth/telegram")
+    public ResponseEntity<ApiResponse<AuthResponse>> telegramLoginLegacy(
+            @Valid @RequestBody TelegramAuthRequest req) throws Exception {
+        return telegramLogin(req);
+    }
+
+    @Deprecated
+    @Operation(operationId = "createPendingTelegramInvite", summary = "Eski yo'l orqali Telegram taklifini saqlash",
+            description = "Bu yo'l o'rniga POST /api/auth/telegram/pending-invite ni ishlating.", deprecated = true)
+    @SecurityRequirements
+    @PostMapping("/api/v1/auth/telegram/pending-invite")
+    public ResponseEntity<ApiResponse<TelegramPendingInviteResponse>> createPendingInviteLegacy(
+            @Valid @RequestBody TelegramPendingInviteRequest req) throws Exception {
+        return createPendingInvite(req);
     }
 }

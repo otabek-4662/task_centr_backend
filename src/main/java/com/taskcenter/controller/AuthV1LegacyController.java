@@ -2,6 +2,7 @@ package com.taskcenter.controller;
 
 import com.taskcenter.dto.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @Deprecated
-@Tag(name = "Auth", description = "Token olish — authsiz, tokensiz faqat shu 2 ta ishlaydi")
+@Tag(name = "Auth")
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthV1LegacyController {
@@ -23,54 +24,54 @@ public class AuthV1LegacyController {
     }
 
     @Deprecated
-    @Operation(operationId = "v1RegisterUser", summary = "Register (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/register dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1RegisterUser", summary = "Eski yo'l orqali ro'yxatdan o'tish",
+            description = "Bu yo'l o'rniga POST /api/auth/register ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<AuthResponse>> registerUser(@Valid @RequestBody RegisterRequest request) {
         return authController.registerUser(request);
     }
 
     @Deprecated
-    @Operation(operationId = "v1LoginUser", summary = "Login (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/login dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1LoginUser", summary = "Eski yo'l orqali tizimga kirish",
+            description = "Bu yo'l o'rniga POST /api/auth/login ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> authenticateUser(@Valid @RequestBody LoginRequest request) {
         return authController.authenticateUser(request);
     }
 
     @Deprecated
-    @Operation(operationId = "v1RefreshToken", summary = "Refresh token (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/refresh dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1RefreshToken", summary = "Eski yo'l orqali kirish tokenini yangilash",
+            description = "Bu yo'l o'rniga POST /api/auth/refresh ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenRefreshResponse>> refreshUser(@Valid @RequestBody TokenRefreshRequest request) {
         return authController.refreshUser(request);
     }
 
     @Deprecated
-    @Operation(operationId = "v1LogoutUser", summary = "Logout (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/logout dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1LogoutUser", summary = "Eski yo'l orqali sessiyani yakunlash",
+            description = "Bu yo'l o'rniga POST /api/auth/logout ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody TokenRefreshRequest request) {
         return authController.logout(request);
     }
 
     @Deprecated
-    @Operation(operationId = "v1ForgotPassword", summary = "Parolni tiklash so'rovi (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/forgot-password dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1ForgotPassword", summary = "Eski yo'l orqali parolni tiklash havolasini so'rash",
+            description = "Bu yo'l o'rniga POST /api/auth/forgot-password ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         return authController.forgotPassword(request);
     }
 
     @Deprecated
-    @Operation(operationId = "v1ResetPassword", summary = "Yangi parol o'rnatish (eski v1 endpoint)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend uchun POST /api/auth/reset-password dan foydalaning.",
-            deprecated = true)
+    @Operation(operationId = "v1ResetPassword", summary = "Eski yo'l orqali yangi parol o'rnatish",
+            description = "Bu yo'l o'rniga POST /api/auth/reset-password ni ishlating.", deprecated = true)
+    @SecurityRequirements
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         return authController.resetPassword(request);

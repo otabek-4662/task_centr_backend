@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@Tag(name = "Contacts", description = "Shaxsiy kontaktlar boshqaruvi va ularning real vaqt holati (Online / Last seen)")
+@Tag(name = "Contacts", description = "Shaxsiy kontaktlar va ularning faollik holati")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/contacts")
@@ -29,8 +29,8 @@ public class ContactController {
 
     @Operation(
             operationId = "getMyContacts",
-            summary = "Foydalanuvchining shaxsiy kontaktlari ro'yxatini olish",
-            description = "Foydalanuvchining saqlangan kontaktlarini, ularning real vaqtdagi online/offline holati va oxirgi marta qachon ko'ringani (lastSeenAt) bilan qaytaradi."
+            summary = "Shaxsiy kontaktlar ro'yxatini olish",
+            description = "Saqlangan kontaktlarni onlayn holati va oxirgi faollik vaqti bilan qaytaradi."
     )
     @GetMapping
     public ApiResponse<List<ChatUserDto>> getContacts(@AuthenticationPrincipal User currentUser) {
@@ -40,8 +40,8 @@ public class ContactController {
 
     @Operation(
             operationId = "addContact",
-            summary = "Login nomi yoki email orqali yangi kontakt qo'shish",
-            description = "Boshqa foydalanuvchini login nomi (username) yoki emaili orqali shaxsiy kontaktlar ro'yxatiga qo'shadi."
+            summary = "Shaxsiy kontakt qo'shish",
+            description = "Foydalanuvchini login nomi yoki email orqali qo'shadi. Kontakt avval qo'shilgan bo'lsa, 409 qaytadi."
     )
     @PostMapping
     public ApiResponse<ChatUserDto> addContact(
@@ -53,13 +53,13 @@ public class ContactController {
 
     @Operation(
             operationId = "deleteContact",
-            summary = "Kontaktni ro'yxatdan o'chirish",
-            description = "Foydalanuvchini shaxsiy kontaktlar ro'yxatidan chiqarib tashlaydi."
+            summary = "Shaxsiy kontaktni o'chirish",
+            description = "Kontaktni joriy foydalanuvchi ro'yxatidan o'chiradi. Kontakt ro'yxatda bo'lmasa ham, 200 qaytadi."
     )
     @DeleteMapping("/{contactUserId}")
     public ApiResponse<Void> deleteContact(
             @AuthenticationPrincipal User currentUser,
-            @Parameter(description = "O'chirilayotgan kontaktning foydalanuvchi ID si", example = "user-123")
+            @Parameter(description = "O'chirilayotgan kontaktning foydalanuvchi ID si", example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String contactUserId) {
         contactService.deleteContact(currentUser, contactUserId);
         return ApiResponse.success("Kontakt o'chirildi", null);

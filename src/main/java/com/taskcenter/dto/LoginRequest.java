@@ -6,15 +6,14 @@ import lombok.Data;
 
 @Data
 @Schema(
-        description = "Tizimga kirish so'rovi",
-        example = "{\"name\": \"xusanboy\", \"password\": \"parol123\"}"
+        description = "Tizimga kirish so'rovi"
 )
 public class LoginRequest {
     @Schema(description = "Foydalanuvchi logini (username)", example = "xusanboy", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank
     private String name;
 
-    @Schema(description = "Foydalanuvchi paroli", example = "parol123", requiredMode = Schema.RequiredMode.REQUIRED, format = "password")
+    @Schema(hidden = true)
     @NotBlank
     private String password;
 }

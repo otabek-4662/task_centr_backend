@@ -14,6 +14,8 @@ import com.taskcenter.service.TaskService;
 import com.taskcenter.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,7 +30,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "Users", description = "Foydalanuvchilar ma'lumotlari bilan ishlash API lari")
+@Tag(name = "Users", description = "Foydalanuvchi profili, shaxsiy vazifalar va Telegram ulanishi")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api")
@@ -50,23 +52,29 @@ public class UserController {
     }
 
     @Operation(operationId = "getCurrentUser", summary = "Joriy foydalanuvchi profilini olish",
-            description = "Tizimga kirgan foydalanuvchining shaxsiy ma'lumotlari (id, name, fullName, telegram holati) ni qaytaradi.")
+            description = "Joriy foydalanuvchining profili, vazifalar soni va Telegram ulanish holatini qaytaradi.")
     @GetMapping("/me")
     public ApiResponse<UserDto> getMe(@AuthenticationPrincipal User currentUser) {
         return ApiResponse.success("ok", userService.getCurrentUser(currentUser));
     }
 
     @Deprecated
-    @Operation(operationId = "getCurrentUserLegacy", summary = "Joriy foydalanuvchi profilini olish (eski alias)",
-            description = "Eski dublikat endpoint. Yangi loyihalar va frontend integratsiyasi uchun GET /api/me dan foydalaning.",
+    @Operation(operationId = "getCurrentUserLegacy", summary = "Eski yo'l orqali joriy profilni olish",
+            description = "Bu yo'l o'rniga GET /api/me ni ishlating.",
             deprecated = true)
     @GetMapping("/auth/me")
     public ApiResponse<UserDto> getAuthMe(@AuthenticationPrincipal User currentUser) {
         return getMe(currentUser);
     }
 
-    @Operation(operationId = "getMyAssignedTasks", summary = "Joriy foydalanuvchiga biriktirilgan barcha vazifalar ro'yxatini olish (barcha workspacelar bo'yicha)",
-            description = "Foydalanuvchining barcha ishchi maydonlardagi unga biriktirilgan faol vazifalarini filter va pagination bilan qaytaradi.")
+    @Operation(operationId = "getMyAssignedTasks", summary = "Menga biriktirilgan vazifalarni olish",
+            description = "Ishchi maydonlardagi biriktirilgan vazifalarni filtrlab, sahifalab qaytaradi.",
+            parameters = {
+                    @Parameter(name = "size", in = ParameterIn.QUERY, example = "20"),
+                    @Parameter(name = "sort", in = ParameterIn.QUERY, example = "[\"createdAt,desc\"]",
+                            array = @ArraySchema(schema = @Schema(type = "string"),
+                                    arraySchema = @Schema(defaultValue = "[\"createdAt,desc\"]")))
+            })
     @GetMapping("/users/me/tasks")
     public ApiResponse<Page<TaskDto>> getMyTasks(
             @AuthenticationPrincipal User currentUser,
@@ -76,11 +84,17 @@ public class UserController {
         return ApiResponse.success("ok", tasks);
     }
 
-    @Operation(operationId = "getWorkspaceUsers", summary = "Workspace dagi foydalanuvchilar ro'yxatini olish",
-            description = "Berilgan workspace ga a'zo barcha foydalanuvchilar ro'yxatini sahifalab qaytaradi.")
+    @Operation(operationId = "getWorkspaceUsers", summary = "Ishchi maydon foydalanuvchilarini olish",
+            description = "Berilgan ishchi maydon a'zolarini sahifalab qaytaradi.",
+            parameters = {
+                    @Parameter(name = "size", in = ParameterIn.QUERY, example = "20"),
+                    @Parameter(name = "sort", in = ParameterIn.QUERY, example = "[\"name,asc\"]",
+                            array = @ArraySchema(schema = @Schema(type = "string"),
+                                    arraySchema = @Schema(defaultValue = "[\"name,asc\"]")))
+            })
     @GetMapping("/users")
     public ApiResponse<Page<UserDto>> getUsers(
-            @Parameter(description = "Ishchi maydon identifikatori (UUID)", example = "ws-123", required = true)
+            @Parameter(description = "Ishchi maydon identifikatori", example = "550e8400-e29b-41d4-a716-446655440000", required = true)
             @RequestParam String workspaceId,
             @AuthenticationPrincipal User currentUser,
             @ParameterObject @PageableDefault(size = 20, sort = "name") Pageable pageable) {
@@ -88,15 +102,15 @@ public class UserController {
         return ApiResponse.success("ok", users);
     }
 
-    @Operation(operationId = "getTelegramLinkToken", summary = "Telegram bilan ulash uchun vaqtinchalik token, tayyor havola va amal qilish muddatini olish",
-            description = "Foydalanuvchi hisobiga Telegram botni ulash uchun bir martalik 10 daqiqalik token va to'g'ridan-to'g'ri Telegram havolasini yaratadi.")
+    @Operation(operationId = "getTelegramLinkToken", summary = "Telegram hisobini ulash havolasini olish",
+            description = "15 daqiqalik bir martalik ulash tokenini va bot sozlangan bo'lsa, tayyor havolani qaytaradi.")
     @GetMapping("/users/me/telegram-link-token")
     public ApiResponse<TelegramLinkDto> getTelegramLinkToken(@AuthenticationPrincipal User currentUser) {
         return ApiResponse.success("ok", userService.createTelegramLink(currentUser));
     }
 
-    @Operation(operationId = "unlinkTelegram", summary = "Telegram akkauntni uzish (faqat joriy foydalanuvchi uchun)",
-            description = "Foydalanuvchi hisobidan ulangan Telegram chat identifikatorini o'chiradi va bildirishnomalarni to'xtatadi.")
+    @Operation(operationId = "unlinkTelegram", summary = "Telegram hisobini uzish",
+            description = "Joriy foydalanuvchining Telegram ulanishini uzadi.")
     @DeleteMapping("/users/me/telegram")
     public ApiResponse<Void> unlinkTelegram(@AuthenticationPrincipal User currentUser) {
         userService.unlinkTelegram(currentUser);
@@ -104,11 +118,12 @@ public class UserController {
     }
 
     public record TelegramLinkRequest(
-            @Schema(description = "Telegram WebApp initData satri", example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...")
+            @Schema(description = "Telegram WebApp initData satri", example = "query_id=AAHd...&user=%7B%22id%22%3A123%7D&auth_date=1620000000&hash=...",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank String initData) {}
 
     @Operation(operationId = "linkTelegram", summary = "Mini App orqali Telegram akkauntni ulash",
-            description = "Telegram WebApp initData imzosini tekshirish orqali akkauntni joriy foydalanuvchiga ulaydi.")
+            description = "So'rov tanasida imzolangan initData yuboring. Telegram hisobi boshqa foydalanuvchiga ulangan bo'lsa, 409 qaytadi.")
     @PostMapping("/users/me/telegram")
     public ApiResponse<UserDto> linkTelegramViaMiniApp(
             @AuthenticationPrincipal User currentUser,
@@ -121,7 +136,7 @@ public class UserController {
     }
 
     @Operation(operationId = "updateCurrentUserProfile", summary = "Profil ma'lumotlarini tahrirlash",
-            description = "Foydalanuvchi to'liq ismi (fullName) yoki login nomini (name) yangilash.")
+            description = "To'liq ism yoki login nomini yangilaydi. Login nomi band bo'lsa, 409 qaytadi.")
     @PatchMapping("/users/me")
     public ApiResponse<UserDto> updateProfile(
             @AuthenticationPrincipal User currentUser,

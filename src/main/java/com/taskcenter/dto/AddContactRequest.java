@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class AddContactRequest {
 
     @NotBlank(message = "Login yoki email kiritilishi shart")
-    @Schema(description = "Qo'shilayotgan foydalanuvchi login nomi yoki emaili", example = "elshod")
+    @Schema(description = "Kontaktga qo'shiladigan foydalanuvchining login nomi yoki email manzili",
+            example = "elshod", requiredMode = Schema.RequiredMode.REQUIRED)
     private String usernameOrEmail;
 }

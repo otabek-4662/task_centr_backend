@@ -14,22 +14,25 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ChatUserDto {
 
-    @Schema(description = "Foydalanuvchi IDsi", example = "uuid-123")
+    @Schema(description = "Kontaktning foydalanuvchi identifikatori",
+            example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", requiredMode = Schema.RequiredMode.REQUIRED)
     private String id;
 
-    @Schema(description = "Foydalanuvchi username'i", example = "elshod")
+    @Schema(description = "Foydalanuvchi login nomi", example = "elshod", requiredMode = Schema.RequiredMode.REQUIRED)
     private String name;
 
-    @Schema(description = "Foydalanuvchi to'liq ismi", example = "Elshodbek")
+    @Schema(description = "Foydalanuvchining to'liq ismi. Ism belgilanmagan bo'lsa, login nomi qaytadi.",
+            example = "Elshod Karimov", requiredMode = Schema.RequiredMode.REQUIRED)
     private String fullName;
 
-    @Schema(description = "Foydalanuvchi emaili", example = "elshod@taskcenter.local")
+    @Schema(description = "Foydalanuvchi email manzili", example = "elshod@example.com", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String email;
 
-    @Schema(description = "Online holati", example = "true")
+    @Schema(description = "Foydalanuvchi hozir onlayn bo'lsa true", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
     @Builder.Default
     private boolean online = false;
 
-    @Schema(description = "Oxirgi faollik vaqti")
+    @Schema(description = "Oxirgi faollik vaqti. ISO-8601 sana-vaqti siljishsiz yuboriladi, masalan, 2026-10-05T15:25:00.",
+            example = "2026-10-05T15:25:00", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private LocalDateTime lastSeenAt;
 }
