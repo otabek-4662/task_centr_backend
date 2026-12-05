@@ -2,11 +2,13 @@ package com.taskcenter.config;
 
 import com.taskcenter.security.resolver.CurrentUserArgumentResolver;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.time.Duration;
 import java.util.List;
 
 @Configuration
@@ -43,6 +45,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String arcadeCollection = "/app/arcade/collection/";
+        CacheControl mediaCache = CacheControl.maxAge(Duration.ofHours(1)).cachePublic();
+        for (String directory : List.of(
+                "island/assets", "island/basis", "island/loader", "island/world",
+                "tidewater/assets", "tidewater/audio", "tidewater/clouds",
+                "tidewater/models", "tidewater/textures", "tidewater/ui")) {
+            String location = arcadeCollection + directory + "/";
+            registry.addResourceHandler(location + "**")
+                    .addResourceLocations("classpath:/static" + location)
+                    .setCacheControl(mediaCache);
+        }
         registry.addResourceHandler("/app/**")
                 .addResourceLocations("classpath:/static/app/");
         // A forward from /app keeps the browser URL, so relative assets resolve from /.

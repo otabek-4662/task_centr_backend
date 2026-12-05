@@ -76,6 +76,26 @@ class AuthServiceRefreshTokenTest {
     }
 
     @Test
+    void refresh_withInactiveAccount_doesNotRotateToken() {
+        String tokenStr = UUID.randomUUID().toString();
+        User user = User.builder().id("u1").name("tester").deletedAt(LocalDateTime.now()).build();
+        RefreshToken oldToken = RefreshToken.builder()
+                .token(tokenStr)
+                .userId(user.getId())
+                .expiryDate(LocalDateTime.now().plusDays(1))
+                .build();
+        when(refreshTokenRepository.findByToken(tokenStr)).thenReturn(Optional.of(oldToken));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        TokenRefreshRequest request = new TokenRefreshRequest();
+        request.setRefreshToken(tokenStr);
+
+        assertThatThrownBy(() -> authService.refresh(request)).isInstanceOf(ForbiddenException.class);
+        assertThat(oldToken.getRevoked()).isFalse();
+        verify(refreshTokenRepository, never()).save(any());
+        verifyNoInteractions(tokenProvider);
+    }
+
+    @Test
     void refresh_withExpiredToken_throwsExceptionAndRevokes() {
         String tokenStr = UUID.randomUUID().toString();
         User user = User.builder().id("u1").name("tester").build();

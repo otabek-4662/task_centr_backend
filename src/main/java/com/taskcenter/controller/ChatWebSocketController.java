@@ -78,7 +78,7 @@ public class ChatWebSocketController {
         String recipientId = (String) payload.get("recipientId");
         Object isPublicObj = payload.get("public");
         boolean isPublic = Boolean.TRUE.equals(isPublicObj);
-        chatService.sendTypingEvent(principal.getName(), recipientId, isPublic);
+        chatService.sendTypingEvent(resolveUser(principal).getName(), recipientId, isPublic);
     }
 
     /**
@@ -112,7 +112,7 @@ public class ChatWebSocketController {
     }
 
     private User resolveUser(Principal principal) {
-        return userRepository.findByName(principal.getName())
+        return userRepository.findById(principal.getName()).filter(User::canAuthenticate)
                 .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi: " + principal.getName()));
     }
 

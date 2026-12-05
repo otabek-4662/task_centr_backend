@@ -107,6 +107,22 @@ class TelegramAuthControllerEndpointTest {
     }
 
     @Test
+    void loginCannotRecreateDeletedTelegramAccount() throws Exception {
+        userRepository.delete(testUser);
+        userRepository.flush();
+
+        String initData = generateInitData(Map.of(
+                "auth_date", String.valueOf(Instant.now().getEpochSecond()),
+                "user", "{\"id\":" + telegramChatId + ",\"username\":\"tguser\"}"), BOT_TOKEN);
+
+        mvc.perform(post("/api/auth/telegram")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"initData\":\"" + initData + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Foydalanuvchi hisobi faol emas"));
+    }
+
+    @Test
     @DisplayName("POST /api/auth/telegram: o'zgartirilgan initData 401 beradi")
     void testTelegramLogin_tamperedInitData_returns401() throws Exception {
         Map<String, String> params = new LinkedHashMap<>();

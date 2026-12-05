@@ -38,18 +38,12 @@ Har safar yangi AI sessiyasida (Cursor, Claude Code, Gemini, Copilot, Windsurf) 
 
 Oldingi sessiyalarda yo'l qo'yilgan xatolar (ketma-ket CI yiqilishi, terminal osilib qolishi, zip ustiga yozish oqibatida prod qulashi) qaytarilmasligi uchun quyidagi **6 ta qat'iy qoida** bajarilishi shart:
 
-### 2.1. "Push & Pray" Taqiqlanadi — Lokal Pre-Flight Tekshiruv (3 Bosqich)
-Git commit yoki push qilishdan oldin `.github/workflows/ci.yml` dagi barcha 3 ta bosqich lokal muhitda to'liq tekshirilishi shart:
-1. **H2 va Profile Testlar:**
-   - Linux/macOS: `./mvnw -B test`
-   - Windows: `mvnw.cmd -B test`
-   - Profil ziddiyatlarini (`@ActiveProfiles({"test", "prod"})`) alohida tekshiring: `mvnw.cmd test -Dtest=SwaggerSecurityProfileTest`. (`application-prod.yml` da `springdoc.api-docs.enabled: false` bo'lgani uchun prod profilida `/v3/api-docs` 404 yoki 401 qaytarishini hisobga oling).
-2. **PostgreSQL Testcontainers Integratsion Testlar:**
-   - `application-test.yml` da `FlywayAutoConfiguration` exclude qilingan. Shu sababli har qanday `@Testcontainers` testida `@DynamicPropertySource` ichida `registry.add("spring.autoconfigure.exclude", () -> "");` va `registry.add("spring.flyway.enabled", () -> "true");` bo'lishi shart (`LexoRankReorderPostgresIntegrationTest` namunasidek).
-   - Buyruq: `mvnw.cmd -B test -Dtest=*Postgres*IntegrationTest,WorkspaceInvitationConcurrencyIntegrationTest`
-3. **OpenAPI Backward Compatibility (`oasdiff`):**
-   - DTO, Controller yoki Swagger annotatsiyalari o'zgarganda `OpenApiDocumentationTest` orqali yangi `docs/openapi.json` generatsiya qilinib, `swagger-v1.json` bilan solishtirilishi shart:
-   - `oasdiff breaking swagger-v1.json docs/openapi.json --config .oasdiff.yaml --fail-on ERR`
+### 2.1. Master branch, CI va Render’da sinov
+
+1. **Yagona branch.** Loyiha uchun yagona ish va deploy branchi `master`. Push faqat Render deploy qiladigan branchga, ya’ni `origin/master`ga qilinadi. Pushdan oldin joriy branch va Render servisiga ulangan branch `master` ekanini tekshiring. Ikkalasi mos kelmasa, pushni to‘xtating.
+2. **Avtomatik testlar.** H2, profil, PostgreSQL Testcontainers va OpenAPI moslik tekshiruvlari GitHub Actions’da (`.github/workflows/ci.yml`) bajariladi. DTO, controller yoki Swagger annotatsiyasi o‘zgarsa, `OpenApiDocumentationTest` generatsiya qilgan `docs/openapi.json`ni `swagger-v1.json` bilan solishtiring. Testcontainers uchun Flyway’ni `LexoRankReorderPostgresIntegrationTest` namunasidek yoqing. Deploydan oldin push qilingan commitning CI natijasini tekshiring.
+3. **Serverdagi testlar.** Swagger, Postman, Mini App va WebSocket funksional sinovlari ikkala dasturchi foydalanadigan Render serverida, ajratilgan test hisoblari va `API Test` workspace’ida bajariladi. Lokal backend va lokal qo‘lda sinov majburiy emas. Telegramga bog‘liq sinovda test chatidan foydalaning.
+4. **Deploy va versiya.** `render.yaml`da `autoDeploy: false` ko‘rsatilgan. Deploy so‘ralganda, Render’da CI’dan o‘tgan aynan shu `master` commitini deploy qiling va testni shu versiyada bajaring. CI yoki server sinovi yiqilsa, natijani qayd qiling va tuzatilgan commitni qayta tekshiring.
 
 ### 2.2. Muhit va OS Qoidalari (Windows & Terminal Hardening)
 1. **To'liq Interpreter Yo'li (`Path Hardening`):**
@@ -113,11 +107,11 @@ Git commit yoki push qilishdan oldin `.github/workflows/ci.yml` dagi barcha 3 ta
 | Kompilyatsiya | `./mvnw -q test-compile` | `mvnw.cmd -q test-compile` |
 | Barcha testlar (CI) | `./mvnw -B clean verify` | `mvnw.cmd -B clean verify` |
 | Yagona test klassi | `./mvnw test -Dtest=TaskServiceTest` | `mvnw.cmd test -Dtest=TaskServiceTest` |
-| Lokal ishga tushirish | `./mvnw spring-boot:run` | `mvnw.cmd spring-boot:run` |
+| Lokal diagnostika (ixtiyoriy) | `./mvnw spring-boot:run` | `mvnw.cmd spring-boot:run` |
 | OpenAPI eksport | `./scripts/export-openapi.sh` | `scripts\export-openapi.bat` |
 | Loyiha xaritasini yangilash | `python3 scripts/generate-project-map.py` | `python scripts\generate-project-map.py` |
-| Swagger UI (dev) | `http://localhost:8080/swagger-ui.html` | `http://localhost:8080/swagger-ui.html` |
-| Mini App UI | `http://localhost:8080/app/` | `http://localhost:8080/app/` |
+| Swagger UI (serverda sinov) | Render servisida `/swagger-ui.html` | Render servisida `/swagger-ui.html` |
+| Mini App UI (serverda sinov) | Render servisida `/app/` | Render servisida `/app/` |
 
 ---
 
@@ -136,3 +130,14 @@ Git commit yoki push qilishdan oldin `.github/workflows/ci.yml` dagi barcha 3 ta
    - GitHub PAT yoki tashqi servis tokenlari hech qachon loyiha fayllariga (`.env`, `.properties`) yozilmaydi.
    - Barcha MCP server sozlamalari faqat global `~/.gemini/config/mcp_config.json` da saqlanadi va Git'dan tashqarida turadi.
 
+---
+
+## 6. Frontend dizayn jarayoni
+
+Yangi frontend ekrani, komponenti yoki mavjud interfeysning vizual qayta dizayni uchun ushbu tartib amal qiladi. Bu talab desktop brauzer va Telegram Mini App’ni, jumladan ish ekranlari, landing va vitrina sahifalarini qamrab oladi. Mahsulot talablari `PRODUCT.md` faylida.
+
+1. Avval professional dizayn tadqiqotini o‘tkazing, tegishli vizual referenslarni yig‘ing va badiiy yo‘nalishni belgilang. Kerakli ekran o‘lchamlarida yuqori sifatli konsept rasmlari va maketlarni tayyorlang.
+2. Frontend implementatsiyasini faqat dizayn egasi vizual maketni aniq tasdiqlaganidan keyin boshlang. Tasdiqlangan maketni keyingi tekshiruvlar uchun referens sifatida saqlang.
+3. Tasdiqlangan kompozitsiya, komponentlar, vizual effektlar va animatsiyalarni amalga oshiring. Ularni soddalashtirish yoki maketdan muhim darajada chetga chiqish uchun dizayn egasining roziligini oling.
+4. Implementatsiyadan keyin tegishli o‘lchamlarda haqiqiy brauzer skrinshotlarini oling va tasdiqlangan maket bilan solishtiring. Ko‘rinadigan tafovutlarni tuzating va qayta tekshiring.
+5. `impeccable` ko‘nikmasidan vizual tanqid, kreativ yechimlarni rivojlantirish, animatsiyalarni ishlash va yakuniy sifat nazorati uchun foydalaning. Ko‘nikma ish ekrani uchun koddan boshlashni tavsiya qilgan taqdirda ham, ushbu loyihada maket tasdig‘i implementatsiyadan oldin olinadi.

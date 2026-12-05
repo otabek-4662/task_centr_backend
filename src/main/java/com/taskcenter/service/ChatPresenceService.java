@@ -30,12 +30,12 @@ public class ChatPresenceService {
     private final ConcurrentHashMap<String, Integer> activeConnections = new ConcurrentHashMap<>();
 
     @Transactional
-    public void userConnected(String username) {
-        int count = activeConnections.merge(username, 1, Integer::sum);
+    public void userConnected(String userId) {
+        int count = activeConnections.merge(userId, 1, Integer::sum);
         if (count == 1) {
-            userRepository.findByName(username).ifPresent(user -> {
-                UserPresence presence = presenceRepository.findById(user.getId())
-                        .orElse(UserPresence.builder().userId(user.getId()).user(user).build());
+            userRepository.findById(userId).filter(User::canAuthenticate).ifPresent(user -> {
+                UserPresence presence = presenceRepository.findById(userId)
+                        .orElse(UserPresence.builder().userId(userId).user(user).build());
                 presence.setOnline(true);
                 presence.setLastSeenAt(LocalDateTime.now());
                 presenceRepository.save(presence);
@@ -44,15 +44,13 @@ public class ChatPresenceService {
     }
 
     @Transactional
-    public void userDisconnected(String username) {
-        Integer newCount = activeConnections.compute(username, (k, v) -> (v == null || v <= 1) ? null : v - 1);
+    public void userDisconnected(String userId) {
+        Integer newCount = activeConnections.compute(userId, (k, v) -> (v == null || v <= 1) ? null : v - 1);
         if (newCount == null) {
-            userRepository.findByName(username).ifPresent(user -> {
-                presenceRepository.findById(user.getId()).ifPresent(presence -> {
-                    presence.setOnline(false);
-                    presence.setLastSeenAt(LocalDateTime.now());
-                    presenceRepository.save(presence);
-                });
+            presenceRepository.findById(userId).ifPresent(presence -> {
+                presence.setOnline(false);
+                presence.setLastSeenAt(LocalDateTime.now());
+                presenceRepository.save(presence);
             });
         }
     }

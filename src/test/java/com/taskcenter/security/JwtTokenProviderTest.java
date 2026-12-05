@@ -1,12 +1,17 @@
 package com.taskcenter.security;
 
 import com.taskcenter.model.User;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +47,7 @@ class JwtTokenProviderTest {
 
         assertThat(token).isNotBlank();
         assertThat(provider.validateToken(token)).isTrue();
-        assertThat(provider.getUserNameFromJWT(token)).isEqualTo("elshod");
+        assertThat(provider.getUserIdFromJWT(token)).isEqualTo("abc123abc123abc123abc123");
     }
 
     @Test
@@ -52,6 +57,20 @@ class JwtTokenProviderTest {
         String token = provider.generateToken(authentication("elshod"));
 
         assertThat(provider.validateToken(token)).isFalse();
+    }
+
+    @Test
+    void validateToken_rejectsSignedTokenWithoutAccountId() {
+        for (Object malformedId : new Object[]{null, " ", 123}) {
+            String token = Jwts.builder()
+                    .setSubject("legacy-name")
+                    .claim("id", malformedId)
+                    .setExpiration(new Date(System.currentTimeMillis() + 60_000))
+                    .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)), SignatureAlgorithm.HS256)
+                    .compact();
+
+            assertThat(provider.validateToken(token)).isFalse();
+        }
     }
 
     @Test

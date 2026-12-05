@@ -181,11 +181,22 @@
       recordLabel: 'Eng ko‘p chalingan qo‘ng‘iroq', desc: 'Orollarni kezing va beshta qo‘ng‘iroqni tartib bilan chaling. WASD bilan yuring, Space bilan sakrang, sichqonchani tortib atrofga qarang.' },
     { id: 'tidewater', title: 'Tidewater', icon: '🎣', tag: '3D baliq ovi', key: 'best',
       saveKey: 'tidewater.save.v1', recordLabel: 'Eng og‘ir baliq', recordUnit: 'kg', pointerLock: true,
-      desc: 'WASD bilan yuring, R bilan qarmoqni oling va sichqoncha bilan baliq tuting. Kompyuterda WebGPU kerak. Birinchi yuklanish uzoqroq.' }
+      desc: 'WASD bilan yuring, R bilan qarmoqni oling va sichqoncha bilan baliq tuting. Kompyuterda WebGPU kerak. Birinchi yuklanish uzoqroq.' },
+    { id: 'sprite-garden', title: 'Sprite Garden', icon: '🌿', tag: 'Erkin o‘yin', key: 'best',
+      saveKey: 'sprite-garden.v1', recordLabel: 'Eng ko‘p urug‘', downloads: true,
+      desc: 'Bog‘ eking va g‘orlarni kezing. WASD yoki strelkalar bilan yuring, R bilan qazing va F bilan eking. Sichqoncha uchun ekrandagi boshqaruvni oching.' }
   ].map(game => ({
     ...game, file: 'collection/' + game.id + '/index', collection: true
   }));
   const allGames = [...GAMES_CATALOG, ...collectionGames, ...importedGames];
+  const gameFilters = {
+    all: { label: 'Barchasi', matches: () => true },
+    new: { label: 'Yangi', matches: ({ isNew }) => isNew },
+    heavy: { label: 'Og‘ir / 3D', matches: ({ game }) => game.tag.startsWith('3D ') },
+    retro: { label: 'Eski / Retro', matches: ({ game }) => /^(Retro|Klassik)/.test(game.tag) },
+    puzzle: { label: 'Boshqotirma', matches: ({ game }) => /^(Boshqotirma|Mantiq|Xotira)/.test(game.tag) },
+  };
+  let activeGameFilter = 'all';
   const gameCount = document.getElementById('arcade-game-count');
   if (gameCount) gameCount.textContent = allGames.length;
 
@@ -213,16 +224,29 @@
     catch { return null; }
   }
 
+  function hasPlayedCollectionGame(game, score) {
+    if (score !== null) return true;
+    try {
+      return localStorage.getItem('choy_arcade_played_' + game.id) === '1' ||
+        Boolean(game.saveKey && localStorage.getItem('choy_arcade_save_' + game.id));
+    } catch { return false; }
+  }
+
   window.addEventListener('message', event => {
     const session = importedSession;
     const data = event.data;
     if (!session?.game.key || event.origin !== 'null' || event.source !== session.frame.contentWindow ||
         data?.channel !== session.channel || typeof data.record !== 'string') return;
     if (data.type === 'choy-arcade-save' && session.game.saveKey) {
-      if (data.record.length > 128000) return;
+      const garden = session.game.id === 'sprite-garden';
+      if (data.record.length > (garden ? 512000 : 128000)) return;
       try {
         const save = JSON.parse(data.record);
-        if (save?.v === 1 && Array.isArray(save.inventory)) localStorage.setItem('choy_arcade_save_' + session.game.id, data.record);
+        const valid = garden
+          ? Array.isArray(save) && save.every(entry => Array.isArray(entry) && entry.length === 2 &&
+            typeof entry[0] === 'string' && entry[0].startsWith('sprite-garden-'))
+          : save?.v === 1 && Array.isArray(save.inventory);
+        if (valid) localStorage.setItem('choy_arcade_save_' + session.game.id, data.record);
       } catch {}
       return;
     }
@@ -271,6 +295,12 @@
     importedSession = null;
     leaveGameFullscreen();
 
+    const visibleGames = allGames.map(game => {
+      const hs = game.file ? importedRecord(game, readImportedRecord(game)) : getHs(game.id);
+      const isNew = game.collection && !hasPlayedCollectionGame(game, hs);
+      return { game, hs, isNew };
+    }).filter(gameFilters[activeGameFilter].matches);
+
     let html = `
       <div class="arcade-header-banner">
         <div>
@@ -281,11 +311,16 @@
           <button type="button" class="btn-chip-action primary" data-action="toggle-games-menu">Menyudan yashirish</button>
         </div>
       </div>
+      <div class="arcade-filters" role="group" aria-label="O‘yin filtrlari">
+        ${Object.entries(gameFilters).map(([id, filter]) => `
+          <button type="button" class="btn-chip-action${id === activeGameFilter ? ' primary' : ''}"
+            data-arcade-filter="${id}" aria-pressed="${id === activeGameFilter}">${id === 'new' ? '<span class="arcade-new-icon" aria-hidden="true">✦</span> ' : ''}${filter.label}</button>
+        `).join('')}
+      </div>
       <div class="arcade-grid">
     `;
 
-    allGames.forEach(g => {
-      const hs = g.file ? importedRecord(g, readImportedRecord(g)) : getHs(g.id);
+    visibleGames.forEach(({ game: g, hs, isNew }) => {
       html += `
         <div class="arcade-card">
           <div class="arcade-card-top">
@@ -298,16 +333,29 @@
           <div class="arcade-desc">${g.desc}</div>
           <div class="arcade-footer">
             <div class="arcade-hs">${g.file && !g.key ? 'Erkin o‘yin' : `${g.recordLabel || 'Rekord'}: <strong>${formatRecord(g, hs)}</strong>`}</div>
-            <button type="button" class="btn-chip-action primary" data-action="play-game" data-game="${g.id}">
-              ▶ O‘ynash
-            </button>
+            <div class="arcade-play">
+              ${isNew ? '<span class="arcade-tag">Yangi</span>' : ''}
+              <button type="button" class="btn-chip-action primary" data-action="play-game" data-game="${g.id}">
+                ▶ O‘ynash
+              </button>
+            </div>
           </div>
         </div>
       `;
     });
 
+    if (!visibleGames.length) html += '<p class="hint">Bu filtrda o‘yin yo‘q.</p>';
     html += `</div>`;
     container.innerHTML = html;
+    container.querySelectorAll('[data-arcade-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        const filter = button.dataset.arcadeFilter;
+        if (filter === activeGameFilter) return;
+        activeGameFilter = filter;
+        renderLobby();
+        container.querySelector(`[data-arcade-filter="${filter}"]`)?.focus();
+      });
+    });
   }
 
   // Stage Renderer
@@ -378,11 +426,17 @@
       }
       const frame = document.createElement('iframe');
       frame.title = gameMeta.title;
-      frame.setAttribute('sandbox', gameMeta.pointerLock ? 'allow-scripts allow-pointer-lock' : 'allow-scripts');
+      const sandbox = ['allow-scripts'];
+      if (gameMeta.pointerLock) sandbox.push('allow-pointer-lock');
+      if (gameMeta.downloads) sandbox.push('allow-downloads');
+      frame.setAttribute('sandbox', sandbox.join(' '));
       frame.referrerPolicy = 'no-referrer';
       frame.src = '/app/arcade/' + gameMeta.file + '.html#' + params;
       importedSession = { frame, channel, game: gameMeta };
       viewport.appendChild(frame);
+      if (gameMeta.collection) {
+        try { localStorage.setItem('choy_arcade_played_' + gameId, '1'); } catch {}
+      }
       frame.focus();
       return;
     }

@@ -220,6 +220,9 @@ public class AuthService {
 
         User user = userRepository.findById(token.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
+        if (!user.canAuthenticate()) {
+            throw new ForbiddenException("Foydalanuvchi hisobi faol emas");
+        }
 
         String newRefreshTokenStr = UUID.randomUUID().toString();
         token.setRevoked(true);

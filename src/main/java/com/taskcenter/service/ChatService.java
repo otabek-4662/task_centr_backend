@@ -143,8 +143,8 @@ public class ChatService {
         ChatMessage saved = chatMessageRepository.save(message);
         ChatMessageDto dto = toDto(saved);
 
-        messagingTemplate.convertAndSendToUser(recipient.getUsername(), "/queue/private-chat", dto);
-        messagingTemplate.convertAndSendToUser(sender.getUsername(), "/queue/private-chat", dto);
+        messagingTemplate.convertAndSendToUser(recipient.getId(), "/queue/private-chat", dto);
+        messagingTemplate.convertAndSendToUser(sender.getId(), "/queue/private-chat", dto);
 
         if (!presenceService.isOnline(recipient.getUsername())) {
             Notification notification = Notification.builder()
@@ -165,7 +165,7 @@ public class ChatService {
                     .referenceId(notification.getReferenceId())
                     .createdAt(notification.getCreatedAt())
                     .build();
-            messagingTemplate.convertAndSendToUser(recipient.getUsername(), "/queue/notifications", notifDto);
+            messagingTemplate.convertAndSendToUser(recipient.getId(), "/queue/notifications", notifDto);
         }
 
         return dto;
@@ -195,10 +195,10 @@ public class ChatService {
             messagingTemplate.convertAndSend("/topic/public-chat-events", event);
         } else {
             messagingTemplate.convertAndSendToUser(
-                    getUser(message.getSenderId()).getUsername(), "/queue/chat-events", event);
+                    message.getSenderId(), "/queue/chat-events", event);
             if (message.getRecipientId() != null) {
                 messagingTemplate.convertAndSendToUser(
-                        getUser(message.getRecipientId()).getUsername(), "/queue/chat-events", event);
+                        message.getRecipientId(), "/queue/chat-events", event);
             }
         }
 
@@ -224,10 +224,10 @@ public class ChatService {
             messagingTemplate.convertAndSend("/topic/public-chat-events", event);
         } else {
             messagingTemplate.convertAndSendToUser(
-                    getUser(message.getSenderId()).getUsername(), "/queue/chat-events", event);
+                    message.getSenderId(), "/queue/chat-events", event);
             if (message.getRecipientId() != null) {
                 messagingTemplate.convertAndSendToUser(
-                        getUser(message.getRecipientId()).getUsername(), "/queue/chat-events", event);
+                        message.getRecipientId(), "/queue/chat-events", event);
             }
         }
     }
@@ -307,7 +307,7 @@ public class ChatService {
                     "readBy", userId
             );
             messagingTemplate.convertAndSendToUser(
-                    sender.getUsername(), "/queue/chat-events",
+                    sender.getId(), "/queue/chat-events",
                     ChatEvent.of("MESSAGE_READ", readPayload));
         }
     }
@@ -323,7 +323,7 @@ public class ChatService {
                     "conversationWith", otherUserId
             );
             messagingTemplate.convertAndSendToUser(
-                    otherUser.getUsername(), "/queue/chat-events",
+                    otherUser.getId(), "/queue/chat-events",
                     ChatEvent.of("ALL_MESSAGES_READ", readPayload));
         }
 
@@ -488,7 +488,7 @@ public class ChatService {
         } else if (recipientId != null) {
             User recipient = getUser(recipientId);
             messagingTemplate.convertAndSendToUser(
-                    recipient.getUsername(), "/queue/typing", event);
+                    recipient.getId(), "/queue/typing", event);
         }
     }
 
@@ -529,10 +529,10 @@ public class ChatService {
             messagingTemplate.convertAndSend("/topic/public-chat-events", event);
         } else {
             messagingTemplate.convertAndSendToUser(
-                    getUser(updated.getSenderId()).getUsername(), "/queue/chat-events", event);
+                    updated.getSenderId(), "/queue/chat-events", event);
             if (updated.getRecipientId() != null) {
                 messagingTemplate.convertAndSendToUser(
-                        getUser(updated.getRecipientId()).getUsername(), "/queue/chat-events", event);
+                        updated.getRecipientId(), "/queue/chat-events", event);
             }
         }
 

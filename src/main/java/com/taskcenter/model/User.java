@@ -139,7 +139,11 @@ public class User implements UserDetails {
     @Override
     public boolean isCredentialsNonExpired() { return true; }
     @Override
-    public boolean isEnabled() { return true; }
+    public boolean isEnabled() { return deletedAt == null; }
+
+    public boolean canAuthenticate() {
+        return isEnabled() && isAccountNonLocked();
+    }
 
     @Override
     public boolean equals(Object o) {

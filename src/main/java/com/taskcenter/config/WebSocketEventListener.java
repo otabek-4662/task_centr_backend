@@ -35,40 +35,31 @@ public class WebSocketEventListener {
 
     @EventListener
     public void handleWebSocketConnectListener(SessionConnectedEvent event) {
-        String username = extractUsername(event.getUser());
-        if (username != null) {
-            presenceService.userConnected(username);
-            chatService.broadcastOnlineStatus(username, true);
-            log.info("WebSocket ulandi: {}", username);
+        User user = extractUser(event.getUser());
+        if (user != null) {
+            presenceService.userConnected(user.getId());
+            chatService.broadcastOnlineStatus(user.getName(), true);
+            log.info("WebSocket ulandi: {}", user.getId());
         }
     }
 
     @EventListener
     public void handleWebSocketDisconnectListener(SessionDisconnectEvent event) {
-        String username = extractUsername(event.getUser());
-        if (username != null) {
-            presenceService.userDisconnected(username);
-
-            // last_seen_at ni yangilash
-            userRepository.findByName(username).ifPresent(user -> {
-                chatService.updateLastSeen(user.getId());
+        User user = extractUser(event.getUser());
+        if (user != null) {
+            presenceService.userDisconnected(user.getId());
+            userRepository.findById(user.getId()).ifPresent(currentUser -> {
+                chatService.updateLastSeen(currentUser.getId());
+                chatService.broadcastOnlineStatus(currentUser.getName(), false);
             });
-
-            chatService.broadcastOnlineStatus(username, false);
-            log.info("WebSocket uzildi: {}", username);
+            log.info("WebSocket uzildi: {}", user.getId());
         }
     }
 
-    private String extractUsername(java.security.Principal principal) {
-        if (principal == null) {
-            return null;
+    private User extractUser(java.security.Principal principal) {
+        if (principal instanceof UsernamePasswordAuthenticationToken auth && auth.getPrincipal() instanceof User user) {
+            return user;
         }
-        if (principal instanceof UsernamePasswordAuthenticationToken auth) {
-            Object userObj = auth.getPrincipal();
-            if (userObj instanceof User user) {
-                return user.getUsername();
-            }
-        }
-        return principal.getName();
+        return null;
     }
 }

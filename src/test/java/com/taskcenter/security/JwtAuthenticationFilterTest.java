@@ -1,5 +1,7 @@
 package com.taskcenter.security;
 
+import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,15 +12,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import jakarta.servlet.FilterChain;
-import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,17 +25,15 @@ class JwtAuthenticationFilterTest {
     @Mock
     private JwtTokenProvider tokenProvider;
     @Mock
-    private UserDetailsService userDetailsService;
+    private UserRepository userRepository;
     @Mock
     private FilterChain filterChain;
-    @Mock
-    private UserDetails userDetails;
 
     private JwtAuthenticationFilter filter;
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthenticationFilter(tokenProvider, userDetailsService);
+        filter = new JwtAuthenticationFilter(tokenProvider, userRepository);
         SecurityContextHolder.clearContext();
     }
 
@@ -49,10 +45,9 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer valid.jwt.token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("valid.jwt.token")).thenReturn(true);
-        when(tokenProvider.getUserNameFromJWT("valid.jwt.token")).thenReturn("elshod");
-        when(userDetailsService.loadUserByUsername("elshod")).thenReturn(userDetails);
-        when(userDetails.getAuthorities()).thenReturn(List.of());
+        User userDetails = User.builder().id("user-1").name("elshod").build();
+        when(tokenProvider.getUserIdFromJWT("valid.jwt.token")).thenReturn("user-1");
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(userDetails));
 
         filter.doFilterInternal(request, response, filterChain);
 
@@ -95,7 +90,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer invalid.token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("invalid.token")).thenReturn(false);
+        when(tokenProvider.getUserIdFromJWT("invalid.token")).thenThrow(new IllegalArgumentException("Invalid token"));
 
         filter.doFilterInternal(request, response, filterChain);
 
@@ -111,7 +106,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer expired.token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("expired.token"))
+        when(tokenProvider.getUserIdFromJWT("expired.token"))
                 .thenThrow(new ExpiredJwtException(null, null, "Token expired"));
 
         filter.doFilterInternal(request, response, filterChain);
@@ -126,7 +121,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer malformed");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("malformed"))
+        when(tokenProvider.getUserIdFromJWT("malformed"))
                 .thenThrow(new MalformedJwtException("Bad format"));
 
         filter.doFilterInternal(request, response, filterChain);
@@ -136,15 +131,13 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void usernameNotFound_doesNotAuthenticate_chainContinues() throws Exception {
+    void userIdNotFound_doesNotAuthenticate_chainContinues() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer valid.but.user.deleted");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("valid.but.user.deleted")).thenReturn(true);
-        when(tokenProvider.getUserNameFromJWT("valid.but.user.deleted")).thenReturn("deletedUser");
-        when(userDetailsService.loadUserByUsername("deletedUser"))
-                .thenThrow(new UsernameNotFoundException("User not found"));
+        when(tokenProvider.getUserIdFromJWT("valid.but.user.deleted")).thenReturn("deleted-user-id");
+        when(userRepository.findById("deleted-user-id")).thenReturn(Optional.empty());
 
         filter.doFilterInternal(request, response, filterChain);
 
@@ -158,7 +151,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer some.token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(tokenProvider.validateToken("some.token"))
+        when(tokenProvider.getUserIdFromJWT("some.token"))
                 .thenThrow(new RuntimeException("Unexpected DB error"));
 
         filter.doFilterInternal(request, response, filterChain);

@@ -1,5 +1,7 @@
 package com.taskcenter.config;
 
+import com.taskcenter.model.User;
+import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,11 +13,9 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.Authentication;
 
-import java.util.Collections;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -27,7 +27,7 @@ class WebSocketAuthInterceptorTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @Mock
-    private UserDetailsService userDetailsService;
+    private UserRepository userRepository;
 
     @Mock
     private MessageChannel messageChannel;
@@ -36,7 +36,7 @@ class WebSocketAuthInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userDetailsService);
+        interceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userRepository, null);
     }
 
     @Test
@@ -46,18 +46,20 @@ class WebSocketAuthInterceptorTest {
         accessor.setNativeHeader("Authorization", "Bearer valid-jwt-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("valid-jwt-token")).thenReturn(true);
-        when(jwtTokenProvider.getUserNameFromJWT("valid-jwt-token")).thenReturn("testuser");
-
-        UserDetails userDetails = new User("testuser", "password", Collections.emptyList());
-        when(userDetailsService.loadUserByUsername("testuser")).thenReturn(userDetails);
+        User user = User.builder().id("user-1").name("renamed-user").build();
+        when(jwtTokenProvider.getUserIdFromJWT("valid-jwt-token")).thenReturn(user.getId());
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
 
         StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
         assertNotNull(resultAccessor.getUser());
-        assertEquals("testuser", resultAccessor.getUser().getName());
+        Authentication authentication = (Authentication) resultAccessor.getUser();
+        assertEquals("user-1", authentication.getName());
+        assertSame(user, authentication.getPrincipal());
+        assertFalse(authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+        verifyNoMoreInteractions(userRepository);
     }
 
     @Test
@@ -67,18 +69,16 @@ class WebSocketAuthInterceptorTest {
         accessor.setPasscode("Bearer valid-passcode-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("valid-passcode-token")).thenReturn(true);
-        when(jwtTokenProvider.getUserNameFromJWT("valid-passcode-token")).thenReturn("passcodeUser");
-
-        UserDetails userDetails = new User("passcodeUser", "password", Collections.emptyList());
-        when(userDetailsService.loadUserByUsername("passcodeUser")).thenReturn(userDetails);
+        User user = User.builder().id("user-2").name("passcodeUser").build();
+        when(jwtTokenProvider.getUserIdFromJWT("valid-passcode-token")).thenReturn(user.getId());
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
 
         StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
         assertNotNull(resultAccessor.getUser());
-        assertEquals("passcodeUser", resultAccessor.getUser().getName());
+        assertEquals("user-2", resultAccessor.getUser().getName());
     }
 
     @Test
@@ -87,7 +87,7 @@ class WebSocketAuthInterceptorTest {
         accessor.setNativeHeader("Authorization", "Bearer invalid-jwt");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("invalid-jwt")).thenReturn(false);
+        when(jwtTokenProvider.getUserIdFromJWT("invalid-jwt")).thenThrow(new IllegalArgumentException("Invalid token"));
 
         assertThrows(IllegalArgumentException.class, () -> {
             interceptor.preSend(message, messageChannel);
@@ -101,7 +101,7 @@ class WebSocketAuthInterceptorTest {
 
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
-        verifyNoInteractions(jwtTokenProvider, userDetailsService);
+        verifyNoInteractions(jwtTokenProvider, userRepository);
     }
 
     @Test
@@ -116,11 +116,36 @@ class WebSocketAuthInterceptorTest {
 
     @Test
     void preSend_authenticatedSubscribe_allows() {
+        User user = User.builder().id("user-1").name("testuser").build();
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        var principal = connect(user);
+
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-        accessor.setUser(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user", "pass"));
+        accessor.setUser(principal);
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
+    }
+
+    @Test
+    void preSend_rejectsExistingSessionAfterAccountDeletion() {
+        User user = User.builder().id("user-1").name("testuser").build();
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user), Optional.empty());
+        var principal = connect(user);
+
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        accessor.setUser(principal);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(message, messageChannel));
+    }
+
+    private java.security.Principal connect(User user) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setNativeHeader("Authorization", "Bearer valid-token");
+        when(jwtTokenProvider.getUserIdFromJWT("valid-token")).thenReturn(user.getId());
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+        return StompHeaderAccessor.wrap(interceptor.preSend(message, messageChannel)).getUser();
     }
 }
