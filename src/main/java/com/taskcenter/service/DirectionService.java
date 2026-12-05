@@ -1,6 +1,7 @@
 package com.taskcenter.service;
 
 import com.taskcenter.dto.DirectionDto;
+import com.taskcenter.dto.CreateDirectionRequest;
 import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.Direction;
@@ -36,7 +37,7 @@ public class DirectionService {
     }
 
     @Transactional
-    public DirectionDto createDirection(String workspaceId, DirectionDto req, User currentUser) {
+    public DirectionDto createDirection(String workspaceId, CreateDirectionRequest req, User currentUser) {
         authorizationService.checkCanEdit(workspaceId, currentUser);
 
         String trimmedName = req.getName().trim();

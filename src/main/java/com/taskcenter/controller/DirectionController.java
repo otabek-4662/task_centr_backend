@@ -2,6 +2,7 @@ package com.taskcenter.controller;
 
 import com.taskcenter.dto.ApiResponse;
 import com.taskcenter.dto.DirectionDto;
+import com.taskcenter.dto.CreateDirectionRequest;
 import com.taskcenter.model.User;
 import com.taskcenter.service.DirectionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,7 +49,7 @@ public class DirectionController {
     public ApiResponse<DirectionDto> createDirection(
             @io.swagger.v3.oas.annotations.Parameter(description = "Ishchi maydon (workspace) ID si", example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String workspaceId,
-            @Valid @RequestBody DirectionDto req,
+            @Valid @RequestBody CreateDirectionRequest req,
             @AuthenticationPrincipal User currentUser) {
         DirectionDto created = directionService.createDirection(workspaceId, req, currentUser);
         return ApiResponse.success("Yo'nalish yaratildi", created);

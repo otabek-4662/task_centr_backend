@@ -73,6 +73,16 @@ class OpenApiDocumentationTest {
         // 3. Paths tekshiruvi: operationId unikal bo'lishi va kamida 1 ta response bo'lishi
         JsonNode paths = root.path("paths");
         assertThat(paths.isObject()).isTrue();
+        JsonNode directionPost = paths.path("/api/workspaces/{workspaceId}/directions").path("post");
+        assertThat(directionPost.at("/requestBody/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/CreateDirectionRequest");
+        JsonNode directionRequest = schemas.path("CreateDirectionRequest");
+        assertThat(directionRequest.path("properties").size()).isEqualTo(2);
+        assertThat(directionRequest.path("properties").has("name")).isTrue();
+        assertThat(directionRequest.path("properties").has("color")).isTrue();
+        assertThat(directionRequest.path("required").toString()).contains("name");
+        assertThat(schemas.path("DirectionDto").path("properties").has("id")).isTrue();
+        assertThat(schemas.path("DirectionDto").path("properties").has("workspaceId")).isTrue();
         assertThat(paths.size()).isGreaterThan(10);
         assertThat(paths.path("/api/tasks/{id}").path("get").path("deprecated").asBoolean()).isTrue();
         JsonNode taskDetails = paths.path("/api/tasks/{id}/details").path("get");

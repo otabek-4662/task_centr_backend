@@ -1,6 +1,7 @@
 package com.taskcenter.service;
 
 import com.taskcenter.dto.DirectionDto;
+import com.taskcenter.dto.CreateDirectionRequest;
 import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.model.Direction;
 import com.taskcenter.model.User;
@@ -54,7 +55,7 @@ public class DirectionServiceTest {
 
     @Test
     void testCreateDirection() {
-        DirectionDto req = DirectionDto.builder().name("QA Engineer").color("#10B981").build();
+        CreateDirectionRequest req = CreateDirectionRequest.builder().name("QA Engineer").color("#10B981").build();
         Direction saved = Direction.builder().id("d-3").workspaceId("ws-1").name("QA Engineer").color("#10B981").build();
 
         when(directionRepository.existsByWorkspaceIdAndNameIgnoreCase("ws-1", "QA Engineer")).thenReturn(false);
@@ -71,7 +72,7 @@ public class DirectionServiceTest {
 
     @Test
     void testCreateDirection_duplicateName_throwsBadRequestException() {
-        DirectionDto req = DirectionDto.builder().name("Frontend").build();
+        CreateDirectionRequest req = CreateDirectionRequest.builder().name("Frontend").build();
         when(directionRepository.existsByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend")).thenReturn(true);
 
         assertThrows(BadRequestException.class, () -> directionService.createDirection("ws-1", req, testUser));
@@ -79,7 +80,7 @@ public class DirectionServiceTest {
 
     @Test
     void testCreateDirection_parallelRaceCondition_throwsBadRequestException() {
-        DirectionDto req = DirectionDto.builder().name("Frontend").build();
+        CreateDirectionRequest req = CreateDirectionRequest.builder().name("Frontend").build();
         when(directionRepository.existsByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend")).thenReturn(false);
         when(directionRepository.saveAndFlush(any(Direction.class))).thenThrow(new DataIntegrityViolationException("Duplicate key unique constraint"));
 
@@ -127,4 +128,26 @@ public class DirectionServiceTest {
         verify(directionRepository).unlinkDirectionFromAllTasks("d-1");
         verify(directionRepository).delete(existing);
     }
+    @Test
+    void sameNameInSeparateWorkspacesUsesPathWorkspaceAndGeneratedIds() {
+        when(directionRepository.saveAndFlush(any(Direction.class))).thenAnswer(inv -> {
+            Direction entity = inv.getArgument(0);
+            assertNull(entity.getId());
+            entity.prePersist();
+            return entity;
+        });
+        CreateDirectionRequest request = CreateDirectionRequest.builder().name("Frontend").build();
+        DirectionDto first = directionService.createDirection("ws-1", request, testUser);
+        DirectionDto second = directionService.createDirection("ws-2", request, testUser);
+        assertEquals("ws-1", first.getWorkspaceId());
+        assertEquals("ws-2", second.getWorkspaceId());
+        assertNotEquals(first.getId(), second.getId());
+        assertDoesNotThrow(() -> java.util.UUID.fromString(first.getId()));
+        assertDoesNotThrow(() -> java.util.UUID.fromString(second.getId()));
+        verify(authorizationService).checkCanEdit("ws-1", testUser);
+        verify(authorizationService).checkCanEdit("ws-2", testUser);
+        verify(directionRepository).existsByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend");
+        verify(directionRepository).existsByWorkspaceIdAndNameIgnoreCase("ws-2", "Frontend");
+    }
+
 }
