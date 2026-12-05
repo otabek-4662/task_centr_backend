@@ -162,6 +162,7 @@ springdoc:
     filter: true
     persist-authorization: true
     display-request-duration: true
+    urls-primary-name: App (Faol API lar)
 
 # STORAGE_TYPE variantlari:
 # - local: lokal disk (./uploads, dev va test uchun)

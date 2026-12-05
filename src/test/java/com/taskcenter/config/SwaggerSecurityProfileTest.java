@@ -1,6 +1,5 @@
 package com.taskcenter.config;
 
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,23 +18,17 @@ class SwaggerSecurityProfileTest {
     @SpringBootTest
     @AutoConfigureMockMvc
     @ActiveProfiles({"test", "prod"})
-    class WhenSwaggerEnabledByDefault {
+    class ProdDefault {
 
         @Autowired
         private MockMvc mockMvc;
 
         @Test
-        @DisplayName("Prod profilida default holatda swagger-ui va v3/api-docs ochiq bo'ladi")
-        void testSwaggerEnabledInProdProfileByDefault() throws Exception {
-            mockMvc.perform(get("/swagger-ui.html"))
-                    .andExpect(result -> {
-                        int status = result.getResponse().getStatus();
-                        org.junit.jupiter.api.Assertions.assertTrue(status == 200 || status == 302,
-                                "Kutilgan status 200 yoki 302, lekin " + status + " qaytdi");
-                    });
-
-            mockMvc.perform(get("/swagger-ui/index.html"))
-                    .andExpect(status().isOk());
+        void deniesAnonymousSwaggerUiAndApiDocs() throws Exception {
+            mockMvc.perform(get("/swagger-ui.html")).andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/v3/api-docs/app")).andExpect(status().isUnauthorized());
         }
     }
 
@@ -43,31 +36,37 @@ class SwaggerSecurityProfileTest {
     @SpringBootTest
     @AutoConfigureMockMvc
     @ActiveProfiles({"test", "prod"})
-    @TestPropertySource(properties = {
-            "springdoc.swagger-ui.enabled=false",
-            "springdoc.api-docs.enabled=false"
-    })
-    class WhenSwaggerExplicitlyDisabled {
+    @TestPropertySource(properties = "SWAGGER_ENABLED=true")
+    class ProdExplicitlyEnabled {
 
         @Autowired
         private MockMvc mockMvc;
 
         @Test
-        @DisplayName("SWAGGER_ENABLED=false bo'lganda swagger-ui va v3/api-docs yopiq bo'ladi (401 yoki 404)")
-        void testSwaggerDisabledWhenConfigured() throws Exception {
-            mockMvc.perform(get("/v3/api-docs"))
-                    .andExpect(result -> {
-                        int status = result.getResponse().getStatus();
-                        org.junit.jupiter.api.Assertions.assertTrue(status == 401 || status == 404,
-                                "Kutilgan status 401 yoki 404, lekin " + status + " qaytdi");
-                    });
-
-            mockMvc.perform(get("/swagger-ui/index.html"))
-                    .andExpect(result -> {
-                        int status = result.getResponse().getStatus();
-                        org.junit.jupiter.api.Assertions.assertTrue(status == 401 || status == 404,
-                                "Kutilgan status 401 yoki 404, lekin " + status + " qaytdi");
-                    });
+        void allowsAnonymousSwaggerUiAndApiDocs() throws Exception {
+            assertSwaggerIsPublic(mockMvc);
         }
+    }
+
+    @Nested
+    @SpringBootTest
+    @AutoConfigureMockMvc
+    @ActiveProfiles({"test", "dev"})
+    class DevDefault {
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Test
+        void allowsAnonymousSwaggerUiAndApiDocs() throws Exception {
+            assertSwaggerIsPublic(mockMvc);
+        }
+    }
+
+    private static void assertSwaggerIsPublic(MockMvc mockMvc) throws Exception {
+        mockMvc.perform(get("/swagger-ui.html")).andExpect(status().isFound());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+        mockMvc.perform(get("/v3/api-docs/app")).andExpect(status().isOk());
     }
 }

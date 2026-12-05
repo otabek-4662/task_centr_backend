@@ -1,7 +1,10 @@
 package com.taskcenter.config;
 
+import com.taskcenter.dto.ApiError;
+import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.*;
 import io.swagger.v3.oas.models.responses.ApiResponse;
@@ -9,10 +12,18 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import io.swagger.v3.oas.models.tags.Tag;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.properties.SwaggerUiConfigParameters;
+import org.springdoc.core.properties.SwaggerUiConfigProperties;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+
+import java.lang.reflect.Method;
 
 @Configuration
 public class OpenApiConfig {
@@ -23,26 +34,30 @@ public class OpenApiConfig {
     }
 
     @Bean
+    @Primary
+    @ConditionalOnProperty(name = "springdoc.swagger-ui.enabled", matchIfMissing = true)
+    public SwaggerUiConfigParameters swaggerUiMenu(SwaggerUiConfigProperties properties) {
+        return new SwaggerUiConfigParameters(properties) {
+            @Override
+            public void addGroup(String group) {
+                addGroup(group, group);
+            }
+
+            @Override
+            public void addGroup(String group, String displayName) {
+                if ("app".equals(group) || "legacy".equals(group)) {
+                    super.addGroup(group, displayName);
+                }
+            }
+        };
+    }
+
+    @Bean
     public OpenAPI customOpenAPI(@Value("${spring.profiles.active:local}") String activeProfile) {
         String renderUrl = System.getenv("RENDER_EXTERNAL_URL");
         if (renderUrl == null || renderUrl.isBlank()) {
             renderUrl = "https://task-centr-backend.onrender.com";
         }
-
-        Schema<?> errorResponseSchema = new Schema<>()
-                .type("object")
-                .description("Standart xatolik javobi formati")
-                .addProperty("timestamp", new DateTimeSchema().example("2026-10-12T13:45:00Z").description("Xatolik yuz bergan vaqt (ISO-8601 UTC)"))
-                .addProperty("status", new IntegerSchema().example(400).description("HTTP status kodi"))
-                .addProperty("error", new StringSchema().example("BAD_REQUEST").description("HTTP status nomi yoki umumiy xatolik kodi"))
-                .addProperty("message", new StringSchema().example("Xatolik tavsifi").description("Foydalanuvchiga tushunarli xabar"))
-                .addProperty("path", new StringSchema().example("/api/workspaces").description("So'rov yuborilgan endpoint manzili"))
-                .addProperty("fieldErrors", new ArraySchema().description("Validatsiya xatolarida maydon nomlari va tafsilotlari ro'yxati"))
-                .addProperty("success", new BooleanSchema().example(false).description("Doimiy false"))
-                .addProperty("code", new StringSchema().example("BAD_REQUEST").description("Xatolik kodi (backward compatibility)"))
-                .addProperty("errorCode", new StringSchema().example("INVITE_NOT_FOUND").description("Xatolikning mashina o'qiy oladigan enum kodi"))
-                .addProperty("data", new ObjectSchema().description("Validatsiya xatolarida xatolar xaritasi {maydon: xabar}, aks holda null"))
-                .addProperty("retryAfterSeconds", new IntegerSchema().example(45).description("Rate limit (429) bo'lganda kutish vaqti soniyalarda"));
 
         Schema<?> pageResponseSchema = createPageResponseSchema();
 
@@ -54,7 +69,7 @@ public class OpenApiConfig {
                 "3. Token muddati o'tganda `POST /api/auth/refresh` orqali yangilang.\n\n" +
                 "#### 📦 Standart Javob Wrappper (`ApiResponse<T>`):\n" +
                 "- Barcha muvaffaqiyatli javoblar `{ success: true, message: 'ok', data: ... }` ko'rinishida qaytadi.\n" +
-                "- Ro'yxatlar uchun pagination Spring `Pageable` parametri orqali (`page=0&size=20&sort=createdAt,desc`) uzatiladi.\n\n" +
+                "- Ro'yxatlar `page` (0 dan boshlanadi), `size` va `sort=field,asc|desc` parametrlari orqali sahifalanadi.\n\n" +
                 "#### ⚠️ Xatoliklar:\n" +
                 "- 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 500 Server Error.\n" +
                 "- Validatsiya xatolarida `data` maydonida `{ \"field\": \"xato xabari\" }` obyekti qaytadi.";
@@ -76,7 +91,6 @@ public class OpenApiConfig {
                                         .in(SecurityScheme.In.HEADER)
                                         .name("Authorization")
                                         .description("JWT access token. Faqat tokenni o'zini kiriting, 'Bearer ' prefiksi avtomatik qo'shiladi."))
-                        .addSchemas("ErrorResponse", errorResponseSchema)
                         .addSchemas("PageResponse", pageResponseSchema))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"))
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Auth").description("Autentifikatsiya va avtorizatsiya (login, register, token refresh, parol tiklash)"))
@@ -99,36 +113,31 @@ public class OpenApiConfig {
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Export").description("Vazifalar ma'lumotlarini CSV formatida eksport qilish"))
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Notifications").description("Foydalanuvchi bildirishnomalari"))
                 .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Chat").description("Umumiy va shaxsiy chat xabarlari"))
-                .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Fayllar (Files)").description("Fayllarni umumiy yuklash va yuklab olish"))
-                .addTagsItem(new io.swagger.v3.oas.models.tags.Tag().name("Konfiguratsiya (Config)").description("Tizimning umumiy konfiguratsiyasi"))
                 .addServersItem(new Server().url("http://localhost:8080").description("Lokal ishlab chiqish muhiti (Local: localhost:8080)"))
                 .addServersItem(new Server().url(renderUrl).description("Jonli server (Production)"));
     }
 
     @Bean
     public OpenApiCustomizer globalErrorResponsesCustomizer() {
+        var errorSchemas = ModelConverters.getInstance().readAll(ApiError.class);
+        Schema<?> errorSchema = errorSchemas.get("ApiError");
+        errorSchema.getProperties().get("success").setExample(false);
+        errorSchema.getProperties().get("data")
+                .setDescription("Xato turiga bog'liq obyekt, masalan validatsiya xaritasi yoki 409 to'qnashuv tafsilotlari");
+
         return openApi -> {
             if (openApi.getComponents() == null) {
                 openApi.setComponents(new Components());
             }
 
-            if (openApi.getComponents().getSchemas() == null || !openApi.getComponents().getSchemas().containsKey("ErrorResponse")) {
-                Schema<?> errorResponseSchema = new Schema<>()
-                        .type("object")
-                        .description("Standart xatolik javobi formati")
-                        .addProperty("timestamp", new StringSchema().format("date-time").example("2026-10-12T13:45:00Z").description("Xatolik yuz bergan vaqt (ISO-8601 UTC)"))
-                        .addProperty("status", new IntegerSchema().example(400).description("HTTP status kodi"))
-                        .addProperty("error", new StringSchema().example("BAD_REQUEST").description("HTTP status nomi yoki umumiy xatolik kodi"))
-                        .addProperty("message", new StringSchema().example("Xatolik tavsifi").description("Foydalanuvchiga tushunarli xabar"))
-                        .addProperty("path", new StringSchema().example("/api/workspaces").description("So'rov yuborilgan endpoint manzili"))
-                        .addProperty("fieldErrors", new ArraySchema().description("Validatsiya xatolarida maydon nomlari va tafsilotlari ro'yxati"))
-                        .addProperty("success", new BooleanSchema().example(false).description("Doimiy false"))
-                        .addProperty("code", new StringSchema().example("BAD_REQUEST").description("Xatolik kodi (backward compatibility)"))
-                        .addProperty("errorCode", new StringSchema().example("INVITE_NOT_FOUND").description("Xatolikning mashina o'qiy oladigan enum kodi"))
-                        .addProperty("data", new ObjectSchema().description("Validatsiya xatolarida xatolar xaritasi {maydon: xabar}, aks holda null"))
-                        .addProperty("retryAfterSeconds", new IntegerSchema().example(45).description("Rate limit (429) bo'lganda kutish vaqti soniyalarda"));
-                openApi.getComponents().addSchemas("ErrorResponse", errorResponseSchema);
+            errorSchemas.forEach(openApi.getComponents()::addSchemas);
+            openApi.getComponents().addSchemas("ErrorResponse", errorSchema);
+
+            if (openApi.getTags() != null) {
+                openApi.getTags().removeIf(tag -> "Fayllar (Files)".equals(tag.getName()) || "Config".equals(tag.getName()));
             }
+            openApi.addTagsItem(new Tag().name("Files").description("Fayllarni yuklash va yuklab olish"));
+            openApi.addTagsItem(new Tag().name("Config").description("Tizimning umumiy konfiguratsiyasi"));
 
             if (openApi.getComponents().getSchemas() == null || !openApi.getComponents().getSchemas().containsKey("PageResponse")) {
                 openApi.getComponents().addSchemas("PageResponse", createPageResponseSchema());
@@ -158,7 +167,12 @@ public class OpenApiConfig {
             ApiResponse unsupportedMediaType = new ApiResponse()
                     .description("So‘rov tanasining Content-Type formati qo‘llab-quvvatlanmaydi (415)")
                     .content(errorContent);
-            ApiResponse rateLimited = new ApiResponse().description("So'rovlar soni limiti oshdi (429 Too Many Requests)").content(errorContent);
+            Header retryAfter = new Header().description("Qayta urinishgacha kutish vaqti soniyalarda")
+                    .schema(new IntegerSchema().format("int64"));
+            ApiResponse rateLimited = new ApiResponse()
+                    .description("So'rovlar soni limiti oshdi (429 Too Many Requests)")
+                    .content(errorContent)
+                    .addHeaderObject(HttpHeaders.RETRY_AFTER, retryAfter);
             ApiResponse serverError = new ApiResponse().description("Server ichki xatoligi (500 Internal Server Error)").content(errorContent);
 
             java.util.Map<String, ApiResponse> defaultErrorResponses = java.util.Map.of(
@@ -174,6 +188,12 @@ public class OpenApiConfig {
             if (openApi.getPaths() != null) {
                 openApi.getPaths().values().forEach(pathItem -> {
                     pathItem.readOperations().forEach(operation -> {
+                        if (operation.getTags() != null && operation.getTags().contains("Fayllar (Files)")) {
+                            operation.setTags(operation.getTags().stream()
+                                    .map(tag -> "Fayllar (Files)".equals(tag) ? "Files" : tag)
+                                    .distinct().toList());
+                        }
+
                         ApiResponses responses = operation.getResponses();
                         if (responses != null) {
                             if (operation.getRequestBody() != null) {
@@ -188,6 +208,10 @@ public class OpenApiConfig {
                                     if (content == null || content.isEmpty() || content.containsKey("*/*") || !content.containsKey(org.springframework.http.MediaType.APPLICATION_JSON_VALUE)) {
                                         existing.setContent(errorContent);
                                     }
+                                    if ("429".equals(code) && (existing.getHeaders() == null
+                                            || !existing.getHeaders().containsKey(HttpHeaders.RETRY_AFTER))) {
+                                        existing.addHeaderObject(HttpHeaders.RETRY_AFTER, retryAfter);
+                                    }
                                 }
                             });
                         }
@@ -198,11 +222,9 @@ public class OpenApiConfig {
                                     param.setDescription("Sahifa indeksi (0 dan boshlanadi)");
                                     param.setExample(0);
                                 } else if ("size".equals(param.getName())) {
-                                    param.setDescription("Sahifadagi elementlar soni (standart: 20)");
-                                    param.setExample(20);
+                                    param.setDescription("Sahifadagi elementlar soni");
                                 } else if ("sort".equals(param.getName())) {
-                                    param.setDescription("Saralash sharti: maydon,(asc|desc)");
-                                    param.setExample(java.util.List.of("createdAt,desc"));
+                                    param.setDescription("Saralash sharti: maydon,asc yoki maydon,desc");
                                 } else if ("search".equals(param.getName())) {
                                     if (param.getDescription() == null || param.getDescription().isBlank()) {
                                         param.setDescription("Qidiruv so'zi (nom yoki tavsif bo'yicha)");
@@ -260,9 +282,7 @@ public class OpenApiConfig {
                 .group("app")
                 .displayName("App (Faol API lar)")
                 .pathsToMatch("/**")
-                .addOpenApiMethodFilter(method ->
-                        !method.isAnnotationPresent(Deprecated.class) &&
-                        !method.getDeclaringClass().isAnnotationPresent(Deprecated.class))
+                .addOpenApiMethodFilter(method -> !isDeprecated(method))
                 .addOpenApiCustomizer(customizer)
                 .build();
     }
@@ -271,10 +291,16 @@ public class OpenApiConfig {
     public org.springdoc.core.models.GroupedOpenApi legacyOpenApi(OpenApiCustomizer customizer) {
         return org.springdoc.core.models.GroupedOpenApi.builder()
                 .group("legacy")
-                .displayName("Legacy (Barcha API lar)")
+                .displayName("Legacy (Eskirgan API lar)")
                 .pathsToMatch("/**")
+                .addOpenApiMethodFilter(this::isDeprecated)
                 .addOpenApiCustomizer(customizer)
                 .build();
+    }
+
+    private boolean isDeprecated(Method method) {
+        return method.isAnnotationPresent(Deprecated.class)
+                || method.getDeclaringClass().isAnnotationPresent(Deprecated.class);
     }
 
     @Bean

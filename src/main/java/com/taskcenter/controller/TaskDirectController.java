@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Deprecated
 @Tag(name = "Tasks Direct", description = "Vazifalar bilan bevosita ishlash (eski/dublikat API lar)")
 @SecurityRequirement(name = "bearerAuth")
 @RestController

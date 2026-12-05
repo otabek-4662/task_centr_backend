@@ -49,7 +49,18 @@ class OpenApiDocumentationTest {
         JsonNode components = root.path("components");
         assertThat(components.has("securitySchemes")).isTrue();
         assertThat(components.path("securitySchemes").has("bearerAuth")).isTrue();
-        assertThat(components.path("schemas").has("ErrorResponse")).isTrue();
+        JsonNode schemas = components.path("schemas");
+        JsonNode errorResponse = schemas.path("ErrorResponse");
+        assertThat(errorResponse.isObject()).isTrue();
+        assertThat(errorResponse).isEqualTo(schemas.path("ApiError"));
+        assertThat(errorResponse.at("/properties/timestamp/format").asText()).isEqualTo("date-time");
+        assertThat(errorResponse.at("/properties/maskedReceiverEmail/type").asText()).isEqualTo("string");
+        assertThat(errorResponse.at("/properties/retryAfterSeconds/format").asText()).isEqualTo("int64");
+        assertThat(errorResponse.at("/properties/data/type").asText()).isEqualTo("object");
+        assertThat(errorResponse.at("/properties/fieldErrors/items/$ref").asText())
+                .isEqualTo("#/components/schemas/FieldErrorItem");
+        assertThat(schemas.at("/FieldErrorItem/properties/field/type").asText()).isEqualTo("string");
+        assertThat(schemas.at("/FieldErrorItem/properties/message/type").asText()).isEqualTo("string");
         assertThat(components.path("schemas").has("PageResponse")).isTrue();
         for (String name : List.of("TaskDto", "TaskCreateRequest", "TaskUpdateRequest",
                 "TaskCreateRequestV2", "TaskResponseV2")) {
@@ -63,6 +74,26 @@ class OpenApiDocumentationTest {
         JsonNode paths = root.path("paths");
         assertThat(paths.isObject()).isTrue();
         assertThat(paths.size()).isGreaterThan(10);
+        assertThat(paths.path("/api/tasks/{id}").path("get").path("deprecated").asBoolean()).isTrue();
+        JsonNode taskDetails = paths.path("/api/tasks/{id}/details").path("get");
+        assertThat(taskDetails.isObject()).isTrue();
+        assertThat(taskDetails.path("deprecated").asBoolean()).isFalse();
+        assertThat(taskDetails.at("/responses/401/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ErrorResponse");
+        assertThat(paths.path("/api/invitations/{token}").path("get")
+                .at("/responses/429/headers/Retry-After/schema/format").asText()).isEqualTo("int64");
+        assertThat(paths.path("/api/files/upload").path("post").at("/tags/0").asText()).isEqualTo("Files");
+        assertThat(paths.path("/api/v1/config/public").path("get").at("/tags/0").asText()).isEqualTo("Config");
+        List<String> tagNames = new ArrayList<>();
+        root.path("tags").forEach(tag -> tagNames.add(tag.path("name").asText()));
+        assertThat(tagNames).containsOnlyOnce("Files", "Config")
+                .doesNotContain("Fayllar (Files)", "Konfiguratsiya (Config)");
+
+        paths.path("/api/chat/public").path("get").path("parameters").forEach(parameter -> {
+            if (List.of("size", "sort").contains(parameter.path("name").asText())) {
+                assertThat(parameter.has("example")).isFalse();
+            }
+        });
 
         Set<String> operationIds = new HashSet<>();
         List<String> duplicateOperationIds = new ArrayList<>();
@@ -183,6 +214,8 @@ class OpenApiDocumentationTest {
         JsonNode paths = root.path("paths");
         assertThat(paths.isObject()).isTrue();
         assertThat(paths.size()).isGreaterThan(0);
+        assertThat(paths.path("/api/tasks/{id}/details").has("get")).isTrue();
+        assertThat(paths.path("/api/tasks/{id}").has("get")).isFalse();
 
         Iterator<Map.Entry<String, JsonNode>> pFields = paths.fields();
         while (pFields.hasNext()) {
@@ -237,14 +270,18 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    @DisplayName("Swagger menyusi Task sinovi guruhini ko‘rsatadi va umumiy shartnomada PUT saqlanadi")
-    void testTaskWorkflowIsListedWithoutReplacingFullSpec() throws Exception {
+    @DisplayName("Swagger menyusida faqat app va legacy bor, boshqa guruhlarning JSON manzillari ochiq")
+    void testSwaggerMenuKeepsOtherGroupJsonUrls() throws Exception {
         JsonNode settings = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/swagger-config"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         List<String> groupUrls = new ArrayList<>();
         settings.path("urls").forEach(group -> groupUrls.add(group.path("url").asText()));
-        assertThat(groupUrls).contains("/v3/api-docs/task-workflow", "/v3/api-docs/0-all");
+        assertThat(groupUrls).containsExactlyInAnyOrder("/v3/api-docs/app", "/v3/api-docs/legacy");
         assertThat(settings.path("filter").asBoolean()).isTrue();
+        for (String group : List.of("1-auth-users", "2-workspaces", "3-tasks-board", "4-sprints",
+                "5-chat-more", "admin", "task-workflow")) {
+            mockMvc.perform(get("/v3/api-docs/{group}", group)).andExpect(status().isOk());
+        }
 
         JsonNode full = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/0-all"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -255,8 +292,8 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    @DisplayName("Legacy guruhidagi OpenAPI JSON barcha endpointlarni o'z ichiga oladi")
-    void testLegacyOpenApiIncludesAll() throws Exception {
+    @DisplayName("Legacy guruhidagi har bir operatsiya deprecated")
+    void testLegacyOpenApiContainsOnlyDeprecatedOperations() throws Exception {
         MvcResult result = mockMvc.perform(get("/v3/api-docs/legacy"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -267,6 +304,14 @@ class OpenApiDocumentationTest {
         JsonNode root = objectMapper.readTree(content);
         JsonNode paths = root.path("paths");
         assertThat(paths.isObject()).isTrue();
-        assertThat(paths.size()).isGreaterThan(10);
+        assertThat(paths.path("/api/tasks/{id}").has("get")).isTrue();
+        assertThat(paths.path("/api/tasks/{id}/details").has("get")).isFalse();
+        paths.forEach(path -> path.fields().forEachRemaining(entry -> {
+            if (List.of("get", "post", "put", "patch", "delete", "head", "options", "trace").contains(entry.getKey())) {
+                JsonNode operation = entry.getValue();
+                assertThat(operation.path("deprecated").asBoolean())
+                        .as(operation.path("operationId").asText()).isTrue();
+            }
+        }));
     }
 }

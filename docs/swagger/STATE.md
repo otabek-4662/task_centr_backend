@@ -1,32 +1,33 @@
 # Swagger/OpenAPI ish holati
 
-## Bajarilgan bosqichlar
+## Bosqichlar
 
-- **1-bosqich yakunlandi.** [Audit](01-audit.md) 33 REST controllerda 165 handler, aliaslar bilan 168 HTTP marshrut, 6 STOMP handler va bitta REST advice qayd etdi.
-- **2-bosqich yakunlandi.** [Reja](02-plan.md) manba bo‘yicha tekshiruvlar, P1–P3 navbati va 4-bosqichning yettita partiyasini qamraydi. Tekshiruv joriy manba va saqlangan OpenAPI snapshotlariga tayandi. Backend ishga tushirilmadi va testlar bajarilmadi.
+- 1-bosqich — [audit](01-audit.md). 2-bosqich — [reja](02-plan.md). Ikkalasi manba kodi va OpenAPI snapshotlariga tayangan.
+- 3-bosqich yakunlandi. `/api/invitations/me` uchun auth matcheri umumiy taklif matcheridan oldin turadi. Prod Swagger standarti o‘chirildi.
+- `TaskDirectController`da deprecation faqat `GET /api/tasks/{id}`da qoldi. `/details` `app` va `0-all` guruhlarida bor.
+- OpenAPI’da global `size=20` va `createdAt,desc` misollari olib tashlandi. 429 uchun `Retry-After` hujjatlandi.
 
-## Qabul qilingan qarorlar
+## Qarorlar
 
-- `GET /api/invitations/me` autentifikatsiya talab qiladi. `SecurityConfig` da aniq GET matcher ochiq `/api/invitations/*` matcheridan oldin turadi. `GET /api/invitations/{token}` ommaviy qoladi.
-- `legacy` faqat deprecated operatsiyalarni ko‘rsatadi. `TaskDirectController` klassidan `@Deprecated` olinadi, eski `GET /api/tasks/{id}` metodida saqlanadi. `GET /api/tasks/{id}/details` faol `app` guruhida ko‘rinadi.
-- Tag nomlari qisqa, inglizcha va qavssiz (`Files`, `Config`). Tavsiflar o‘zbekcha. Yangi `operationId`lar `TaskController` uslubida yoziladi.
-- Login/register javobida `data.token`, refresh javobida `data.accessToken` ishlatilishi `@Schema` tavsiflariga yoziladi. `data.refreshToken` refresh javobida yangilanadi. Amaldagi URL, JSON maydon nomlari va HTTP statuslari saqlanadi.
-- `ApiError` xato javobining manbasi. `GlobalExceptionHandler` va JSON serializatsiyasi saqlanadi. Rejada OpenAPI’dagi `ErrorResponse` va `ApiError` nomlarini saqlab, ikkalasini bitta sxemaga moslashtirish ko‘zda tutilgan. Sxema ixtiyoriy `fieldErrors[{field,message}]`, `data`, `retryAfterSeconds` va `maskedReceiverEmail`ni qamraydi.
-- `RULES.md` bo‘yicha prod UI va JSON standartini `${SWAGGER_ENABLED:false}`ga o‘tkazish 3-bosqichga kiritildi. Dev Swagger yoqilgan holda qoladi.
+- Asosiy task create — `POST /api/workspaces/{workspaceId}/tasks`. V2 deprecation hujjati 4C doirasida. Joriy `master`da V2 allaqachon deprecated deb belgilangan.
+- Swagger UI menyusida faqat `app` va `legacy`, boshlang‘ich guruh `app`. Springdoc avtomatik qo‘shadigan guruhlar UI konfiguratsiyasida filtrlanadi. `0-all`, beshta domen guruhi, `admin` va `task-workflow` ta’riflari hamda JSON manzillari saqlanadi.
+- `legacy` faqat deprecated operatsiyalarni, `app` faol operatsiyalarni, `0-all` barcha ko‘rinadigan operatsiyalarni qamraydi.
+- Tag nomlari qisqa, inglizcha va qavssiz (`Files`, `Config`). Tavsiflar o‘zbekcha. Yangi `operationId`lar `TaskController` uslubida.
+- Login va register javobidagi `data.token` hamda refresh javobidagi `data.accessToken` — Bearer access JWT. `data.refreshToken` refresh javobida yangilanadi. Hujjat tavsiflari 4A da aniqlashtiriladi.
+- Ommaviy `GET /api/invitations/{token}` ochiq. `GET /api/invitations/me` autentifikatsiya talab qiladi.
+- Prod Swagger UI va JSON standarti `${SWAGGER_ENABLED:false}`. Dev profilida ikkalasi ochiq.
+- OpenAPI’dagi `ErrorResponse` va `ApiError` sxemalarining manbasi — `ApiError` DTO. Ixtiyoriy maydonlar qatorida `fieldErrors[{field,message}]`, `data`, `retryAfterSeconds` (int64) va `maskedReceiverEmail` bor.
 
-## Manbadan tasdiqlangan topilmalar
+## Tekshiruv
 
-- Mini App create formasi `index.html:763` → `ui-bind.js:191–192` → `app.js:2122–2124,444` zanjiri orqali `POST /api/workspaces/{workspaceId}/tasks`ni chaqiradi. V2 boshqa request va response DTO’larini ishlatadi.
-- Prod konfiguratsiyasida `SWAGGER_ENABLED` standarti hozir `true`. Render’dagi amaldagi override va tashqi UI holati tekshirilmagan.
-- Chat tarixi va workspace activity standarti 30, tegishli task ro‘yxatlari va chat qidiruvi 20. `ChatController` umumiy qidiruvda `query`, public/direct qidiruvda `q` ishlatadi.
-- Task list matnidagi `directionId`, `labelId`, `isArchived` `TaskFilterRequest`da yo‘q. `sprintId` Swagger’da yashirilgan. `includeArchived` amaldagi parametr.
+- H2 bilan `SecurityTest` 31/31, `SwaggerSecurityProfileTest` 3/3, `OpenApiDocumentationTest` 5/5. Profil sinovlari prod standarti, `SWAGGER_ENABLED=true` va dev holatlarini qamradi.
+- `docs/openapi.json` test orqali yangilandi. `0-all`dagi 166 operatsiyaning URL, parametr nomlari va javob statuslari saqlandi. `ErrorResponse`ga DTO’dagi `maskedReceiverEmail` qo‘shildi.
+- Audit snapshotidan joriy `master`gacha 165 → 166: `/api/admin/control` ostida 6 operatsiya qo‘shilgan, 4 legacy checklist operatsiyasi va `GET /api/me/tasks` chiqarilgan. `/details` avval ham `0-all`da bor edi. 3-bosqichda `0-all` soni 166 bo‘lib qoldi.
+- CI’dagi `oasdiff` 1.40.0 `swagger-v1.json` bilan solishtirishda 0 xato va avvaldan mavjud 18 ogohlantirishni qaytardi.
 
-## Qaror kutilmoqda
+## 4-bosqich uchun qaydlar
 
-- Mini App ishlatadigan workspace task yaratish yo‘lini asosiy deb ko‘rsatish va `POST /api/v2/workspaces/{workspaceId}/tasks`ni deprecated deb belgilash.
-- Swagger UI menyusini `app` va `legacy` bilan cheklash. `0-all` CI snapshot uchun kerak, beshta domen JSON manzili saqlanishi taklif qilindi.
-
-## Keyingi qadam
-
-- Reja `codex/deploy-eclipse` ishchi nusxasidagi audit hisobiga tayangan. `master`dagi `2523513` va `3159be0`dan keyin amaldagi OpenAPI shartnomasi hamda controller partiyalarini qayta tekshiring.
-- 3-bosqichda tasdiqlangan auth, prod Swagger, guruh filtrlari va umumiy OpenAPI sxemalarini tuzatish. 4-bosqichda 33 REST controllerni reja partiyalari bo‘yicha hujjatlash va `docs/WEBSOCKET.md`ni yozish.
+- Chat tarixi va workspace activity sahifasi standarti 30. Task ro‘yxatlari va chat qidiruvida 20. Umumiy chat qidiruvida `query`, public/direct qidiruvda `q` ishlatiladi.
+- Task list tavsifidagi `directionId`, `labelId`, `isArchived` `TaskFilterRequest`da yo‘q. `sprintId` Swagger’da yashirilgan. `includeArchived` amaldagi parametr.
+- `task-workflow` JSON izohida eski `0-all` menyu bandi tilga olingan. `0-all` JSON manzili — `/v3/api-docs/0-all`.
+- 4-bosqich partiyalarini `master`dagi `2523513` va `3159be0` o‘zgarishlari bilan solishtiring. STOMP shartnomasi 4G da `docs/WEBSOCKET.md` ga yoziladi.
