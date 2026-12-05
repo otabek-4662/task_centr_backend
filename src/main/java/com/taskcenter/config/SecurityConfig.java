@@ -225,6 +225,7 @@ public class SecurityConfig {
                 authz
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/**", "/api/auth/**", "/api/webhooks/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/invitations/me").authenticated()
                     .requestMatchers(HttpMethod.GET, "/api/v1/config/public", "/favicon.ico", "/api/invitations/*", "/api/calendar/feed/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/admin", "/admin/", "/admin/index.html", "/admin/panel.js", "/admin/panel.css").permitAll()
                     .requestMatchers("/favicon.ico", "/ws/**").permitAll();

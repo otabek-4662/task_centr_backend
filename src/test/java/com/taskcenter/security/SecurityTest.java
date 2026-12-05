@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Date;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -283,6 +284,45 @@ class SecurityTest {
                         .content("{\"name\":\"expired_jwt_user\",\"password\":\"password123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").isString());
+    }
+
+    @Test
+    void myInvitations_withoutToken_returns401BeforeController() throws Exception {
+        mvc.perform(get("/api/invitations/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(result -> assertThat(result.getHandler()).isNull());
+    }
+
+    @Test
+    void myInvitations_withToken_returns200() throws Exception {
+        String accessToken = registerAndGetToken("invitations_me_user");
+
+        mvc.perform(get("/api/invitations/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
+    void publicInvitation_withValidInvitationTokenAndNoJwt_returns200() throws Exception {
+        String accessToken = registerAndGetToken("public_invitation_owner");
+        String workspace = mvc.perform(post("/api/workspaces")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Security Invitation Workspace\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String workspaceId = com.jayway.jsonpath.JsonPath.read(workspace, "$.data.id");
+
+        String invitation = mvc.perform(post("/api/workspaces/{workspaceId}/invites/link", workspaceId)
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String invitationToken = com.jayway.jsonpath.JsonPath.read(invitation, "$.data.token");
+        assertThat(invitationToken).isNotBlank();
+
+        mvc.perform(get("/api/invitations/{token}", invitationToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.workspaceTitle").value("Security Invitation Workspace"));
     }
 
     @Test
