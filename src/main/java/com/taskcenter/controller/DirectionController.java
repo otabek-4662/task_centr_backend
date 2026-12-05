@@ -3,6 +3,7 @@ package com.taskcenter.controller;
 import com.taskcenter.dto.ApiResponse;
 import com.taskcenter.dto.DirectionDto;
 import com.taskcenter.dto.CreateDirectionRequest;
+import com.taskcenter.dto.UpdateDirectionRequest;
 import com.taskcenter.model.User;
 import com.taskcenter.service.DirectionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,7 +67,7 @@ public class DirectionController {
             @PathVariable String workspaceId,
             @io.swagger.v3.oas.annotations.Parameter(description = "Yo'nalish ID si", example = "dir-uuid-123")
             @PathVariable String id,
-            @Valid @RequestBody DirectionDto req,
+            @Valid @RequestBody UpdateDirectionRequest req,
             @AuthenticationPrincipal User currentUser) {
         DirectionDto updated = directionService.updateDirection(workspaceId, id, req, currentUser);
         return ApiResponse.success("Yo'nalish yangilandi", updated);

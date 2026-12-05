@@ -2,6 +2,7 @@ package com.taskcenter.service;
 
 import com.taskcenter.dto.DirectionDto;
 import com.taskcenter.dto.CreateDirectionRequest;
+import com.taskcenter.dto.UpdateDirectionRequest;
 import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.Direction;
@@ -60,7 +61,7 @@ public class DirectionService {
     }
 
     @Transactional
-    public DirectionDto updateDirection(String workspaceId, String id, DirectionDto req, User currentUser) {
+    public DirectionDto updateDirection(String workspaceId, String id, UpdateDirectionRequest req, User currentUser) {
         authorizationService.checkCanEdit(workspaceId, currentUser);
 
         Direction direction = directionRepository.findByIdAndWorkspaceId(id, workspaceId)

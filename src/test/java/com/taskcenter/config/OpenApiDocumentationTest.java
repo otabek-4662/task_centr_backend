@@ -83,6 +83,14 @@ class OpenApiDocumentationTest {
         assertThat(directionRequest.path("required").toString()).contains("name");
         assertThat(schemas.path("DirectionDto").path("properties").has("id")).isTrue();
         assertThat(schemas.path("DirectionDto").path("properties").has("workspaceId")).isTrue();
+        JsonNode directionPut = paths.path("/api/workspaces/{workspaceId}/directions/{id}").path("put");
+        assertThat(directionPut.at("/requestBody/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/UpdateDirectionRequest");
+        JsonNode directionUpdate = schemas.path("UpdateDirectionRequest");
+        assertThat(directionUpdate.path("properties").size()).isEqualTo(2);
+        assertThat(directionUpdate.path("properties").has("name")).isTrue();
+        assertThat(directionUpdate.path("properties").has("color")).isTrue();
+        assertThat(directionUpdate.path("required").toString()).contains("name");
         assertThat(paths.size()).isGreaterThan(10);
         assertThat(paths.path("/api/tasks/{id}").path("get").path("deprecated").asBoolean()).isTrue();
         JsonNode taskDetails = paths.path("/api/tasks/{id}/details").path("get");

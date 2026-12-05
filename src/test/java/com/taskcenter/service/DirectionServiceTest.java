@@ -2,6 +2,7 @@ package com.taskcenter.service;
 
 import com.taskcenter.dto.DirectionDto;
 import com.taskcenter.dto.CreateDirectionRequest;
+import com.taskcenter.dto.UpdateDirectionRequest;
 import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.model.Direction;
 import com.taskcenter.model.User;
@@ -96,7 +97,7 @@ public class DirectionServiceTest {
         when(directionRepository.findByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend React")).thenReturn(Optional.empty());
         when(directionRepository.saveAndFlush(any(Direction.class))).thenReturn(updated);
 
-        DirectionDto req = DirectionDto.builder().name("Frontend React").color("#00FF00").build();
+        UpdateDirectionRequest req = UpdateDirectionRequest.builder().name("Frontend React").color("#00FF00").build();
         DirectionDto result = directionService.updateDirection("ws-1", "d-1", req, testUser);
 
         assertEquals("Frontend React", result.getName());
@@ -110,7 +111,7 @@ public class DirectionServiceTest {
         when(directionRepository.findByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend")).thenReturn(Optional.of(existing));
         when(directionRepository.saveAndFlush(any(Direction.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        DirectionDto req = DirectionDto.builder().name("Frontend").color("#112233").build();
+        UpdateDirectionRequest req = UpdateDirectionRequest.builder().name("Frontend").color("#112233").build();
         DirectionDto result = directionService.updateDirection("ws-1", "d-1", req, testUser);
 
         assertEquals("Frontend", result.getName());
@@ -148,6 +149,16 @@ public class DirectionServiceTest {
         verify(authorizationService).checkCanEdit("ws-2", testUser);
         verify(directionRepository).existsByWorkspaceIdAndNameIgnoreCase("ws-1", "Frontend");
         verify(directionRepository).existsByWorkspaceIdAndNameIgnoreCase("ws-2", "Frontend");
+    }
+
+    @Test
+    void updateDirectionRejectsDirectionFromAnotherWorkspace() {
+        when(directionRepository.findByIdAndWorkspaceId("d-1", "ws-2")).thenReturn(Optional.empty());
+        UpdateDirectionRequest request = UpdateDirectionRequest.builder().name("QA").build();
+        assertThrows(com.taskcenter.exception.ResourceNotFoundException.class,
+                () -> directionService.updateDirection("ws-2", "d-1", request, testUser));
+        verify(authorizationService).checkCanEdit("ws-2", testUser);
+        verify(directionRepository, never()).saveAndFlush(any(Direction.class));
     }
 
 }
