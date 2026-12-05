@@ -11,11 +11,12 @@ import lombok.Data;
 )
 public class ResetPasswordRequest {
 
-    @Schema(description = "Emailga yuborilgan tiklash tokeni", example = "d8f76a5b-9c21-4f1e-876a-3c1a2b9f4e5d", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Emailga yuborilgan tiklash tokeni", requiredMode = Schema.RequiredMode.REQUIRED,
+            accessMode = Schema.AccessMode.WRITE_ONLY, format = "password")
     @NotBlank(message = "Token kiritilishi shart")
     private String token;
 
-    @Schema(hidden = true)
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, accessMode = Schema.AccessMode.WRITE_ONLY, format = "password")
     @NotBlank(message = "Yangi quloqqa aytiladigan so'z kiritilishi shart")
     @Size(min = 6, max = 100, message = "Yangi quloqqa aytiladigan so'z kamida 6 ta belgidan iborat bo'lishi kerak")
     private String newPassword;

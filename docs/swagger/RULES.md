@@ -8,6 +8,10 @@ tushunarli, ortiqcha shovqinsiz bo'lsin. Hujjat tili: sodda o'zbek, texnik atama
 - Service qatlami va biznes mantiqqa tegma. Faqat controller, DTO, konfiguratsiya, hujjat.
 - API xatti-harakatini o'zgartirma (URL, maydon nomi, status kod). Hujjat bilan kod mos
   kelmasa, kodni emas, muammoni STATE.md ga yoz.
+- So'rov (request) DTO'larida kiruvchi maydonlar (`password`, `newPassword`, `oldPassword`,
+  `token`) hujjatda ko'rinadi. `@Schema` uchun `requiredMode = REQUIRED` yoki mavjud
+  validatsiyaga mos qiymat, `accessMode = WRITE_ONLY` va `format = "password"` qo'llanadi.
+  Parol uchun misol qiymat berilmaydi. Faqat javob DTO'larida parol, hash va ichki maydonlar yashiriladi.
 - Faqat joriy bosqich vazifasini bajar, keyingisiga o'tma.
 - Taxmin qilma. Aniq bo'lmasa "bu aniq emas" de.
 - Qaror talab qiladigan narsani jimgina hal qilma, menga savol sifatida yoz.
@@ -43,6 +47,7 @@ ErrorResponse tuzilishi), ochiq muammolar, keyingi qadam.
   standart qiymati istisno tariqasida alohida kichik o'zgarish sifatida to'g'rilanadi.
 
 ## Git qoidalari (har bosqich oxirida bajar)
+- Har commit xabarida [skip render] bo'lsin.
 - Loyiha hali productionda emas, shuning uchun to'g'ridan-to'g'ri master'ga push qilinadi.
 - Bosqich tugab, testlar o'tgandan keyin (testlar yiqilsa push qilma, menga ayt):
   1. git status va git diff --stat ni ko'r. Faqat shu bosqichga tegishli fayllarni qo'sh

@@ -13,7 +13,7 @@ public class LoginRequest {
     @NotBlank
     private String name;
 
-    @Schema(hidden = true)
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, accessMode = Schema.AccessMode.WRITE_ONLY, format = "password")
     @NotBlank
     private String password;
 }

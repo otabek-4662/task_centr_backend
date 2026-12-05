@@ -38,6 +38,15 @@
 - OpenAPI diffida barcha URL, HTTP metod, status va `operationId`lar saqlandi. Telegram login javobining sxemasi amaldagi `ApiResponseAuthResponse` turiga bog‘landi.
 - Render servisida Auto-Deploy `On Commit` bo‘lgani uchun 4A commit tanasiga `[skip render]` qo‘shildi.
 
+## 4A tuzatishi
+
+- `LoginRequest.password`, `RegisterRequest.password`, `ResetPasswordRequest.newPassword` hamda `ChangePasswordRequest.oldPassword` va `newPassword` OpenAPI sxemasiga qaytarildi. Tiklash tokeni bilan birga oltita maydon `required`, `writeOnly` va `format: password` bo‘lib ko‘rinadi. Parol va tiklash tokeniga misol berilmagan.
+- Ro‘yxatdan o‘tish paroli uchun `minLength: 6`, ikki `newPassword` uchun `minLength: 6` va `maxLength: 100` tasdiqlandi. Qolgan sxemalar, URL va javob statuslari saqlandi. Javob sxemalarida parol va parol hashi ko‘rinmaydi.
+- Boshqa yashirilgan so‘rov maydonlari: `TaskCreateRequest.sprintId`, `TaskUpdateRequest.sprintId` va `TaskFilterRequest`dagi `sprintId`, `isOverdue`, `dueToday`, `dueThisWeek`, `currentUserId`, `endOfWeek`, `today`. Barchasi avvalgi holatida.
+- `SendDirectMessageRequest.isValidMessage()` va `SendPublicMessageRequest.isValidMessage()` yashirilgan validatsiya metodlari.
+- `compile` va `OpenApiDocumentationTest` (5/5) o‘tdi. Test `docs/openapi.json`ni yangiladi. `swagger-v1.json` bilan `oasdiff` 1.40.0 tekshiruvida 0 xato va 18 ogohlantirish qoldi. 8 ta `request-property-removed` ogohlantirishi yo‘qoldi.
+- Git qoidalariga har bir commit xabarida `[skip render]` bo‘lishi qo‘shildi.
+
 ## 4-bosqich uchun qaydlar
 
 - Chat tarixi va workspace activity sahifasi standarti 30. Task ro‘yxatlari va chat qidiruvida 20. Umumiy chat qidiruvida `query`, public/direct qidiruvda `q` ishlatiladi.

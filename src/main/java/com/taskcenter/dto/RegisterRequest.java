@@ -14,7 +14,7 @@ public class RegisterRequest {
     @NotBlank(message = "name bo'sh bo'lishi mumkin emas")
     private String name;
 
-    @Schema(hidden = true)
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, accessMode = Schema.AccessMode.WRITE_ONLY, format = "password")
     @NotBlank(message = "Quloqqa aytiladigan so'z bo'sh bo'lishi mumkin emas")
     @Size(min = 6, message = "Quloqqa aytiladigan so'z kamida 6 ta belgidan iborat bo'lishi kerak")
     private String password;
