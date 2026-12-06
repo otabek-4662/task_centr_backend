@@ -223,3 +223,26 @@
   background: linear-gradient(115deg,#131a25,transparent),
               url("oy.webp") 70% 42% / auto 180% no-repeat,#222e40;
 }
+
+.lunar-mobile-mark { display: none; }
+[data-theme="lunar"] :is(#hero-showcase,[data-action="toggle-hero"],.mini-dock-piyola,.focus-tea-mark,.lunar-hide,.loader-piyola,.loader-ring) {
+  display: none !important;
+}
+[data-theme="lunar"] .loader-emblem-wrap {
+  background: url("oy.webp") center / 135% auto no-repeat;
+}
+[data-theme="lunar"] #hero-mini-dock {
+  display: flex !important;
+  margin-block: 0;
+  box-shadow: none;
+  background: var(--surface-glass);
+}
+@media (max-width: 899px) {
+  [data-theme="lunar"] .lunar-mobile-mark { display: block; width: 28px; }
+}
+@media (max-width: 760px) {
+  [data-theme="lunar"] .ec-heading { min-height: 94px; padding-block: 14px; }
+  [data-theme="lunar"] .lunar-moon { width: 130px; right: -12px; opacity: .64; }
+  [data-theme="lunar"] .lunar-asteroid-near { top: 51px; width: 26px; }
+  [data-theme="lunar"] #hero-mini-dock { padding-block: 4px; }
+}

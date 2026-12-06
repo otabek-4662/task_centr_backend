@@ -1072,6 +1072,7 @@ window.escapeHtml = escapeHtmlText;
 window.escapeHtmlText = escapeHtmlText;
 
 window.toggleHeroShowcase = function () {
+  if (document.documentElement.dataset.theme === 'lunar') return;
   if (document.documentElement.dataset.theme === 'eclipse') {
     setEclipseOption('scene', document.documentElement.dataset.eclipseScene === 'off');
     return;
@@ -3842,8 +3843,8 @@ window.loadWorkspaceSettingsTab = async function () {
       <!-- Animation Settings Toggle -->
       <div class="setting-toggle-row">
         <div>
-          <strong style="font-size:13.5px;">🍵 Piyola va fon animatsiyalari</strong>
-          <div class="hint" style="font-size:11.5px;margin-top:2px;">3D sahna, choy bug'i va vitrina animatsiyalarini yoqish yoki to'xtatish</div>
+          <strong style="font-size:13.5px;">${document.documentElement.dataset.theme === 'lunar' ? 'Oy foni animatsiyasi' : '🍵 Piyola va fon animatsiyalari'}</strong>
+          <div class="hint" style="font-size:11.5px;margin-top:2px;">${document.documentElement.dataset.theme === "lunar" ? "Asteroid va ufq nurining harakatini boshqarish" : "3D sahna, choy bug'i va vitrina animatsiyalarini yoqish yoki to'xtatish"}</div>
         </div>
         <label class="toggle-switch">
           <input type="checkbox" id="toggle-tea-animation" ${isAnimDisabled ? '' : 'checked'}>
@@ -4097,7 +4098,7 @@ window.renderProfileTab = async function () {
         <label class="ec-option"><span>${label}</span>
           <input type="checkbox" data-eclipse-option="${key}" ${document.documentElement.getAttribute('data-eclipse-' + key) === 'on' ? 'checked' : ''}>
         </label>`).join('') : `
-      <div class="setting-toggle-row">
+      <div class="setting-toggle-row lunar-hide">
         <div>
           <strong style="font-size:13px;">✦ 3D Vitrina & Piyola</strong>
           <div class="hint" style="font-size:11px;">Bosh sahifadagi 3D vitrinani ko‘rsatish yoki mini-dock rejimiga yig‘ish</div>
@@ -4106,8 +4107,8 @@ window.renderProfileTab = async function () {
       </div>
       <div class="setting-toggle-row">
         <div>
-          <strong style="font-size:13px;">🍵 Piyola va fon animatsiyalari</strong>
-          <div class="hint" style="font-size:11px;">Resurslarni tejash uchun 3D aylanish va choy bug‘i harakatini to‘xtatish</div>
+          <strong style="font-size:13px;">${currentTheme === 'lunar' ? 'Oy foni animatsiyasi' : '🍵 Piyola va fon animatsiyalari'}</strong>
+          <div class="hint" style="font-size:11px;">${currentTheme === "lunar" ? "Asteroid va ufq nurining harakatini boshqarish" : "Resurslarni tejash uchun 3D aylanish va choy bug‘i harakatini to‘xtatish"}</div>
         </div>
         <button type="button" class="btn-chip-action ${isAnimDisabled ? '' : 'primary'}" data-action="toggle-tea-animation" style="height:32px;">
           ${isAnimDisabled ? 'O‘chirilgan' : 'Yoqilgan'}
