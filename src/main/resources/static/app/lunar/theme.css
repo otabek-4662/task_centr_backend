@@ -126,3 +126,100 @@
   .lunar-asteroid-far { display: none; }
   [data-theme="lunar"]:not(.no-animations) .lunar-asteroid-near { animation-duration: 20s; }
 }
+
+.lunar-wordmark, .lunar-title-prefix { display: none; }
+.ec-title-prefix { font: inherit; }
+
+[data-theme="lunar"] {
+  --bg-color: #0a0d13;
+  --bg-elevated: #121821;
+  --surface-color: #181f2a;
+  --surface-glass: #181f2af2;
+  --sec-bg-color: #242e3c;
+  --text-color: #edf4fc;
+  --hint-color: #b0c0d4;
+  --link-color: #c2dcfa;
+  --btn-color: #d8e6f7;
+  --btn-hover: #edf5ff;
+  --btn-text-color: #132032;
+  --gold: #bfd6f2;
+  --gold-deep: #94b4d9;
+  --gold-soft: #a8c8f027;
+  --accent-soft: #a8c8f027;
+  --line: #acc5e32e;
+  --line-strong: #acc5e36a;
+  --sticker-bg: #28384d;
+  --sticker-ink: #d4e8ff;
+}
+[data-theme="lunar"] .sidebar {
+  background: radial-gradient(ellipse at 0 0,#252d3a,transparent 52%),#10141b;
+  border-color: var(--line);
+}
+[data-theme="lunar"] .sidebar-brand :is(.brand-badge,.brand-text) { display: none; }
+[data-theme="lunar"] .lunar-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f1f5fa;
+  font-size: 19px;
+  letter-spacing: -.045em;
+}
+.lunar-wordmark strong span { color: #b6c7dc; }
+.lunar-brand-moon {
+  width: 42px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  background: url("oy.webp") center / auto 111% no-repeat;
+  filter: grayscale(.85) drop-shadow(0 0 7px #acc9ef50);
+}
+[data-theme="lunar"] .nav-item.active {
+  color: #e9f4ff;
+  background: linear-gradient(100deg,#2d394a,#1a222f);
+  border-color: #8ca8ca55;
+}
+[data-theme="lunar"] .ec-title-prefix { display: none; }
+[data-theme="lunar"] .lunar-title-prefix { display: inline; font-weight: 750; color: #f3f7fc; }
+[data-theme="lunar"] #ec-board-title {
+  color: #d9e3ef;
+  font: 320 clamp(26px,4.8vw,68px)/1.04 system-ui,sans-serif;
+  letter-spacing: -.055em;
+}
+[data-theme="lunar"] #ec-board-title span { color: #d9e3ef; }
+[data-theme="lunar"] #ec-workspace-title {
+  padding-left: 10px;
+  border-left: 2px solid #b8cce7;
+  letter-spacing: .015em;
+}
+[data-theme="lunar"] #main-filters {
+  background: #101720e8;
+  border-block: 1px solid var(--line);
+}
+[data-theme="lunar"] :is(.btn-primary,.filter-chip.active) {
+  background: var(--btn-color);
+  color: var(--btn-text-color);
+  border-color: #eff5ff;
+}
+[data-theme="lunar"] .btn-primary:hover { background: var(--btn-hover); }
+[data-theme="lunar"] .profile-card {
+  background: linear-gradient(145deg,#212b3a,#141a24 76%);
+  border-color: var(--line);
+  box-shadow: inset 0 1px #bdcee41f, var(--shadow-1);
+}
+[data-theme="lunar"] :is(.tab-header,.top-header,.bottom-tab-bar,.sidebar-user,.theme-card) {
+  background: var(--surface-glass);
+  border-color: var(--line);
+}
+[data-theme="lunar"] :is(.theme-card.active,.sidebar-user:hover) {
+  background: #263548;
+  border-color: var(--line-strong);
+}
+[data-theme="lunar"] :is(.sidebar-user,.profile-card) .avatar {
+  background: radial-gradient(circle at 70% 28%,#687e97,#253143 70%);
+  color: #e8f2ff;
+}
+[data-theme="lunar"] :focus-visible { outline-color: #c2dcfa; }
+.theme-swatch.lunar {
+  background: linear-gradient(115deg,#131a25,transparent),
+              url("oy.webp") 70% 42% / auto 180% no-repeat,#222e40;
+}
