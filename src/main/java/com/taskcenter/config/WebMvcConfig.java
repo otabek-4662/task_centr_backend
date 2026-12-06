@@ -20,6 +20,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             "/eclipse/theme.css", "/eclipse/scene.css", "/eclipse/scene.js",
             "/eclipse/cosmos.webp", "/eclipse/piyola.webp", "/eclipse/porcelain.webp",
             "/eclipse/fonts/rufina-bold.ttf", "/eclipse/fonts/barlow-semi-bold.ttf",
+            "/lunar/theme.css", "/lunar/oy-foni.webp", "/lunar/oy.webp", "/lunar/asteroid.webp",
             "/arcade/score-bridge.js", "/arcade/LICENSE",
             "/arcade/04-pong.html", "/arcade/04-pong.js",
             "/arcade/11-simon-says.html", "/arcade/11-simon-says.js",
