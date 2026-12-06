@@ -1,0 +1,128 @@
+[data-theme="lunar"] {
+  color-scheme: dark;
+  --bg-color: #0a0b10;
+  --bg-elevated: #12151d;
+  --surface-color: #191c26;
+  --surface-glass: #13161fee;
+  --sec-bg-color: #232733;
+  --text-color: #f7f2ec;
+  --hint-color: #b9b7bf;
+  --link-color: #f3c795;
+  --btn-color: #e9bd8d;
+  --btn-hover: #ffd5a3;
+  --btn-text-color: #211509;
+  --gold: #f3c795;
+  --gold-deep: #e4ac71;
+  --gold-soft: #f3c79524;
+  --accent-soft: #f3c79524;
+  --line-strong: #e6c19670;
+  --sticker-ink: #f3c795;
+  --sticker-bg: #3b2e29;
+}
+
+.theme-swatch.lunar {
+  background: radial-gradient(circle at 68% 32%, #ffd19c 5%, #88705c 14%, transparent 16%),
+              linear-gradient(169deg, #08090e 52%, #745039 77%, #27272e 80%);
+}
+
+.lunar-scene { display: none; }
+
+[data-theme="lunar"] #tab-board { isolation: isolate; }
+[data-theme="lunar"] .lunar-scene {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, #0a0b10c4, transparent 74%),
+              linear-gradient(#08090d 23%, transparent 72%),
+              url("oy-foni.webp") 78% bottom / max(100%, 960px) auto no-repeat,
+              #08090d;
+}
+
+.lunar-moon, .lunar-glow, .lunar-asteroid {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+
+.lunar-moon {
+  inset: 0 6% auto auto;
+  width: clamp(170px, 23vw, 370px);
+  aspect-ratio: 3 / 2;
+  background: url("oy.webp") center / contain no-repeat;
+  opacity: .86;
+}
+
+.lunar-glow {
+  inset: auto 0 12%;
+  height: 34%;
+  background: radial-gradient(ellipse 34% 45% at 80% 65%, #f3a55c38, transparent);
+  opacity: .62;
+}
+
+.lunar-asteroid {
+  width: clamp(35px, 7vw, 94px);
+  aspect-ratio: 3 / 2;
+  background: url("asteroid.webp") center / contain no-repeat;
+}
+
+.lunar-asteroid-near { top: 85px; right: 32%; }
+.lunar-asteroid-far { top: 24px; right: 11%; width: 27px; opacity: .65; }
+
+[data-theme="lunar"] .ec-heading {
+  display: flex;
+  align-items: center;
+  padding: clamp(16px, 4vh, 44px) clamp(16px, 3vw, 44px);
+  min-height: clamp(102px, 24vh, 215px);
+  flex: none;
+  background: linear-gradient(90deg, #08090de6 7%, #08090d85 48%, transparent 71%);
+}
+
+[data-theme="lunar"] #ec-board-title {
+  margin: 0 0 5px;
+  color: var(--text-color);
+  font: 700 clamp(24px, 3.8vw, 54px)/1.08 Georgia, serif;
+}
+
+[data-theme="lunar"] #ec-board-title span { background: none; -webkit-text-fill-color: currentColor; color: #f3c795; }
+[data-theme="lunar"] #ec-workspace-title { color: var(--hint-color); }
+[data-theme="lunar"] :is(.ec-team-icon, .ec-filigree, #eclipse-piyola) { display: none; }
+[data-theme="lunar"] #main-filters { background: #10121ad9; }
+[data-theme="lunar"] #board-container .col { background: #12151ded; }
+[data-theme="lunar"] #board-container .card { background: #212530; }
+[data-theme="lunar"] :focus-visible { outline: 2px solid #ffd5a3; outline-offset: 2px; }
+
+@media (hover: hover) {
+  [data-theme="lunar"] :is(.btn-primary, #board-container .card):hover {
+    box-shadow: 0 0 19px #efbb7b44;
+    border-color: var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme="lunar"]:not(.no-animations) .lunar-scene { animation: lunar-reveal 720ms ease-out both; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-glow { animation: lunar-light 6s ease-in-out infinite alternate; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid { animation: lunar-drift 12s ease-in-out infinite alternate; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid-far { animation-duration: 21s; animation-direction: alternate-reverse; }
+  [data-theme="lunar"][data-ec-paused] :is(.lunar-scene, .lunar-glow, .lunar-asteroid) { animation-play-state: paused; }
+}
+
+@keyframes lunar-reveal {
+  from { opacity: .45; transform: scale(1.025); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes lunar-light { from { opacity: .25; } to { opacity: .95; } }
+@keyframes lunar-drift {
+  from { transform: translate(-16px, 4px) rotate(-16deg); }
+  to { transform: translate(22px, -9px) rotate(12deg); }
+}
+
+@media (max-width: 760px) {
+  [data-theme="lunar"] .ec-heading { min-height: 115px; padding-block: 18px; }
+  [data-theme="lunar"] .lunar-scene { background-size: auto, auto, 780px auto, auto; }
+  .lunar-moon { width: 155px; right: -18px; top: 0; opacity: .6; }
+  .lunar-asteroid-near { right: 10%; top: 78px; width: 31px; }
+  .lunar-asteroid-far { display: none; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid-near { animation-duration: 20s; }
+}

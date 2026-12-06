@@ -10,6 +10,7 @@ const appThemes = {
   dark: { label: 'Qora shisha', icon: '🌙' },
   'gold-ai': { label: 'Royal Gold AI', icon: '👑' },
   eclipse: { label: 'ECLIPSE', icon: '✦' },
+  lunar: { label: 'Oy ufqi', icon: '☾' },
   anor: { label: 'Anor', icon: '❋' }
 };
 

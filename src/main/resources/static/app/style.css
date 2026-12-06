@@ -54,7 +54,7 @@
 }
 
 /* === 2. DARK THEME (Apple iOS / Telegram Dark Glass) === */
-[data-theme="dark"] {
+[data-theme="dark"], [data-theme="lunar"] {
   --bg-color: #070B12;
   --bg-elevated: #0D131F;
   --surface-color: #131C2E;
