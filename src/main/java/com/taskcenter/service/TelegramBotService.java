@@ -1566,57 +1566,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
             }
         }
 
-        if (invitationRepository == null || memberRepository == null) {
-            sendMessage(chatId, "⚠️ Taklifnomalar xizmati vaqtincha mavjud emas.");
-            return;
-        }
-
-        Optional<WorkspaceInvitation> invOpt = invitationRepository.findById(inviteId);
-        if (invOpt.isEmpty()) {
-            sendMessage(chatId, "❌ Taklifnoma topilmadi.");
-            return;
-        }
-
-        WorkspaceInvitation inv = invOpt.get();
-        if (inv.getStatus() != InvitationStatus.PENDING || (inv.getExpiresAt() != null && inv.getExpiresAt().isBefore(LocalDateTime.now(java.time.ZoneOffset.UTC)))) {
-            sendMessage(chatId, "⚠️ Ushbu taklifnomaning amal qilish muddati o'tgan.");
-            return;
-        }
-
-        Workspace ws = workspaceRepository.findById(inv.getWorkspaceId()).orElse(null);
-        String wsTitle = ws != null ? TelegramUtil.escapeHtml(ws.getTitle()) : "loyihaga";
-
-        if (!memberRepository.existsByWorkspaceIdAndUserId(inv.getWorkspaceId(), user.getId())) {
-            WorkspaceMember member = WorkspaceMember.builder()
-                    .workspaceId(inv.getWorkspaceId())
-                    .userId(user.getId())
-                    .role(inv.getRole())
-                    .build();
-            memberRepository.save(member);
-            authorizationService.evictRole(inv.getWorkspaceId(), user.getId());
-        }
-
-        if (user.getEmail() != null && user.getEmail().endsWith("@taskcenter.local")
-                && inv.getReceiverEmail() != null && inv.getReceiverEmail().contains("@")) {
-            user.setEmail(inv.getReceiverEmail());
-            userRepository.save(user);
-        }
-
-        inv.setReceiverId(user.getId());
-        inv.setStatus(InvitationStatus.ACCEPTED);
-        invitationRepository.save(inv);
-
-        String successMsg = "🎉 <b>Tabriklaymiz!</b> Siz <b>" + wsTitle + "</b> jamoasiga muvaffaqiyatli qo'shildingiz!";
-        try {
-            EditMessageText edit = new EditMessageText();
-            edit.setChatId(String.valueOf(chatId));
-            edit.setMessageId(messageId);
-            edit.setText(successMsg);
-            edit.setParseMode("HTML");
-            execute(edit);
-        } catch (Exception e) {
-            sendMessage(chatId, successMsg);
-        }
+        sendMessage(chatId, "⚠️ Taklifnomalar xizmati vaqtincha mavjud emas.");
     }
 
     private void handleRejectInvitationCallback(CallbackQuery callbackQuery, User user, String inviteId) {

@@ -1,5 +1,11 @@
 package com.taskcenter.controller;
 
+import com.taskcenter.repository.WorkspaceMemberRepository;
+import com.taskcenter.util.InvitationTokenUtil;
+import com.taskcenter.util.AppTime;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assertions;
+import java.util.Map;
 import com.jayway.jsonpath.JsonPath;
 import com.taskcenter.model.*;
 import com.taskcenter.repository.UserRepository;
@@ -48,6 +54,12 @@ class WorkspaceInvitationControllerTest {
 
     @Autowired
     private com.taskcenter.security.JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private WorkspaceMemberRepository memberRepository;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockBean
     private RateLimitingService rateLimitingService;
@@ -126,8 +138,38 @@ class WorkspaceInvitationControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/invitations/by-id/{id}/accept: Qabul qiluvchi o'z taklifini qabul qilishi mumkin")
-    void acceptInvitationById_success() throws Exception {
+    void register_onlyTheFirstHolderOfTheEmailTokenGetsMembership() throws Exception {
+        String rawToken = InvitationTokenUtil.generateToken();
+        String mailbox = "invited@example.org";
+        WorkspaceInvitation invitation = invitationRepository.save(WorkspaceInvitation.builder()
+                .workspaceId(workspace.getId()).senderId(admin.getId()).receiverEmail(mailbox)
+                .type(InvitationType.EMAIL).role(WorkspaceRole.MEMBER)
+                .tokenHash(InvitationTokenUtil.hashToken(rawToken))
+                .expiresAt(AppTime.nowUtc().plusDays(1)).build());
+
+        String unverified = registerForInvite(mailbox, invitation.getId());
+        String first = registerForInvite("first-holder", rawToken);
+        String second = registerForInvite("second-holder", rawToken);
+
+        Assertions.assertFalse(memberRepository.existsByWorkspaceIdAndUserId(workspace.getId(), unverified));
+        Assertions.assertTrue(memberRepository.existsByWorkspaceIdAndUserId(workspace.getId(), first));
+        Assertions.assertFalse(memberRepository.existsByWorkspaceIdAndUserId(workspace.getId(), second));
+        WorkspaceInvitation claimed = invitationRepository.findById(invitation.getId()).orElseThrow();
+        Assertions.assertEquals(InvitationStatus.ACCEPTED, claimed.getStatus());
+        Assertions.assertEquals(first, claimed.getReceiverId());
+    }
+
+    private String registerForInvite(String name, String inviteToken) throws Exception {
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "name", name, "password", "registration-test-password", "inviteToken", inviteToken))))
+                .andExpect(status().isCreated());
+        return userRepository.findByName(name).orElseThrow().getId();
+    }
+
+    @Test
+    @DisplayName("POST /api/invitations/by-id/{id}/accept: Email taklifini faqat ID bilan qabul qilib bo‘lmaydi")
+    void acceptEmailInvitationById_requiresSecretEvenForRecipient() throws Exception {
         WorkspaceInvitation inv = invitationRepository.save(WorkspaceInvitation.builder()
                 .workspaceId(workspace.getId())
                 .senderId(admin.getId())
@@ -144,8 +186,7 @@ class WorkspaceInvitationControllerTest {
 
         mvc.perform(post("/api/invitations/by-id/" + inv.getId() + "/accept")
                         .header("Authorization", "Bearer " + recipientToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Taklif qabul qilindi va jamoaga qo'shildingiz"));
+                .andExpect(status().isForbidden());
     }
 
     @Test

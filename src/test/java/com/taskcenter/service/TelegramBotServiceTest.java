@@ -2077,7 +2077,7 @@ class TelegramBotServiceTest {
     }
 
     @Test
-    void onCallbackQuery_acceptInvitation_success() throws Exception {
+    void onCallbackQuery_acceptInvitation_withoutInvitationServiceDoesNotGrantMembership() throws Exception {
         Update update = new Update();
         CallbackQuery callbackQuery = new CallbackQuery();
         callbackQuery.setData("ACCEPT_INV:inv_100");
@@ -2095,30 +2095,13 @@ class TelegramBotServiceTest {
                 .email("user_123@taskcenter.local")
                 .telegramChatId(777L)
                 .build();
-        Workspace ws = Workspace.builder().id("ws_test").title("Beta Team").build();
-        com.taskcenter.model.WorkspaceInvitation invitation = com.taskcenter.model.WorkspaceInvitation.builder()
-                .id("inv_100")
-                .workspaceId("ws_test")
-                .receiverEmail("real_email@example.com")
-                .role(com.taskcenter.model.WorkspaceRole.MEMBER)
-                .status(com.taskcenter.model.InvitationStatus.PENDING)
-                .build();
-
         when(userRepository.findByTelegramChatId(777L)).thenReturn(Optional.of(currentUser));
-        when(invitationRepository.findById("inv_100")).thenReturn(Optional.of(invitation));
-        when(workspaceRepository.findById("ws_test")).thenReturn(Optional.of(ws));
-        when(memberRepository.existsByWorkspaceIdAndUserId("ws_test", "u_invited")).thenReturn(false);
 
         telegramBotService.onUpdateReceived(update);
 
-        assertThat(invitation.getStatus()).isEqualTo(com.taskcenter.model.InvitationStatus.ACCEPTED);
-        assertThat(currentUser.getEmail()).isEqualTo("real_email@example.com");
-        verify(memberRepository).save(any(com.taskcenter.model.WorkspaceMember.class));
-        verify(invitationRepository).save(invitation);
-
-        ArgumentCaptor<EditMessageText> editCaptor = ArgumentCaptor.forClass(EditMessageText.class);
-        verify(telegramBotService).execute(editCaptor.capture());
-        assertThat(editCaptor.getValue().getText()).contains("jamoasiga muvaffaqiyatli qo'shildingiz");
+        verify(memberRepository, never()).save(any());
+        verify(invitationRepository, never()).save(any());
+        assertThat(currentUser.getEmail()).isEqualTo("user_123@taskcenter.local");
     }
 
     @Test

@@ -3,7 +3,14 @@ package com.taskcenter.service;
 import com.taskcenter.dto.AuthResponse;
 import com.taskcenter.dto.LoginRequest;
 import com.taskcenter.dto.RegisterRequest;
+import com.taskcenter.model.InvitationStatus;
+import com.taskcenter.model.InvitationType;
 import com.taskcenter.model.User;
+import com.taskcenter.model.WorkspaceInvitation;
+import com.taskcenter.model.WorkspaceMember;
+import com.taskcenter.model.WorkspaceRole;
+import com.taskcenter.util.AppTime;
+import com.taskcenter.util.InvitationTokenUtil;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
@@ -22,6 +29,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -230,75 +241,74 @@ class AuthServiceTest {
                 .hasMessageContaining("ishlatilgan");
     }
 
-    // === FIX #4 — register() @Transactional: invitation auto-link ===
-
-    @Test
-    void register_withPendingInvitation_autoLinksToWorkspace() {
-        // ARRANGE
-        com.taskcenter.model.WorkspaceInvitation inv = com.taskcenter.model.WorkspaceInvitation.builder()
-                .id("inv-1")
-                .workspaceId("ws-1")
-                .receiverEmail("newuser")
-                .role(com.taskcenter.model.WorkspaceRole.MEMBER)
-                .status(com.taskcenter.model.InvitationStatus.PENDING)
-                .expiresAt(java.time.LocalDateTime.now().plusDays(7))
-                .build();
-
-        Authentication auth = new UsernamePasswordAuthenticationToken("newuser", null);
-        when(userRepository.existsByName("newuser")).thenReturn(false);
-        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
-        when(userRepository.save(any(User.class))).thenAnswer(i -> {
-            User u = i.getArgument(0);
-            u.setId("u-new");
-            return u;
+    private RegisterRequest newRegistration(String inviteToken) {
+        RegisterRequest request = registerRequest("recipient@example.org");
+        request.setInviteToken(inviteToken);
+        when(userRepository.save(any(User.class))).thenAnswer(call -> {
+            User user = call.getArgument(0);
+            user.setId(java.util.UUID.randomUUID().toString());
+            return user;
         });
-        when(invitationRepository.findByReceiverEmailAndStatus("newuser",
-                com.taskcenter.model.InvitationStatus.PENDING))
-                .thenReturn(java.util.List.of(inv));
-        when(memberRepository.existsByWorkspaceIdAndUserId("ws-1", "u-new")).thenReturn(false);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
-        when(tokenProvider.generateToken(auth)).thenReturn("jwt");
+        return request;
+    }
 
-        // ACT
-        AuthResponse response = authService.register(registerRequest("newuser"));
-
-        // ASSERT: workspace member yaratilishi kerak
-        verify(memberRepository).save(any(com.taskcenter.model.WorkspaceMember.class));
-        // invitation ACCEPTED holatga o'tishi kerak
-        verify(invitationRepository).save(any(com.taskcenter.model.WorkspaceInvitation.class));
-        assertThat(response.getToken()).isEqualTo("jwt");
+    private WorkspaceInvitation emailInvite() {
+        return WorkspaceInvitation.builder().id("invite").workspaceId("workspace")
+                .type(InvitationType.EMAIL).receiverEmail("recipient@example.org")
+                .status(InvitationStatus.PENDING).role(WorkspaceRole.MEMBER)
+                .expiresAt(AppTime.nowUtc().plusDays(1)).build();
     }
 
     @Test
-    void register_invitationSaveFails_exceptionPropagates() {
-        // @Transactional bo'lmaganda user DB da qolardi, lekin member qo'shilmasdi
-        // Endi @Transactional bilan exception propagate bo'ladi (rollback Spring ta'minlaydi)
-        com.taskcenter.model.WorkspaceInvitation inv = com.taskcenter.model.WorkspaceInvitation.builder()
-                .id("inv-2")
-                .workspaceId("ws-2")
-                .receiverEmail("failuser")
-                .role(com.taskcenter.model.WorkspaceRole.MEMBER)
-                .status(com.taskcenter.model.InvitationStatus.PENDING)
-                .expiresAt(java.time.LocalDateTime.now().plusDays(7))
-                .build();
+    void register_matchingLoginWithoutTokenDoesNotClaimAnyInvitation() {
+        AuthResponse response = authService.register(newRegistration(null));
 
-        when(userRepository.existsByName("failuser")).thenReturn(false);
-        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
-        when(userRepository.save(any(User.class))).thenAnswer(i -> {
-            User u = i.getArgument(0);
-            u.setId("u-fail");
-            return u;
-        });
-        when(invitationRepository.findByReceiverEmailAndStatus("failuser",
-                com.taskcenter.model.InvitationStatus.PENDING))
-                .thenReturn(java.util.List.of(inv));
-        when(memberRepository.existsByWorkspaceIdAndUserId("ws-2", "u-fail")).thenReturn(false);
-        // invitation save chaqiruvida DB xatosi simulatsiya
-        when(invitationRepository.save(any())).thenThrow(new RuntimeException("DB constraint violation"));
+        assertThat(response.getUser().getName()).isEqualTo("recipient@example.org");
+        verifyNoInteractions(invitationRepository, memberRepository);
+    }
 
-        // @Transactional bo'lgani uchun exception tashqariga chiqadi (rollback bo'ladi)
-        assertThatThrownBy(() -> authService.register(registerRequest("failuser")))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("DB constraint violation");
+    @Test
+    void register_invalidTokenDoesNotFallBackToInvitationId() {
+        String invitationId = "invite";
+        authService.register(newRegistration(invitationId));
+
+        verify(invitationRepository).findByTokenHash(InvitationTokenUtil.hashToken(invitationId));
+        verify(invitationRepository, never()).findById(any());
+        verifyNoInteractions(memberRepository);
+    }
+
+    @Test
+    void register_expiredInvitationCreatesNoMembership() {
+        WorkspaceInvitation invitation = emailInvite();
+        invitation.setExpiresAt(AppTime.nowUtc().minusSeconds(1));
+        String token = InvitationTokenUtil.generateToken();
+        when(invitationRepository.findByTokenHash(InvitationTokenUtil.hashToken(token)))
+                .thenReturn(Optional.of(invitation));
+
+        authService.register(newRegistration(token));
+
+        verifyNoInteractions(memberRepository);
+        verify(invitationRepository, never()).acceptEmailInvitationAtomic(any(), any(), any(), any());
+    }
+
+    @Test
+    void register_onlySuccessfulAtomicClaimGrantsTheInvitedRole() {
+        String token = InvitationTokenUtil.generateToken();
+        String hash = InvitationTokenUtil.hashToken(token);
+        RegisterRequest first = newRegistration(token);
+        RegisterRequest second = registerRequest("second-account");
+        second.setInviteToken(token);
+        when(invitationRepository.findByTokenHash(hash)).thenReturn(Optional.of(emailInvite()));
+        when(invitationRepository.acceptEmailInvitationAtomic(eq("invite"), any(), eq(hash), any()))
+                .thenReturn(1, 0);
+
+        String winner = authService.register(first).getUser().getId();
+        authService.register(second);
+
+        var members = org.mockito.ArgumentCaptor.forClass(WorkspaceMember.class);
+        verify(memberRepository, times(1)).save(members.capture());
+        assertThat(members.getValue().getUserId()).isEqualTo(winner);
+        assertThat(members.getValue().getWorkspaceId()).isEqualTo("workspace");
+        assertThat(members.getValue().getRole()).isEqualTo(WorkspaceRole.MEMBER);
     }
 }

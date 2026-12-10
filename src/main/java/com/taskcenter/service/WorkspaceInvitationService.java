@@ -427,7 +427,7 @@ public class WorkspaceInvitationService {
     public WorkspaceInvitationDto resendEmailInvite(String workspaceId, String invitationId, User currentUser) {
         Workspace workspace = authorizationService.checkAdmin(workspaceId, currentUser);
 
-        WorkspaceInvitation invitation = invitationRepository.findById(invitationId)
+        WorkspaceInvitation invitation = invitationRepository.findForResendById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("INVITE_NOT_FOUND", "Taklif topilmadi"));
 
         if (!invitation.getWorkspaceId().equals(workspaceId)) {
@@ -522,8 +522,16 @@ public class WorkspaceInvitationService {
      */
     @Transactional
     public void acceptInvitation(String tokenOrId, User currentUser) {
-        WorkspaceInvitation invitation = findInvitationByTokenOrId(tokenOrId);
-        processAcceptInvitation(invitation, currentUser);
+        if (tokenOrId == null || tokenOrId.isBlank()) {
+            throw new ResourceNotFoundException("INVITE_NOT_FOUND", "Taklif topilmadi");
+        }
+        String tokenHash = InvitationTokenUtil.hashToken(tokenOrId);
+        Optional<WorkspaceInvitation> invitation = invitationRepository.findByTokenHash(tokenHash);
+        if (invitation.isPresent()) {
+            processAcceptInvitation(invitation.get(), currentUser, tokenHash);
+        } else {
+            acceptInvitationById(tokenOrId.trim(), currentUser);
+        }
     }
 
     /**
@@ -540,7 +548,10 @@ public class WorkspaceInvitationService {
         }
 
         validateReceiverOwnership(invitation, currentUser);
-        processAcceptInvitation(invitation, currentUser);
+        if (invitation.getReceiverEmail() != null) {
+            throw new ForbiddenException("INVITE_TOKEN_REQUIRED", "Taklifni emailga yuborilgan havola orqali qabul qiling");
+        }
+        processAcceptInvitation(invitation, currentUser, null);
     }
 
     /**
@@ -595,7 +606,7 @@ public class WorkspaceInvitationService {
         }
     }
 
-    private void processAcceptInvitation(WorkspaceInvitation invitation, User currentUser) {
+    private void processAcceptInvitation(WorkspaceInvitation invitation, User currentUser, String tokenHash) {
         if (invitation.getStatus() == InvitationStatus.CANCELLED) {
             throw new BadRequestException("INVITE_CANCELLED", "Ushbu taklifnoma bekor qilingan");
         }
@@ -611,10 +622,7 @@ public class WorkspaceInvitationService {
         if (invitation.getType() == InvitationType.LINK && invitation.getStatus() == InvitationStatus.ACCEPTED) {
             throw new BadRequestException("INVITE_LIMIT_REACHED", "Ushbu taklif havolasining foydalanish limiti tugagan");
         }
-        if (invitation.getExpiresAt() != null &&
-                (invitation.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC)) || invitation.getExpiresAt().isBefore(LocalDateTime.now()))) {
-            invitation.setStatus(InvitationStatus.EXPIRED);
-            invitationRepository.save(invitation);
+        if (invitation.getExpiresAt() != null && !invitation.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
             throw new BadRequestException("INVITE_EXPIRED", "Taklif yaroqsiz yoki muddati o'tgan");
         }
         if (invitation.getType() == InvitationType.LINK && invitation.getMaxUses() != null && invitation.getUseCount() >= invitation.getMaxUses()) {
@@ -648,7 +656,7 @@ public class WorkspaceInvitationService {
             }
             invitation.setUseCount(invitation.getUseCount() + 1);
         } else {
-            int updatedRows = invitationRepository.acceptEmailInvitationAtomic(invitation.getId(), currentUser.getId(), LocalDateTime.now(ZoneOffset.UTC));
+            int updatedRows = invitationRepository.acceptEmailInvitationAtomic(invitation.getId(), currentUser.getId(), tokenHash, LocalDateTime.now(ZoneOffset.UTC));
             if (updatedRows == 0) {
                 throw new BadRequestException("INVITE_ALREADY_USED", "Taklif allaqachon qabul qilingan yoki muddati o'tgan");
             }

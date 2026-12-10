@@ -4,7 +4,9 @@ import com.taskcenter.model.EmailDeliveryStatus;
 import com.taskcenter.model.InvitationStatus;
 import com.taskcenter.model.InvitationType;
 import com.taskcenter.model.WorkspaceInvitation;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,10 @@ import java.util.Optional;
 
 @Repository
 public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceInvitation, String> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM WorkspaceInvitation i WHERE i.id = :id")
+    Optional<WorkspaceInvitation> findForResendById(@Param("id") String id);
 
     Optional<WorkspaceInvitation> findByTokenHash(String tokenHash);
 
@@ -63,7 +69,7 @@ public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceIn
     int deleteOldInactiveInvitations(@Param("cutoff") LocalDateTime cutoff);
 
     @Transactional
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceInvitation i " +
            "SET i.useCount = i.useCount + 1, " +
            "    i.status = CASE WHEN i.maxUses IS NOT NULL AND i.useCount + 1 >= i.maxUses THEN com.taskcenter.model.InvitationStatus.ACCEPTED ELSE i.status END " +
@@ -74,14 +80,18 @@ public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceIn
     int incrementUseCountAtomic(@Param("id") String id, @Param("now") LocalDateTime now);
 
     @Transactional
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceInvitation i " +
            "SET i.status = com.taskcenter.model.InvitationStatus.ACCEPTED, " +
-           "    i.receiverId = :receiverId " +
+           "    i.useCount = i.useCount + 1, i.receiverId = :receiverId " +
            "WHERE i.id = :id " +
            "  AND i.status = com.taskcenter.model.InvitationStatus.PENDING " +
-           "  AND (i.expiresAt IS NULL OR i.expiresAt > :now)")
-    int acceptEmailInvitationAtomic(@Param("id") String id, @Param("receiverId") String receiverId, @Param("now") LocalDateTime now);
+           "  AND i.type = com.taskcenter.model.InvitationType.EMAIL " +
+           "  AND (i.receiverId IS NULL OR i.receiverId = :receiverId) " +
+           "  AND (i.tokenHash = :tokenHash OR (:tokenHash IS NULL AND i.receiverEmail IS NULL AND i.receiverId = :receiverId)) " +
+           "  AND i.expiresAt > :now")
+    int acceptEmailInvitationAtomic(@Param("id") String id, @Param("receiverId") String receiverId,
+                                    @Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now);
 
     @Transactional
     @Modifying(clearAutomatically = true)

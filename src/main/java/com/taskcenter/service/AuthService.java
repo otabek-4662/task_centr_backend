@@ -26,6 +26,7 @@ import com.taskcenter.repository.WorkspaceInvitationRepository;
 import com.taskcenter.repository.WorkspaceMemberRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import com.taskcenter.security.RateLimitingService;
+import com.taskcenter.util.AppTime;
 import com.taskcenter.util.InvitationTokenUtil;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -39,8 +40,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -113,56 +112,8 @@ public class AuthService {
 
         User savedUser = userRepository.save(user);
 
-        List<WorkspaceInvitation> pendingInvites = invitationRepository.findByReceiverEmailAndStatus(
-                request.getName(), InvitationStatus.PENDING);
-
-        for (WorkspaceInvitation inv : pendingInvites) {
-            if (!memberRepository.existsByWorkspaceIdAndUserId(inv.getWorkspaceId(), savedUser.getId())) {
-                WorkspaceMember member = WorkspaceMember.builder()
-                        .workspaceId(inv.getWorkspaceId())
-                        .userId(savedUser.getId())
-                        .role(inv.getRole())
-                        .build();
-                memberRepository.save(member);
-            }
-            inv.setReceiverId(savedUser.getId());
-            inv.setStatus(InvitationStatus.ACCEPTED);
-            invitationRepository.save(inv);
-        }
-
         if (request.getInviteToken() != null && !request.getInviteToken().isBlank()) {
-            String cleanToken = request.getInviteToken().trim();
-            Optional<WorkspaceInvitation> invOpt;
-            try {
-                String hash = InvitationTokenUtil.hashToken(cleanToken);
-                invOpt = invitationRepository.findByTokenHash(hash);
-            } catch (Exception e) {
-                invOpt = Optional.empty();
-            }
-            if (invOpt.isEmpty()) {
-                invOpt = invitationRepository.findById(cleanToken);
-            }
-            if (invOpt.isPresent()) {
-                WorkspaceInvitation inv = invOpt.get();
-                if (inv.getStatus() == InvitationStatus.PENDING &&
-                        (inv.getExpiresAt() == null || !inv.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC)))) {
-                    if (!memberRepository.existsByWorkspaceIdAndUserId(inv.getWorkspaceId(), savedUser.getId())) {
-                        WorkspaceMember member = WorkspaceMember.builder()
-                                .workspaceId(inv.getWorkspaceId())
-                                .userId(savedUser.getId())
-                                .role(inv.getRole())
-                                .build();
-                        memberRepository.save(member);
-                    }
-                    inv.setUseCount((inv.getUseCount() != null ? inv.getUseCount() : 0) + 1);
-                    inv.setReceiverId(savedUser.getId());
-                    if (inv.getType() == InvitationType.EMAIL
-                            || (inv.getMaxUses() != null && inv.getUseCount() >= inv.getMaxUses())) {
-                        inv.setStatus(InvitationStatus.ACCEPTED);
-                    }
-                    invitationRepository.save(inv);
-                }
-            }
+            acceptRegistrationInvite(request.getInviteToken(), savedUser);
         }
 
         Authentication authentication = authenticationManager.authenticate(
@@ -174,6 +125,32 @@ public class AuthService {
         String refreshToken = createRefreshToken(savedUser);
 
         return new AuthResponse(jwt, refreshToken, AuthResponse.UserDto.fromEntity(savedUser));
+    }
+
+    private void acceptRegistrationInvite(String rawToken, User user) {
+        String tokenHash = InvitationTokenUtil.hashToken(rawToken);
+        invitationRepository.findByTokenHash(tokenHash).ifPresent(invitation -> {
+            LocalDateTime now = AppTime.nowUtc();
+            if (invitation.getStatus() != InvitationStatus.PENDING
+                    || (invitation.getExpiresAt() != null && !invitation.getExpiresAt().isAfter(now))) {
+                return;
+            }
+            int claimed;
+            if (invitation.getType() == InvitationType.EMAIL) {
+                claimed = invitationRepository.acceptEmailInvitationAtomic(invitation.getId(), user.getId(), tokenHash, now);
+            } else if (invitation.getType() == InvitationType.LINK) {
+                claimed = invitationRepository.incrementUseCountAtomic(invitation.getId(), now);
+            } else {
+                return;
+            }
+            if (claimed == 1) {
+                memberRepository.save(WorkspaceMember.builder()
+                        .workspaceId(invitation.getWorkspaceId())
+                        .userId(user.getId())
+                        .role(invitation.getRole())
+                        .build());
+            }
+        });
     }
 
     public AuthResponse login(LoginRequest request) {

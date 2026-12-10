@@ -270,7 +270,7 @@ class WorkspaceInvitationServiceTest {
 
         when(invitationRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(inv));
         when(memberRepository.existsByWorkspaceIdAndUserId("ws-1", "user-99")).thenReturn(false);
-        when(invitationRepository.acceptEmailInvitationAtomic(eq("inv-email-1"), eq("user-99"), any(LocalDateTime.class))).thenReturn(1);
+        when(invitationRepository.acceptEmailInvitationAtomic(eq("inv-email-1"), eq("user-99"), eq(tokenHash), any(LocalDateTime.class))).thenReturn(1);
         when(workspaceRepository.findById("ws-1")).thenReturn(Optional.of(workspace));
         when(userRepository.findById("admin-1")).thenReturn(Optional.of(currentUser));
 
@@ -336,7 +336,7 @@ class WorkspaceInvitationServiceTest {
     }
 
     @Test
-    @DisplayName("Muddati o'tgan taklif tokeni - BadRequestException va EXPIRED holatiga o'tadi")
+    @DisplayName("Muddati o'tgan taklif qabul qilinmaydi")
     void acceptInvitation_expiredToken_throwsBadRequest() {
         String rawToken = InvitationTokenUtil.generateToken();
         String tokenHash = InvitationTokenUtil.hashToken(rawToken);
@@ -349,7 +349,7 @@ class WorkspaceInvitationServiceTest {
                 .role(WorkspaceRole.MEMBER)
                 .status(InvitationStatus.PENDING)
                 .tokenHash(tokenHash)
-                .expiresAt(LocalDateTime.now().minusHours(1))
+                .expiresAt(LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(1))
                 .build();
 
         User user = User.builder().id("user-1").name("user").email("user@test.com").build();
@@ -357,7 +357,7 @@ class WorkspaceInvitationServiceTest {
         when(invitationRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(inv));
 
         assertThrows(BadRequestException.class, () -> invitationService.acceptInvitation(rawToken, user));
-        assertEquals(InvitationStatus.EXPIRED, inv.getStatus());
+        verify(memberRepository, never()).save(any());
     }
 
     @Test
@@ -666,7 +666,7 @@ class WorkspaceInvitationServiceTest {
 
         when(invitationRepository.findById("inv-by-id")).thenReturn(Optional.of(inv));
         when(memberRepository.existsByWorkspaceIdAndUserId("ws-1", "user-target")).thenReturn(false);
-        when(invitationRepository.acceptEmailInvitationAtomic(eq("inv-by-id"), eq("user-target"), any(LocalDateTime.class))).thenReturn(1);
+        when(invitationRepository.acceptEmailInvitationAtomic(eq("inv-by-id"), eq("user-target"), isNull(), any(LocalDateTime.class))).thenReturn(1);
         when(workspaceRepository.findById("ws-1")).thenReturn(Optional.of(workspace));
         when(userRepository.findById("admin-1")).thenReturn(Optional.of(currentUser));
 
