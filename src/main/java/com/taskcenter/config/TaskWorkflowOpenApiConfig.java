@@ -71,7 +71,7 @@ public class TaskWorkflowOpenApiConfig {
 
                         Ijrochi, yo‘nalish va teg ID’larini tegishli workspace ro‘yxatlaridan oling.
                         ID namunalari o‘rniga joriy test muhitidagi haqiqiy ID’lardan foydalaning.
-                        Barcha endpointlar uchun Swagger menyusida **0. Barchasi (All APIs)**ni tanlang.
+                        Barcha endpointlarning JSON tavsifi `/v3/api-docs/0-all` manzilida.
                         """));
         openApi.setServers(List.of(new Server().url("/").description("Swagger ochilgan server")));
         openApi.setTags(List.of(

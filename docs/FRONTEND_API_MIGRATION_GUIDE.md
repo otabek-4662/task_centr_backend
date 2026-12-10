@@ -32,8 +32,8 @@ PATCH so‘rovida yuborilmagan maydon saqlanadi. `dueDate`, `parentId` yoki `est
 - `PUT /api/workspaces/{workspaceId}/tasks/{id}` mavjud. Yangi mijozlarda shu manzilga PATCH yuboring.
 - `POST /api/workspaces/{workspaceId}/tasks/columns/{columnId}/rebalance` moslik uchun mavjud. Odatdagi yaratish, ko‘chirish va tartibga ta’sir qiladigan tahrirda server zarur bo‘lsa ranklarni qayta hisoblaydi. `COLUMN_REBALANCED` xabaridan keyin doskani qayta yuklang.
 - Worklogs, Watch va Subtasks amallari saqlangan. Bitta ijrochini qo‘shish yoki olib tashlash uchun Assign, to‘liq ro‘yxatni almashtirish uchun PATCH ishlating.
-- Autentifikatsiya uchun `/api/auth/**` manzillaridan foydalaning. `/api/v1/auth/**` moslik yo‘llari mavjud.
+- Autentifikatsiya uchun `/api/auth/**` manzillaridan foydalaning. `/api/v1/auth/**` moslik yo‘llari mavjud. Har ikkala `POST …/register` yo‘li hisob yaratilganda `201`, ro‘yxatdan o‘tish o‘chirilganda `503` qaytaradi. Telegram o‘chirilganda Telegram orqali kirish va taklifni saqlash ham `503` qaytaradi.
 
 JSON so‘rovida `Content-Type: application/json` yuboring. Qo‘llab-quvvatlanmaydigan format `415` va `UNSUPPORTED_MEDIA_TYPE` kodini qaytaradi. Xatolar bo‘yicha foydalanuvchi matnini `message`, dastur qarorini `errorCode` va HTTP status orqali oling.
 
-To‘liq kontrakt [OpenAPI faylida](openapi.json) va Swagger’dagi `0. Barchasi` guruhida. Faol amallar `App` guruhida.
+Swagger UI menyusida faol amallar **App (Faol API lar)**, eskirgan amallar **Legacy (Eskirgan API lar)** guruhida ko‘rsatiladi. To‘liq kontraktni serverdagi `/v3/api-docs/0-all` manzilidan yoki repodagi [OpenAPI faylidan](openapi.json) oling.

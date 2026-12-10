@@ -29,9 +29,9 @@ def main():
     lines = [
         "# Task Center Backend — Loyiha Xaritasi (Project Map)",
         "",
-        "> Ushbu hujjat loyihadagi barcha JPA Entitylar, Controllerlar, Servislar, Repositoriylar va Flyway migratsiyalarining to'liq xaritasini o'z ichiga oladi.",
+        "> Ushbu hujjatda model fayllari, controllerlar, asosiy servislar, repozitoriylar va Flyway migratsiyalari ro‘yxati berilgan.",
         "",
-        f"## 1. JPA Entitylar (`model/*.java`) — Jami: {len(entities)} ta",
+        f"## 1. Model fayllari (`model/*.java`) — Jami: {len(entities)} ta",
         ""
     ]
     for e in entities:

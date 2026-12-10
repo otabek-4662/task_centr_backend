@@ -1,8 +1,8 @@
 # Task Center Backend — Loyiha Xaritasi (Project Map)
 
-> Ushbu hujjat loyihadagi barcha JPA Entitylar, Controllerlar, Servislar, Repositoriylar va Flyway migratsiyalarining to'liq xaritasini o'z ichiga oladi.
+> Ushbu hujjatda model fayllari, controllerlar, asosiy servislar, repozitoriylar va Flyway migratsiyalari ro‘yxati berilgan.
 
-## 1. JPA Entitylar (`model/*.java`) — Jami: 43 ta
+## 1. Model fayllari (`model/*.java`) — Jami: 43 ta
 
 - `Attachment.java`
 - `BoardColumn.java`

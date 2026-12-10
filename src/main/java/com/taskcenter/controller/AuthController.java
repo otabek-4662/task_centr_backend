@@ -10,7 +10,8 @@ import com.taskcenter.dto.TokenRefreshRequest;
 import com.taskcenter.dto.TokenRefreshResponse;
 import com.taskcenter.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,8 +35,11 @@ public class AuthController {
     }
 
     @Operation(operationId = "registerUser", summary = "Ro'yxatdan o'tish", description = "Hisob yaratadi hamda access JWT va refresh tokenni qaytaradi. Login nomi band bo'lsa, 409 qaytadi.")
-    @ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
-            description = "Hisob yaratildi", useReturnTypeSchema = true))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
+            description = "Hisob yaratildi", useReturnTypeSchema = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Ro‘yxatdan o‘tish vaqtincha o‘chirilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)

@@ -2,6 +2,8 @@ package com.taskcenter.controller;
 
 import com.taskcenter.dto.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,6 +28,11 @@ public class AuthV1LegacyController {
     @Deprecated
     @Operation(operationId = "v1RegisterUser", summary = "Eski yo'l orqali ro'yxatdan o'tish",
             description = "Bu yo'l o'rniga POST /api/auth/register ni ishlating.", deprecated = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
+            description = "Hisob yaratildi", useReturnTypeSchema = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Ro‘yxatdan o‘tish vaqtincha o‘chirilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<AuthResponse>> registerUser(@Valid @RequestBody RegisterRequest request) {

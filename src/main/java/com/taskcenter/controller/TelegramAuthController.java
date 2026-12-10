@@ -112,6 +112,9 @@ public class TelegramAuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "Kirish muvaffaqiyatli", content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiResponseAuthResponse")))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Telegram funksiyasi o‘chirilgan yoki yangi hisob uchun ro‘yxatdan o‘tish yopilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/api/auth/telegram")
     public ResponseEntity<ApiResponse<AuthResponse>> telegramLogin(@Valid @RequestBody TelegramAuthRequest req) throws Exception {
@@ -199,6 +202,11 @@ public class TelegramAuthController {
     @Operation(operationId = "createPendingTelegramInvite_1", summary = "Telegram uchun taklifni vaqtincha saqlash",
             description = "So'rov tanasidagi imzolangan initData va taklif tokenini tekshiradi. Amaldagi taklifni "
                     + "Telegram foydalanuvchisi uchun 24 soatga saqlaydi va bot havolasini qaytaradi.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "Taklif saqlandi", useReturnTypeSchema = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Telegram funksiyasi vaqtincha o‘chirilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/api/auth/telegram/pending-invite")
     public ResponseEntity<ApiResponse<TelegramPendingInviteResponse>> createPendingInvite(
@@ -222,6 +230,9 @@ public class TelegramAuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "Kirish muvaffaqiyatli", content = @Content(mediaType = "application/json",
                     schema = @Schema(ref = "#/components/schemas/ApiResponseAuthResponse")))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Telegram funksiyasi o‘chirilgan yoki yangi hisob uchun ro‘yxatdan o‘tish yopilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/api/v1/auth/telegram")
     public ResponseEntity<ApiResponse<AuthResponse>> telegramLoginLegacy(
@@ -232,6 +243,11 @@ public class TelegramAuthController {
     @Deprecated
     @Operation(operationId = "createPendingTelegramInvite", summary = "Eski yo'l orqali Telegram taklifini saqlash",
             description = "Bu yo'l o'rniga POST /api/auth/telegram/pending-invite ni ishlating.", deprecated = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "Taklif saqlandi", useReturnTypeSchema = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Telegram funksiyasi vaqtincha o‘chirilgan",
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/ErrorResponse")))
     @SecurityRequirements
     @PostMapping("/api/v1/auth/telegram/pending-invite")
     public ResponseEntity<ApiResponse<TelegramPendingInviteResponse>> createPendingInviteLegacy(

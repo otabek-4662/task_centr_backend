@@ -31,7 +31,7 @@
 - 16 ta auth POST operatsiyasida, shu jumladan logout va v1 aliaslarida, `security: []` bor. `GET /api/auth/me` Bearer talabini saqlaydi. Telegram v1 aliaslari mavjud URL va `operationId` bilan `legacy` guruhiga o‘tdi.
 - `GET /api/users` uchun `page=0, size=20, sort=name,asc`. Shaxsiy vazifalarda amaldagi `createdAt,desc` saqlandi. Telegram ulash tokeni 15 daqiqa amal qiladi.
 - Parolga oid so‘rov maydonlari faqat Swagger sxemalaridan yashirildi. Server ularni avvalgidek tekshiradi. Mijoz ishlatadigan access, refresh, tiklash, taklif va Telegram ulash tokenlari hujjatlandi.
-- `POST /api/v1/auth/register` amalda 201 qaytaradi, moslik snapshotida 200. Ro‘yxatdan o‘tish yoki Telegram o‘chirilganda 503 qaytishi mumkin, snapshotda bu statuslar yo‘q. Avvalgi status to‘plamlari saqlandi.
+- `POST /api/v1/auth/register` uchun amaldagi 201 javobi `docs/openapi.json`da hujjatlangan. `swagger-v1.json` tarixiy bazasida 200 ko‘rsatilgan. Joriy tavsifda registratsiya, Telegram orqali kirish va taklifni saqlash uchun 503 javobi ham bor.
 - `lastSeenAt` va `expiresAt` amaldagi JSON’da siljishsiz ISO-8601 `LocalDateTime`. UTC siljishini qo‘shish JSON shartnomasini o‘zgartiradi. `AuthResponse.user` uchun snapshotdagi umumiy `UserDto` havolasi saqlandi.
 - Operatsiyalar hisobi `0-all`da 166 → 166. Auditdagi 165 dan farq: 6 admin control operatsiyasi qo‘shilgan, 4 eski checklist operatsiyasi va `GET /api/me/tasks` chiqarilgan. `/details` oldindan `0-all`da bor edi.
 - 4A tekshiruvi. `compile` va `OpenApiDocumentationTest` 5/5 o‘tdi. `oasdiff` 1.40.0 da 0 xato, 26 ogohlantirish bor. Oldingi snapshotga nisbatan 8 yangi ogohlantirish faqat parol maydonlarini yashirishdan chiqdi.
@@ -49,7 +49,8 @@
 
 ## 4-bosqich uchun qaydlar
 
+- Registratsiya kontrakti tuzatilgach, CI’dagi `oasdiff` tekshiruvi `POST /api/v1/auth/register` uchun tarixiy 200 javobi olib tashlanganini bitta xato sifatida qayd etadi. Avvalgi 18 ogohlantirish ham mavjud. MockMvc sinovida ushbu yo‘l 201 va token qaytaradi.
 - Chat tarixi va workspace activity sahifasi standarti 30. Task ro‘yxatlari va chat qidiruvida 20. Umumiy chat qidiruvida `query`, public/direct qidiruvda `q` ishlatiladi.
 - Task list tavsifidagi `directionId`, `labelId`, `isArchived` `TaskFilterRequest`da yo‘q. `sprintId` Swagger’da yashirilgan. `includeArchived` amaldagi parametr.
-- `task-workflow` JSON izohida eski `0-all` menyu bandi tilga olingan. `0-all` JSON manzili — `/v3/api-docs/0-all`.
+- `task-workflow` izohi to‘liq JSON tavsifining `/v3/api-docs/0-all` manzilini ko‘rsatadi.
 - 4-bosqich partiyalarini `master`dagi `2523513` va `3159be0` o‘zgarishlari bilan solishtiring. STOMP shartnomasi 4G da `docs/WEBSOCKET.md` ga yoziladi.

@@ -55,6 +55,15 @@ class AuthControllerTest {
     }
 
     @Test
+    void legacyRegister_returnsCreatedWithToken() throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + uniqueName() + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.token").isNotEmpty());
+    }
+
+    @Test
     void register_duplicateName_returns409() throws Exception {
         String name = uniqueName();
         register(name, "password123");

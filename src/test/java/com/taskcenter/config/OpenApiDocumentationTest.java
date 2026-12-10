@@ -92,6 +92,21 @@ class OpenApiDocumentationTest {
         assertThat(directionUpdate.path("properties").has("color")).isTrue();
         assertThat(directionUpdate.path("required").toString()).contains("name");
         assertThat(paths.size()).isGreaterThan(10);
+        for (String prefix : List.of("/api/auth", "/api/v1/auth")) {
+            for (String action : List.of("/register", "/telegram", "/telegram/pending-invite")) {
+                String path = prefix + action;
+                JsonNode responses = paths.path(path).path("post").path("responses");
+                assertThat(responses.at("/503/content/application~1json/schema/$ref").asText())
+                        .as(path).isEqualTo("#/components/schemas/ErrorResponse");
+                if (action.equals("/register")) {
+                    assertThat(responses.has("200")).as(path).isFalse();
+                    assertThat(responses.at("/201/content/*~1*/schema/$ref").asText())
+                            .as(path).isEqualTo("#/components/schemas/ApiResponseAuthResponse");
+                } else {
+                    assertThat(responses.has("200")).as(path).isTrue();
+                }
+            }
+        }
         assertThat(paths.path("/api/tasks/{id}").path("get").path("deprecated").asBoolean()).isTrue();
         JsonNode taskDetails = paths.path("/api/tasks/{id}/details").path("get");
         assertThat(taskDetails.isObject()).isTrue();

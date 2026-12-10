@@ -95,7 +95,7 @@ public class OpenApiConfig {
 
         String apiDescription = "### Task Center Backend REST API\n\n" +
                 "Loyiha boshqaruvi, Kanban doskalari, vazifalar, sprintlar va jamoaviy chat platformasi.\n\n" +
-                "Swagger menyusidan **Task sinovi**, **Doska va javob hajmi** yoki **admin** guruhini tanlang.\n\n" +
+                "Swagger menyusida faol amallar **App**, eskirgan amallar **Legacy** guruhida. To‘liq JSON tavsifi `/v3/api-docs/0-all` manzilida.\n\n" +
                 "#### 🔐 Autentifikatsiya (JWT):\n" +
                 "1. `POST /api/auth/register` yoki `POST /api/auth/login` orqali tizimga kiring va `token` oling (token 7 kun amal qiladi).\n" +
                 "2. Yuqoridagi **Authorize 🔓** tugmasini bosing va tokenni kiriting (Swagger `Bearer ` prefiksini avtomatik qo'shadi).\n" +
@@ -333,8 +333,8 @@ public class OpenApiConfig {
                         **401** — tokenni tekshiring. **403** — hisob yoki ish maydoni ruxsatini tekshiring.
                         So‘rovni bajarib bo‘lgach, **Curl** blokidan tayyor buyruqni nusxalashingiz mumkin.
 
-                        Boshqa oqimlar uchun yuqoridagi menyudan **Task sinovi**, **Doska va javob hajmi** yoki **admin**ni tanlang.
-                        Eski endpointlar **0. Barchasi (All APIs)** guruhida hamon mavjud.
+                        Eskirgan endpointlar uchun menyudan **Legacy** guruhini tanlang. To‘liq JSON tavsifi `/v3/api-docs/0-all` manzilida.
+                        Vazifa, doska va admin amallarining alohida JSON tavsiflari `/v3/api-docs/task-workflow`, `/v3/api-docs/board-read` va `/v3/api-docs/admin` manzillarida.
                         """)))
                 .build();
     }
