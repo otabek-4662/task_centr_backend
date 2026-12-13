@@ -2,28 +2,34 @@
 <html lang="uz">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>CHOYLASHAMIZ · Boshqaruv</title>
-  <link rel="stylesheet" href="/admin/panel.css?v=3">
-  <script defer src="/admin/panel.js?v=5"></script>
+  <link rel="stylesheet" href="/admin/panel.css?v=4">
+  <script defer src="/admin/panel.js?v=6"></script>
 </head>
 <body>
-  <header><a href="/admin">CHOYLASHAMIZ</a><span>Boshqaruv</span><button id="logout" hidden>Chiqish</button></header>
+  <header>
+    <a href="/admin"><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M2 12h26q0 15-13 15T2 12ZM28 13c10-3 7 9-2 8M6 30h18M10 9c-5-4 3-4 0-8M16 9c-5-4 3-4 0-8M22 9c-5-4 3-4 0-8"/></svg>CHOYLASHAMIZ</a>
+    <span id="health" hidden></span>
+    <button id="logout" hidden>Chiqish</button>
+  </header>
   <main>
     <p id="message" role="status" aria-live="polite" hidden></p>
-    <form id="login" class="login" method="post">
+    <form id="login" method="post">
       <h1>Administrator kirishi</h1>
-      <label>Login <input name="name" autocomplete="username" required></label>
-      <label>Parol <input name="password" type="password" autocomplete="current-password" required></label>
+      <label>Login<input name="name" autocomplete="username" required></label>
+      <label>Parol<input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Kirish</button>
       <button type="button" id="resume" hidden>Mavjud sessiya bilan kirish</button>
     </form>
     <div id="panel" hidden>
       <nav aria-label="Boshqaruv bo‘limlari">
-        <button data-view="dashboard">Umumiy</button><button data-view="users">Foydalanuvchilar</button>
-        <button data-view="workspaces">Ish maydonlari</button><button data-view="flags">Sozlamalar</button>
-        <button data-view="audit">Audit</button><a href="/swagger-ui/index.html?urls.primaryName=admin">Admin Swagger</a>
+        <button data-view="dashboard" title="Umumiy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 2l9 8v11h-6v-7H9v7H3Z"/></svg><span>Umumiy</span></button>
+        <button data-view="users" title="Foydalanuvchilar" aria-label="Foydalanuvchilar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M4 22v-2q0-5 8-5t8 5v2"/></svg><span class="long">Foydalanuvchilar</span><span class="short">Hisoblar</span></button>
+        <button data-view="workspaces" title="Ish maydonlari" aria-label="Ish maydonlari"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span class="long">Ish maydonlari</span><span class="short">Maydonlar</span></button>
+        <button data-view="audit" title="Audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5ZM9 8h6M9 12h6M9 16h3"/></svg><span>Audit</span></button>
+        <button data-view="flags" title="Sozlamalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l1 3 3 1 3-1 2 4-3 3 3 3-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 3-3-3-3 2-4 3 1 3-1ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Sozlamalar</span></button>
       </nav>
       <section id="view" aria-label="Bo‘lim mazmuni"></section>
     </div>
