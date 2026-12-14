@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskcenter.dto.ApiResponse;
 import com.taskcenter.model.User;
+import com.taskcenter.service.AuthSessionService;
+import java.util.UUID;
 import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.service.PlatformControlService;
 import com.taskcenter.repository.UserRepository;
@@ -47,20 +49,16 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
 
     private final TelegramInitDataValidator validator;
     private final UserRepository userRepository;
+    private final AuthSessionService sessions;
     private final ObjectMapper objectMapper;
     private final PlatformControlService controls;
 
-    public TelegramWebAppAuthFilter(TelegramInitDataValidator validator,
-                                    UserRepository userRepository,
-                                    ObjectMapper objectMapper) {
-        this(validator, userRepository, objectMapper, null);
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     public TelegramWebAppAuthFilter(TelegramInitDataValidator validator, UserRepository userRepository,
-                                    ObjectMapper objectMapper, PlatformControlService controls) {
+                                    ObjectMapper objectMapper, PlatformControlService controls, AuthSessionService sessions) {
         this.validator = validator;
         this.userRepository = userRepository;
+        this.sessions = sessions;
         this.objectMapper = objectMapper;
         this.controls = controls;
     }
@@ -105,17 +103,30 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
             }
 
             JsonNode userNode = objectMapper.readTree(userJson);
-            long telegramId = userNode.path("id").asLong();
+            if (!userNode.path("id").isIntegralNumber() || !userNode.path("id").canConvertToLong()
+                    || userNode.path("id").longValue() <= 0 || userNode.path("is_bot").asBoolean()) {
+                rejectUnauthorized(request, response, "Invalid Telegram user");
+                return;
+            }
+            long telegramId = userNode.path("id").longValue();
 
             request.setAttribute(ATTR_TELEGRAM_USER_ID, telegramId);
             request.setAttribute(ATTR_TELEGRAM_PARAMS, params);
 
             // Agar allaqachon autentifikatsiya qilinmagan bo'lsa, bazadan userni topib SecurityContext ga joylaymiz
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                Optional<User> userOpt = userRepository.findByTelegramChatId(telegramId).filter(User::canAuthenticate);
+                Optional<User> userOpt = userRepository.findByTelegramChatId(telegramId)
+                        .filter(User::canAuthenticate).filter(user -> !user.needsVerifiedChannel());
 
                 if (userOpt.isPresent()) {
                     User user = userOpt.get();
+                    UUID id = sessions.telegramSession(user);
+                    if (id == null || !sessions.active(user, id, true)
+                            || String.valueOf(request.getHeader("Authorization")).startsWith("Bearer ")) {
+                        rejectUnauthorized(request, response, "Telegram orqali qayta kiring va qurilmangizni tasdiqlang");
+                        return;
+                    }
+                    request.setAttribute(AuthSessionService.CURRENT, id);
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             user, null, user.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -132,12 +143,11 @@ public class TelegramWebAppAuthFilter extends OncePerRequestFilter {
                 }
             }
 
-            filterChain.doFilter(request, response);
-
         } catch (Exception e) {
-            log.error("Telegram WebApp autentifikatsiyasini tekshirishda xatolik: {}", e.getMessage(), e);
-            rejectUnauthorized(request, response, "Telegram WebApp autentifikatsiya xatosi: " + e.getMessage());
+            rejectUnauthorized(request, response, "Telegram WebApp autentifikatsiya xatosi");
+            return;
         }
+        filterChain.doFilter(request, response);
     }
 
     private String extractInitData(HttpServletRequest request) {

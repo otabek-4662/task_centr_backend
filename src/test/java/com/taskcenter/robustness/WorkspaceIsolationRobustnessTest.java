@@ -23,7 +23,7 @@ public class WorkspaceIsolationRobustnessTest {
     private String createTestUser(String username) throws Exception {
         String body = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + username + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + username + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.data.token");

@@ -85,12 +85,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
     private TaskDependencyService taskDependencyService;
     private RecurringTaskService recurringTaskService;
     private CalendarAndReportService calendarAndReportService;
-    private com.taskcenter.security.JwtTokenProvider jwtTokenProvider;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setJwtTokenProvider(com.taskcenter.security.JwtTokenProvider jwtTokenProvider) {
-        this.jwtTokenProvider = jwtTokenProvider;
-    }
+    private final TelegramAccounts telegramAccounts;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFocusTimerService(FocusTimerService focusTimerService) {
@@ -174,8 +169,10 @@ public class TelegramBotService extends TelegramLongPollingBot {
             @Value("${telegram.miniapp.base-url:https://task-centr-backend.onrender.com}") String miniappBaseUrl,
             WorkspaceInvitationRepository invitationRepository,
             WorkspaceMemberRepository memberRepository,
-            @org.springframework.context.annotation.Lazy WorkspaceInvitationService workspaceInvitationService) {
+            @org.springframework.context.annotation.Lazy WorkspaceInvitationService workspaceInvitationService,
+            TelegramAccounts telegramAccounts) {
         super(createDefaultBotOptions(), botToken);
+        this.telegramAccounts = telegramAccounts;
         this.botUsername = botUsername;
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
@@ -192,50 +189,6 @@ public class TelegramBotService extends TelegramLongPollingBot {
         this.invitationRepository = invitationRepository;
         this.memberRepository = memberRepository;
         this.workspaceInvitationService = workspaceInvitationService;
-    }
-
-    public TelegramBotService(
-            String botToken,
-            String botUsername,
-            UserRepository userRepository,
-            TaskRepository taskRepository,
-            ColumnRepository columnRepository,
-            WorkspaceRepository workspaceRepository,
-            WorkspaceAuthorizationService authorizationService,
-            TaskExecutor taskExecutor,
-            Clock clock,
-            TaskActivityService activityService,
-            TelegramNotificationService telegramNotificationService,
-            TelegramReminderLogRepository telegramReminderLogRepository,
-            WebSocketNotifier webSocketNotifier,
-            String miniappBaseUrl,
-            WorkspaceInvitationRepository invitationRepository,
-            WorkspaceMemberRepository memberRepository) {
-        this(botToken, botUsername, userRepository, taskRepository, columnRepository,
-             workspaceRepository, authorizationService, taskExecutor, clock, activityService,
-             telegramNotificationService, telegramReminderLogRepository, webSocketNotifier,
-             miniappBaseUrl, invitationRepository, memberRepository, null);
-    }
-
-    public TelegramBotService(
-            String botToken,
-            String botUsername,
-            UserRepository userRepository,
-            TaskRepository taskRepository,
-            ColumnRepository columnRepository,
-            WorkspaceRepository workspaceRepository,
-            WorkspaceAuthorizationService authorizationService,
-            TaskExecutor taskExecutor,
-            Clock clock,
-            TaskActivityService activityService,
-            TelegramNotificationService telegramNotificationService,
-            TelegramReminderLogRepository telegramReminderLogRepository,
-            WebSocketNotifier webSocketNotifier,
-            String miniappBaseUrl) {
-        this(botToken, botUsername, userRepository, taskRepository, columnRepository,
-             workspaceRepository, authorizationService, taskExecutor, clock, activityService,
-             telegramNotificationService, telegramReminderLogRepository, webSocketNotifier,
-             miniappBaseUrl, null, null, null);
     }
 
     @Override
@@ -312,7 +265,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
 
             if (text.startsWith("/start")) {
                 taskCreationStates.remove(chatId);
-                handleStart(chatId, text);
+                handleStart(chatId, text, sender);
             } else if (text.equals("/cancel") || text.equalsIgnoreCase("bekor qilish")) {
                 if (taskCreationStates.remove(chatId) != null) {
                     sendMessage(chatId, "❌ Vazifa yaratish bekor qilindi.");
@@ -393,7 +346,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
         }
     }
 
-    private void handleStart(Long chatId, String text) {
+    private void handleStart(Long chatId, String text, org.telegram.telegrambots.meta.api.objects.User sender) {
         String[] parts = text.split(" ");
         if (parts.length > 1) {
             String token = parts[1].trim();
@@ -421,28 +374,10 @@ public class TelegramBotService extends TelegramLongPollingBot {
                 return;
             }
 
-            Optional<User> userOpt = userRepository.findByTelegramLinkToken(token);
-            if (userOpt.isPresent()) {
-                User user = userOpt.get();
-                if (user.getTelegramLinkTokenExpiresAt() != null && user.getTelegramLinkTokenExpiresAt().isBefore(LocalDateTime.now())) {
-                    sendMessage(chatId, "⚠️ Token muddati eskirgan (15 daqiqa o'tib ketgan). Iltimos, web ilovadan yangi token oling.");
-                    return;
-                }
-
-                Optional<User> alreadyLinked = userRepository.findByTelegramChatId(chatId);
-                if (alreadyLinked.isPresent() && !alreadyLinked.get().getId().equals(user.getId())) {
-                    sendMessage(chatId, "⚠️ Ushbu Telegram raqam allaqachon boshqa akkauntga ulangan. Bitta raqam faqat bitta akkauntga ulanishi mumkin.");
-                    return;
-                }
-
-                if (user.getTelegramChatId() != null && !user.getTelegramChatId().equals(chatId)) {
-                    sendMessage(user.getTelegramChatId(), "⚠️ Akkauntingiz boshqa Telegram'ga ulandi.");
-                }
-
-                user.setTelegramChatId(chatId);
-                user.setTelegramLinkToken(null);
-                user.setTelegramLinkTokenExpiresAt(null);
-                userRepository.save(user);
+            var profile = privateProfile(chatId, sender);
+            if (profile == null) return;
+            try {
+                User user = telegramAccounts.redeem(token, profile);
                 startRateLimits.remove(chatId);
 
                 String welcomeMsg = "🎉 Davraga xush kelibsiz, <b>" + TelegramUtil.escapeHtml(user.getFullName() != null ? user.getFullName() : user.getName()) + "</b>!\n\n"
@@ -463,23 +398,47 @@ public class TelegramBotService extends TelegramLongPollingBot {
                         }
                     }
                 }
-            } else {
-                sendMessage(chatId, "⚠️ Noto'g'ri yoki muddati eskirgan token. Iltimos, web ilovaning 'Hujram' bo'limidan yangi token oling.");
+            } catch (org.springframework.web.server.ResponseStatusException | com.taskcenter.exception.ConflictException ex) {
+                sendMessage(chatId, "Token noto'g'ri, muddati eskirgan yoki akkauntni ulash mumkin emas.");
             }
         } else {
-            Optional<User> linkedOpt = userRepository.findByTelegramChatId(chatId);
-            if (linkedOpt.isPresent()) {
-                User user = linkedOpt.get();
-                sendMessageWithMainKeyboard(chatId, "Assalomu alaykum, <b>" + TelegramUtil.escapeHtml(user.getName()) + "</b>! 'Choylashamiz' botiga xush kelibsiz. Nima qilamiz?");
-            } else {
-                String help = "☕️ Assalomu alaykum! 'Choylashamiz' tizimining rasmiy botiga xush kelibsiz.\n\n"
-                        + "Telegram orqali bildirishnomalarni olish va vazifalaringizni boshqarish uchun akkauntingizni ulang:\n"
-                        + "1. Shu yerdagi 'Bosh og'riq' tugmasini bosing (yoki /app buyrug'ini yuboring).\n"
-                        + "2. Ochilgan Mini App ichida loginingiz va parolingiz bilan tizimga kiring, shunda hisobingiz avtomatik ulanadi.\n"
-                        + "(Yoki web ilovadagi 'Hujram' sahifasidan ham ulanishingiz mumkin).";
-                sendMessage(chatId, help);
+            var profile = privateProfile(chatId, sender);
+            if (profile == null) return;
+            try {
+                var login = telegramAccounts.start(profile);
+                if (login.created() && workspaceInvitationService != null) {
+                    String pending = workspaceInvitationService.getPendingChatInvite(chatId);
+                    if (pending != null) {
+                        try {
+                            workspaceInvitationService.acceptInvitation(pending, login.users().get(0));
+                            workspaceInvitationService.removePendingChatInvite(chatId);
+                        } catch (RuntimeException ex) {
+                            log.debug("Pending Telegram workspace invitation was not accepted");
+                        }
+                    }
+                }
+                if (login.users().size() > 1) {
+                    sendMessage(chatId, "Kirish uchun Mini App ichida akkauntni tanlang.");
+                    handleAppCommand(chatId);
+                    return;
+                }
+                User user = login.users().get(0);
+                sendMessageWithMainKeyboard(chatId, "Assalomu alaykum, <b>"
+                        + TelegramUtil.escapeHtml(user.getFullName() != null ? user.getFullName() : user.getName())
+                        + "</b>! Choylashamizga xush kelibsiz. Mini App uchun /app ni bosing.");
+            } catch (org.springframework.web.server.ResponseStatusException ex) {
+                sendMessage(chatId, "Hozir kirish imkoni yo'q.");
             }
         }
+    }
+
+    private com.taskcenter.security.TelegramProfile privateProfile(Long chatId,
+            org.telegram.telegrambots.meta.api.objects.User sender) {
+        if (sender == null || chatId == null || chatId <= 0 || !chatId.equals(sender.getId())
+                || Boolean.TRUE.equals(sender.getIsBot())) return null;
+        return new com.taskcenter.security.TelegramProfile(chatId,
+                java.util.Objects.toString(sender.getFirstName(), "") + " "
+                        + java.util.Objects.toString(sender.getLastName(), ""), sender.getUserName(), null);
     }
 
     private void handleInviteLink(Long chatId, String tokenOrId) {
@@ -660,15 +619,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
 
         InlineKeyboardButton btnBrowser = new InlineKeyboardButton();
         btnBrowser.setText("🌐 Brauzerda ochish");
-        String browserUrl = miniappBaseUrl + "/app/";
-        if (jwtTokenProvider != null) {
-            Optional<User> userOpt = userRepository.findByTelegramChatId(chatId).filter(User::canAuthenticate);
-            if (userOpt.isPresent()) {
-                String token = jwtTokenProvider.generateTokenFromUser(userOpt.get());
-                browserUrl += "?token=" + token;
-            }
-        }
-        btnBrowser.setUrl(browserUrl);
+        btnBrowser.setUrl(miniappBaseUrl + "/app/");
         row.add(btnBrowser);
 
         rows.add(row);
@@ -1525,8 +1476,7 @@ public class TelegramBotService extends TelegramLongPollingBot {
                 sendMessage(chatId, "⚠️ Xatolik: Ruxsat yo'q.");
                 return;
             }
-            user.setTelegramChatId(null);
-            userRepository.save(user);
+            telegramAccounts.unlink(user.getId(), chatId);
             sendMessage(chatId, "Telegram akkauntingiz tizimdan muvaffaqiyatli uzildi. Qayta ulash uchun web ilovadan token oling.");
         } else if (callData.equals("UNLINK_NO")) {
             sendMessage(chatId, "Amaliyot bekor qilindi.");
@@ -1762,11 +1712,8 @@ public class TelegramBotService extends TelegramLongPollingBot {
         if (msg == null) msg = "";
         msg = msg.toLowerCase();
         if (msg.contains("forbidden") || msg.contains("403") || msg.contains("chat not found")) {
-            log.warn("Foydalanuvchi botni bloklagan yoki chat topilmadi. chatId={} o'chirilmoqda. {}", chatId, msg);
-            userRepository.findByTelegramChatId(chatId).ifPresent(u -> {
-                u.setTelegramChatId(null);
-                userRepository.save(u);
-            });
+            // A delivery failure is not authorization to remove a sign-in method.
+            log.warn("Telegram chatiga xabar yetkazilmadi");
         } else {
             log.error("Telegram xabar yuborishda xatolik: {}", msg);
             sendErrorMessage(chatId);

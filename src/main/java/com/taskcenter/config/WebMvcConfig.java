@@ -16,6 +16,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     static final List<String> ROOT_ASSET_PATHS = List.of(
             "/style.css", "/app.js", "/games.js", "/ui-bind.js",
+            "/auth-flow.js", "/auth-flow.css", "/verify.html",
             "/piyola-3d.png", "/choylashamiz-logo.png",
             "/eclipse/theme.css", "/eclipse/scene.css", "/eclipse/scene.js",
             "/eclipse/cosmos.webp", "/eclipse/piyola.webp", "/eclipse/porcelain.webp",
@@ -70,6 +71,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addViewController("/admin/").setViewName("forward:/admin/index.html");
         registry.addViewController("/swagger").setViewName("redirect:/swagger-ui.html");
         registry.addViewController("/").setViewName("redirect:/app/");
+        registry.addViewController("/auth/verify").setViewName("forward:/app/verify.html");
         registry.addViewController("/app").setViewName("forward:/app/index.html");
         registry.addViewController("/app/").setViewName("forward:/app/index.html");
     }

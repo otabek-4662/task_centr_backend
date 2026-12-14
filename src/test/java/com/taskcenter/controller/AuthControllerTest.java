@@ -31,6 +31,8 @@ class AuthControllerTest {
         return "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     }
 
+    private jakarta.servlet.http.Cookie device;
+
     private String register(String name, String password) throws Exception {
         MvcResult result = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -39,17 +41,18 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.token").exists())
                 .andReturn();
+        device = com.taskcenter.base.SessionFixture.device(result.getResponse());
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data.token");
     }
 
     @Test
     void register_returnsToken() throws Exception {
         String name = uniqueName();
-        register(name, "password123");
+        register(name, "Password123");
 
-        mvc.perform(post("/api/auth/login")
+        mvc.perform(post("/api/auth/login").cookie(device)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + name + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.user.name").value(name));
     }
@@ -58,7 +61,7 @@ class AuthControllerTest {
     void legacyRegister_returnsCreatedWithToken() throws Exception {
         mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + uniqueName() + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + uniqueName() + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.token").isNotEmpty());
     }
@@ -66,11 +69,11 @@ class AuthControllerTest {
     @Test
     void register_duplicateName_returns409() throws Exception {
         String name = uniqueName();
-        register(name, "password123");
+        register(name, "Password123");
 
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + name + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -83,20 +86,29 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"lowercase1", "NoDigitsHere"})
+    void register_requiresUppercaseAndDigit(String password) throws Exception {
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + uniqueName() + "\",\"password\":\"" + password + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void register_blankName_returns400() throws Exception {
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"password\":\"password123\"}"))
+                        .content("{\"password\":\"Password123\"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void login_wrongPassword_returns401() throws Exception {
         String name = uniqueName();
-        register(name, "password123");
+        register(name, "Password123");
 
-        mvc.perform(post("/api/auth/login")
+        mvc.perform(post("/api/auth/login").cookie(device)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + name + "\",\"password\":\"wrongpass\"}"))
                 .andExpect(status().isUnauthorized())
@@ -107,14 +119,14 @@ class AuthControllerTest {
     void login_unknownUser_returns401() throws Exception {
         mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"ghost-" + uniqueName() + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"ghost-" + uniqueName() + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void me_withToken_returnsUser() throws Exception {
         String name = uniqueName();
-        String token = register(name, "password123");
+        String token = register(name, "Password123");
 
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -147,7 +159,7 @@ class AuthControllerTest {
     @Test
     void refresh_success_rotatesToken() throws Exception {
         String name = uniqueName();
-        String oldRefreshToken = registerAndGetRefreshToken(name, "password123");
+        String oldRefreshToken = registerAndGetRefreshToken(name, "Password123");
 
         MvcResult result = mvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -165,7 +177,7 @@ class AuthControllerTest {
     @Test
     void refresh_tokenReuseDetection_invalidatesAllSessions() throws Exception {
         String name = uniqueName();
-        String oldRefreshToken = registerAndGetRefreshToken(name, "password123");
+        String oldRefreshToken = registerAndGetRefreshToken(name, "Password123");
 
         // 1-marta refresh qilish - muvaffaqiyatli, yangi token beriladi
         MvcResult result = mvc.perform(post("/api/auth/refresh")
@@ -193,7 +205,7 @@ class AuthControllerTest {
     @Test
     void logout_revokesToken() throws Exception {
         String name = uniqueName();
-        String refreshToken = registerAndGetRefreshToken(name, "password123");
+        String refreshToken = registerAndGetRefreshToken(name, "Password123");
 
         mvc.perform(post("/api/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)

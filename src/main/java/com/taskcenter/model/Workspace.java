@@ -50,6 +50,10 @@ public class Workspace {
     @Column(nullable = false)
     private String ownerId;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "restore_owner_id", insertable = false, updatable = false)
+    private String restoreOwnerId;
+
     @Column(name = "telegram_group_chat_id")
     private Long telegramGroupChatId;
 

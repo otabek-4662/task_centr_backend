@@ -6,6 +6,9 @@ import com.taskcenter.model.Notification;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.NotificationRepository;
 import com.taskcenter.repository.UserRepository;
+import com.taskcenter.util.AppTime;
+import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -19,11 +22,13 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final WebSocketNotifier webSocketNotifier;
+    private final EntityManager entityManager;
 
-    public NotificationService(NotificationRepository notificationRepository, UserRepository userRepository, WebSocketNotifier webSocketNotifier) {
+    public NotificationService(NotificationRepository notificationRepository, UserRepository userRepository, WebSocketNotifier webSocketNotifier, EntityManager entityManager) {
         this.notificationRepository = notificationRepository;
         this.userRepository = userRepository;
         this.webSocketNotifier = webSocketNotifier;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +121,30 @@ public class NotificationService {
                     .data(toDto(saved))
                     .build());
         });
+    }
+
+    @Transactional
+    public int broadcastToActiveUsers(String title, String message) {
+        int count = 0;
+        String afterId = "";
+        var createdAt = AppTime.nowUtc();
+        var batch = PageRequest.of(0, 250);
+        while (true) {
+            List<String> ids = userRepository.findBroadcastRecipientIds(afterId, batch);
+            if (ids.isEmpty()) return count;
+            List<Notification> saved = notificationRepository.saveAllAndFlush(ids.stream()
+                    .map(id -> Notification.builder()
+                            .userId(id)
+                            .title(title)
+                            .message(message)
+                            .type("SYSTEM")
+                            .createdAt(createdAt)
+                            .build())
+                    .toList());
+            saved.forEach(entityManager::detach);
+            count += ids.size();
+            afterId = ids.get(ids.size() - 1);
+        }
     }
 
     private NotificationDto toDto(Notification n) {

@@ -47,7 +47,7 @@ public class TaskActivityDto {
     private LocalDateTime createdAt;
 
     public static TaskActivityDto fromEntity(TaskActivity a) {
-        String userName = a.getUser() != null ? a.getUser().getName() : null;
+        String userName = a.getUser() != null ? a.getUser().getName() : com.taskcenter.model.User.DELETED_NAME;
         String userFullName = a.getUser() != null ? a.getUser().getFullName() : null;
         return TaskActivityDto.builder()
                 .id(a.getId())

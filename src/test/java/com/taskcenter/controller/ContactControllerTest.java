@@ -1,6 +1,7 @@
 package com.taskcenter.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.taskcenter.base.SessionFixture;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -8,10 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@Import(SessionFixture.TrialLogin.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -28,15 +30,14 @@ class ContactControllerTest {
     private MockMvc mvc;
 
     @Autowired
+    private SessionFixture.TrialLogin trialLogin;
+
+    @Autowired
     private UserRepository userRepository;
 
     private String tokenFor(String name) throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"password\":\"password123\"}"))
-                .andExpect(status().isOk())
-                .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.data.token");
+        var response = trialLogin.login(mvc, name, "password123");
+        return JsonPath.read(response.getContentAsString(), "$.data.token");
     }
 
     private String bearer(String name) throws Exception {

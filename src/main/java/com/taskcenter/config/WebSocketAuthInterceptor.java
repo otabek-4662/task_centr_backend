@@ -3,6 +3,8 @@ package com.taskcenter.config;
 import com.taskcenter.exception.ForbiddenException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.User;
+import com.taskcenter.service.AuthSessionService;
+import java.util.UUID;
 import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
@@ -20,6 +22,8 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
+import java.time.Instant;
+
 @Configuration
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
@@ -28,20 +32,16 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
+    private final AuthSessionService sessions;
     private final WorkspaceAuthorizationService workspaceAuthorizationService;
     private final PlatformControlService controls;
 
-    public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider,
-                                    UserRepository userRepository,
-                                    WorkspaceAuthorizationService workspaceAuthorizationService) {
-        this(jwtTokenProvider, userRepository, workspaceAuthorizationService, null);
-    }
-
     @Autowired
     public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider, UserRepository userRepository,
-                                    WorkspaceAuthorizationService workspaceAuthorizationService, PlatformControlService controls) {
+                                    WorkspaceAuthorizationService workspaceAuthorizationService, PlatformControlService controls, AuthSessionService sessions) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
+        this.sessions = sessions;
         this.workspaceAuthorizationService = workspaceAuthorizationService;
         this.controls = controls;
     }
@@ -74,7 +74,13 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 if (user.getAuthEpoch() != 0 && !jwtTokenProvider.matchesAuthEpoch(token, user)) {
                     throw new IllegalArgumentException("Revoked STOMP session");
                 }
-                accessor.setUser(new StompAccountAuthentication(user));
+                Instant legacyAccessExpiresAt = jwtTokenProvider.legacyAccessExpiresAt(token);
+                if (jwtTokenProvider.isChannelLinkToken(token) || user.needsVerifiedChannelForSession(legacyAccessExpiresAt)) {
+                    throw new IllegalArgumentException("Gmail yoki Telegram tasdig‘i talab qilinadi");
+                }
+                UUID sessionId = jwtTokenProvider.sessionId(token);
+                if (!sessions.active(user, sessionId, true)) throw new IllegalArgumentException("Revoked STOMP session");
+                accessor.setUser(new StompAccountAuthentication(user, legacyAccessExpiresAt, sessionId));
                 if (!originalMutable) {
                     message = MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
                 }
@@ -86,8 +92,12 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                     throw new IllegalArgumentException("Unauthenticated STOMP session");
                 }
                 User user = requireActiveUser(authentication.getName());
-                if (user.getAuthEpoch() != authentication.authEpoch) {
+                if (user.getAuthEpoch() != authentication.authEpoch
+                        || !sessions.active(user, authentication.sessionId, true)) {
                     throw new IllegalArgumentException("Revoked STOMP session");
+                }
+                if (user.needsVerifiedChannelForSession(authentication.legacyAccessExpiresAt())) {
+                    throw new IllegalArgumentException("Gmail yoki Telegram tasdig‘i talab qilinadi");
                 }
                 String destination = accessor.getDestination();
                 if (destination == null || destination.indexOf('*') >= 0 || destination.indexOf('?') >= 0
@@ -156,14 +166,23 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         return slashIdx > 0 ? remainder.substring(0, slashIdx) : remainder;
     }
 
-    private static final class StompAccountAuthentication extends UsernamePasswordAuthenticationToken {
+    static final class StompAccountAuthentication extends UsernamePasswordAuthenticationToken {
         private final String userId;
         private final long authEpoch;
+        private final Instant legacyAccessExpiresAt;
 
-        private StompAccountAuthentication(User user) {
+        final UUID sessionId;
+
+        private StompAccountAuthentication(User user, Instant legacyAccessExpiresAt, UUID sessionId) {
             super(user, null, user.getAuthorities());
+            this.sessionId = sessionId;
             this.userId = user.getId();
             this.authEpoch = user.getAuthEpoch();
+            this.legacyAccessExpiresAt = legacyAccessExpiresAt;
+        }
+
+        Instant legacyAccessExpiresAt() {
+            return legacyAccessExpiresAt;
         }
 
         @Override

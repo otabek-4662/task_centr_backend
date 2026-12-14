@@ -164,19 +164,6 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
-    @Transactional
-    public void deleteUser(String userId) {
-        if (!userRepository.existsById(userId)) {
-            throw new ResourceNotFoundException("Foydalanuvchi topilmadi: " + userId);
-        }
-        userRepository.deleteById(userId);
-        Cache usersCache = cacheManager.getCache("users");
-        if (usersCache != null) {
-            usersCache.clear();
-        }
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public Page<AdminWorkspaceDto> getWorkspaces(String search, Pageable pageable) {
         Page<Workspace> workspacesPage = workspaceRepository.searchWorkspaces(search, pageable);

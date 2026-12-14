@@ -48,6 +48,11 @@ public class UserDto {
             example = "https://example.com/avatar.png", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String avatarUrl;
 
+    private Long accountNumber;
+
+    /** Only populated for the signed-in user's own profile. */
+    private Boolean credentialsConfigured;
+
     public static String calculateStatusNickname(long count) {
         if (count <= 0) return "Begona bola";
         if (count <= 10) return "Do'konga chopuvchi";
@@ -62,6 +67,7 @@ public class UserDto {
         if (user == null) return null;
         return UserDto.builder()
                 .id(user.getId())
+                .accountNumber(user.getAccountNumber())
                 .name(user.getName())
                 .fullName(user.getFullName() != null ? user.getFullName() : user.getName())
                 .email(user.getEmail())

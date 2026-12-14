@@ -29,6 +29,8 @@ class NotificationServiceTest {
     @Mock
     private WebSocketNotifier webSocketNotifier;
 
+    @Mock private jakarta.persistence.EntityManager entityManager;
+
     private NotificationService notificationService;
 
     @BeforeEach
@@ -36,7 +38,7 @@ class NotificationServiceTest {
         notificationService = new NotificationService(
                 notificationRepository,
                 userRepository,
-                webSocketNotifier
+                webSocketNotifier, entityManager
         );
     }
 

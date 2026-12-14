@@ -56,9 +56,9 @@ class AuthServiceTest {
     @Mock
     private com.taskcenter.repository.PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock
-    private EmailService emailService;
-    @Mock
     private com.taskcenter.security.RateLimitingService rateLimitingService;
+
+    @Mock AuthSessionService sessions;
 
     @InjectMocks
     private AuthService authService;
@@ -66,28 +66,26 @@ class AuthServiceTest {
     private RegisterRequest registerRequest(String name) {
         RegisterRequest req = new RegisterRequest();
         req.setName(name);
-        req.setPassword("synthetic-test-password");
+        req.setPassword("Synthetic-test-password1");
         return req;
     }
 
     @Test
     void register_encodesPasswordAndReturnsToken() {
-        Authentication auth = new UsernamePasswordAuthenticationToken("tester", null);
         when(userRepository.existsByName("tester")).thenReturn(false);
-        when(passwordEncoder.encode("synthetic-test-password")).thenReturn("ENC");
+        when(passwordEncoder.encode("Synthetic-test-password1")).thenReturn("ENC");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId("u-123");
             return u;
         });
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
-        when(tokenProvider.generateToken(auth)).thenReturn("jwt-token");
+        when(tokenProvider.sessionToken(any(), eq(true), any())).thenReturn("jwt-token");
 
         AuthResponse response = authService.register(registerRequest("tester"));
 
         assertThat(response.getToken()).isEqualTo("jwt-token");
         assertThat(response.getUser().getName()).isEqualTo("tester");
-        verify(passwordEncoder).encode("synthetic-test-password");
+        verify(passwordEncoder).encode("Synthetic-test-password1");
     }
 
     @Test
@@ -104,12 +102,12 @@ class AuthServiceTest {
         User user = User.builder().id("id1").name("elshod").fullName("Elshod T").role(User.Role.USER).build();
         Authentication auth = new UsernamePasswordAuthenticationToken(user, null);
         when(authenticationManager.authenticate(any())).thenReturn(auth);
-        when(userRepository.findByNameOrEmail("elshod")).thenReturn(Optional.of(user));
-        when(tokenProvider.generateToken(auth)).thenReturn("jwt-token");
+        when(userRepository.findForSecurityChange(user.getId())).thenReturn(Optional.of(user));
+        when(tokenProvider.sessionToken(any(), eq(true), any())).thenReturn("jwt-token");
 
         LoginRequest req = new LoginRequest();
         req.setName("elshod");
-        req.setPassword("synthetic-test-password");
+        req.setPassword("Synthetic-test-password1");
 
         when(rateLimitingService.checkUsernameFailedLimit("elshod")).thenReturn(0L);
 
@@ -135,33 +133,6 @@ class AuthServiceTest {
     }
 
     @Test
-    void forgotPassword_whenUserExists_savesTokenAndSendsEmail() {
-        User user = User.builder().id("u1").name("tester").email("test@example.com").build();
-        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(user));
-
-        com.taskcenter.dto.ForgotPasswordRequest req = new com.taskcenter.dto.ForgotPasswordRequest();
-        req.setEmail("test@example.com");
-
-        authService.forgotPassword(req);
-
-        verify(passwordResetTokenRepository).save(any(com.taskcenter.model.PasswordResetToken.class));
-        verify(emailService).sendPasswordResetEmail(org.mockito.ArgumentMatchers.eq("test@example.com"), any(String.class));
-    }
-
-    @Test
-    void forgotPassword_whenUserNotFound_silentSuccess() {
-        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
-
-        com.taskcenter.dto.ForgotPasswordRequest req = new com.taskcenter.dto.ForgotPasswordRequest();
-        req.setEmail("unknown@example.com");
-
-        authService.forgotPassword(req);
-
-        org.mockito.Mockito.verifyNoInteractions(passwordResetTokenRepository);
-        org.mockito.Mockito.verifyNoInteractions(emailService);
-    }
-
-    @Test
     void resetPassword_withValidToken_updatesPasswordAndMarksUsed() {
         User user = User.builder().id("u1").name("tester").password("oldEnc").build();
         com.taskcenter.model.PasswordResetToken token = com.taskcenter.model.PasswordResetToken.builder()
@@ -171,7 +142,10 @@ class AuthServiceTest {
                 .expiryDate(java.time.LocalDateTime.now().plusMinutes(20))
                 .build();
 
+        token.setId("legacy");
         when(passwordResetTokenRepository.findByToken("valid-token")).thenReturn(Optional.of(token));
+        when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
+        when(passwordResetTokenRepository.claim("legacy")).thenReturn(1);
         when(passwordEncoder.encode("newPassword123")).thenReturn("newEnc");
 
         com.taskcenter.dto.ResetPasswordRequest req = new com.taskcenter.dto.ResetPasswordRequest();
@@ -182,8 +156,10 @@ class AuthServiceTest {
 
         assertThat(user.getPassword()).isEqualTo("newEnc");
         assertThat(token.isUsed()).isTrue();
-        verify(userRepository).save(user);
-        verify(passwordResetTokenRepository).save(token);
+        assertThat(user.getAuthCredentialsConfigured()).isTrue();
+        verify(passwordResetTokenRepository).invalidateForUser("u1");
+        verify(sessions).revokeAllAndForgetDevices(user);
+        verify(refreshTokenRepository).deleteByUserId("u1");
     }
 
     @Test

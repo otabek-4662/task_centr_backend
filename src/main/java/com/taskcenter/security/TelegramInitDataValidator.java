@@ -34,11 +34,17 @@ public class TelegramInitDataValidator {
         if (initData == null || initData.isBlank()) return Optional.empty();
 
         Map<String, String> params = new TreeMap<>();
-        for (String pair : initData.split("&")) {
-            int i = pair.indexOf('=');
-            if (i < 0) continue;
-            params.put(URLDecoder.decode(pair.substring(0, i), UTF_8),
-                       URLDecoder.decode(pair.substring(i + 1), UTF_8));
+        try {
+            for (String pair : initData.split("&")) {
+                int i = pair.indexOf('=');
+                if (i <= 0) return Optional.empty();
+                String key = URLDecoder.decode(pair.substring(0, i), UTF_8);
+                String value = URLDecoder.decode(pair.substring(i + 1), UTF_8);
+                if (!key.matches("[a-zA-Z0-9_]+") || value.contains("\n") || value.contains("\r")
+                        || params.putIfAbsent(key, value) != null) return Optional.empty();
+            }
+        } catch (IllegalArgumentException malformed) {
+            return Optional.empty();
         }
 
         String hash = params.remove("hash");

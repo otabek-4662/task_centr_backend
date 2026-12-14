@@ -42,7 +42,7 @@ public class AttachmentDto {
     private LocalDateTime createdAt;
 
     public static AttachmentDto fromEntity(Attachment a) {
-        String uploaderName = a.getUploader() != null ? a.getUploader().getName() : null;
+        String uploaderName = a.getUploader() != null ? a.getUploader().getName() : com.taskcenter.model.User.DELETED_NAME;
         return AttachmentDto.builder()
                 .id(a.getId())
                 .taskId(a.getTaskId())

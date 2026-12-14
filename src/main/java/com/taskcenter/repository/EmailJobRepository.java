@@ -48,4 +48,20 @@ public interface EmailJobRepository extends JpaRepository<EmailJob, String> {
             @Param("threshold") LocalDateTime threshold,
             @Param("now") LocalDateTime now
     );
+
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE EmailJob j SET j.status=:status, j.sentAt=:sentAt, j.lastError=:error, " +
+            "j.templateData='{}', j.updatedAt=:now WHERE j.id=:id AND j.attempts=:attempts " +
+            "AND j.status=com.taskcenter.model.EmailJobStatus.PROCESSING")
+    int finishGmailChallenge(@Param("id") String id, @Param("attempts") int attempts,
+            @Param("status") EmailJobStatus status, @Param("sentAt") LocalDateTime sentAt,
+            @Param("error") String error, @Param("now") LocalDateTime now);
+
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE EmailJob j SET j.templateData='{}' WHERE j.templateName='email/gmail_verification' " +
+            "AND j.status IN (com.taskcenter.model.EmailJobStatus.SENT, com.taskcenter.model.EmailJobStatus.FAILED) " +
+            "AND j.templateData <> '{}'")
+    int clearTerminalGmailPayloads();
 }

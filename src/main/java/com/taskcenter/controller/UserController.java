@@ -123,7 +123,7 @@ public class UserController {
             @NotBlank String initData) {}
 
     @Operation(operationId = "linkTelegram", summary = "Mini App orqali Telegram akkauntni ulash",
-            description = "So'rov tanasida imzolangan initData yuboring. Telegram hisobi boshqa foydalanuvchiga ulangan bo'lsa, 409 qaytadi.")
+            description = "So'rov tanasida imzolangan initData yuboring. Uchta joy band yoki akkaunt boshqa Telegram'ga ulangan bo'lsa, 409 qaytadi.")
     @PostMapping("/users/me/telegram")
     public ApiResponse<UserDto> linkTelegramViaMiniApp(
             @AuthenticationPrincipal User currentUser,

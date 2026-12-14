@@ -93,7 +93,7 @@ class TelegramBotServiceTest {
                 webSocketNotifier,
                 "https://test.url",
                 invitationRepository,
-                memberRepository
+                memberRepository, null, telegramAccounts
         ));
 
         try {
@@ -105,6 +105,16 @@ class TelegramBotServiceTest {
         }
     }
 
+    @Mock
+    private TelegramAccounts telegramAccounts;
+
+    private org.telegram.telegrambots.meta.api.objects.User sender(long id) {
+        var sender = new org.telegram.telegrambots.meta.api.objects.User();
+        sender.setId(id);
+        sender.setIsBot(false);
+        return sender;
+    }
+
     @Test
     void onUpdateReceived_start_expiredToken_fails() throws Exception {
         Update update = new Update();
@@ -114,6 +124,7 @@ class TelegramBotServiceTest {
         when(message.getChat()).thenReturn(chat);
         when(message.hasText()).thenReturn(true);
         when(message.getText()).thenReturn("/start EXPIRED_TOKEN");
+        when(message.getFrom()).thenReturn(sender(12345L));
         when(message.getChatId()).thenReturn(12345L);
         update.setMessage(message);
 
@@ -123,7 +134,7 @@ class TelegramBotServiceTest {
                 .telegramLinkTokenExpiresAt(LocalDateTime.now().minusMinutes(5)) // muddati o'tgan
                 .build();
 
-        when(userRepository.findByTelegramLinkToken("EXPIRED_TOKEN")).thenReturn(Optional.of(user));
+        when(telegramAccounts.redeem(eq("EXPIRED_TOKEN"), any())).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED));
 
         telegramBotService.onUpdateReceived(update);
 
@@ -143,10 +154,11 @@ class TelegramBotServiceTest {
         when(message.getChat()).thenReturn(chat);
         when(message.hasText()).thenReturn(true);
         when(message.getText()).thenReturn("/start BAD_TOKEN");
+        when(message.getFrom()).thenReturn(sender(999L));
         when(message.getChatId()).thenReturn(999L);
         update.setMessage(message);
 
-        when(userRepository.findByTelegramLinkToken("BAD_TOKEN")).thenReturn(Optional.empty());
+        when(telegramAccounts.redeem(eq("BAD_TOKEN"), any())).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED));
 
         for (int i = 0; i < 6; i++) {
             telegramBotService.onUpdateReceived(update);
@@ -209,11 +221,8 @@ class TelegramBotServiceTest {
     }
 
     @Test
-    void sendMessage_403Error_clearsChatId() throws Exception {
+    void sendMessage_403Error_preservesIdentity() throws Exception {
         Long chatId = 123L;
-        User user = User.builder().id("u1").telegramChatId(chatId).build();
-        when(userRepository.findByTelegramChatId(chatId)).thenReturn(Optional.of(user));
-
         TelegramApiRequestException exception = 
                 new TelegramApiRequestException("Forbidden: bot was blocked by the user");
         
@@ -221,7 +230,7 @@ class TelegramBotServiceTest {
 
         telegramBotService.sendMessage(chatId, "Hello");
 
-        verify(userRepository).save(argThat(u -> u.getTelegramChatId() == null));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -1238,7 +1247,7 @@ class TelegramBotServiceTest {
                 "dummy", "dummy", userRepository, taskRepository, columnRepository,
                 workspaceRepository, authorizationService, taskExecutor, customClock,
                 activityService, telegramNotificationService, telegramReminderLogRepository,
-                webSocketNotifier, "https://test.url"
+                webSocketNotifier, "https://test.url", null, null, null, telegramAccounts
         ));
         
         try {
@@ -1993,6 +2002,7 @@ class TelegramBotServiceTest {
         when(message.getChat()).thenReturn(chat);
         when(message.hasText()).thenReturn(true);
         when(message.getText()).thenReturn("/start VALID_TOKEN");
+        when(message.getFrom()).thenReturn(sender(1002L));
         when(message.getChatId()).thenReturn(1002L);
         update.setMessage(message);
 
@@ -2003,20 +2013,12 @@ class TelegramBotServiceTest {
                 .telegramChatId(1001L) // old chat
                 .build();
 
-        when(userRepository.findByTelegramLinkToken("VALID_TOKEN")).thenReturn(Optional.of(user));
-        when(userRepository.findByTelegramChatId(1002L)).thenReturn(Optional.empty());
+        when(telegramAccounts.redeem(eq("VALID_TOKEN"), any())).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT));
 
         telegramBotService.onUpdateReceived(update);
 
-        verify(userRepository).save(user);
-        assertThat(user.getTelegramChatId()).isEqualTo(1002L);
-
-        ArgumentCaptor<SendMessage> captor = ArgumentCaptor.forClass(SendMessage.class);
-        verify(telegramBotService, atLeastOnce()).execute(captor.capture());
-        
-        boolean notifiedOldChat = captor.getAllValues().stream()
-                .anyMatch(sm -> "1001".equals(sm.getChatId()) && sm.getText().contains("Akkauntingiz boshqa Telegram'ga ulandi."));
-        assertThat(notifiedOldChat).isTrue();
+        verify(userRepository, never()).save(any());
+        assertThat(user.getTelegramChatId()).isEqualTo(1001L);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.taskcenter.security;
 
 import com.taskcenter.model.User;
+import static com.taskcenter.base.SessionFixture.activeSessions;
 import com.taskcenter.repository.UserRepository;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class JwtAuthenticationFilterTest {
 
+
     @Mock
     private JwtTokenProvider tokenProvider;
     @Mock
@@ -33,7 +35,7 @@ class JwtAuthenticationFilterTest {
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthenticationFilter(tokenProvider, userRepository);
+        filter = new JwtAuthenticationFilter(tokenProvider, userRepository, activeSessions());
         SecurityContextHolder.clearContext();
     }
 

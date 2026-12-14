@@ -14,8 +14,6 @@ public interface AdminService {
 
     AdminUserDto updateUserRole(String userId, AdminUserRoleRequest request);
 
-    void deleteUser(String userId);
-
     Page<AdminWorkspaceDto> getWorkspaces(String search, Pageable pageable);
 
     void deleteWorkspace(String workspaceId);

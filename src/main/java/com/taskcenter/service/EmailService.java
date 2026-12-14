@@ -51,6 +51,9 @@ public class EmailService {
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GmailChallengeDelivery gmailChallengeDelivery;
+
     @Value("${spring.mail.username:${MAIL_USERNAME:}}")
     private String fromEmail;
 
@@ -364,6 +367,7 @@ public class EmailService {
                 );
             }
             if (recovered > 0) {
+                emailJobRepository.clearTerminalGmailPayloads();
                 log.warn("{} ta PROCESSING da qolib ketgan (stuck) email job qayta tiklandi (PENDING yoki FAILED)", recovered);
             }
         } catch (Exception e) {
@@ -388,6 +392,11 @@ public class EmailService {
 
     public void processSingleJob(EmailJob job) {
         if (job == null) {
+            return;
+        }
+
+        if (GmailChallengeService.TEMPLATE.equals(job.getTemplateName()) || AuthMail.WELCOME.equals(job.getTemplateName())) {
+            processGmailChallenge(job);
             return;
         }
 
@@ -473,6 +482,53 @@ public class EmailService {
             log.error("Email yuborishda xatolik yuz berdi (Job ID: {}): {}", job.getId(), e.getMessage());
             job.setLastError(e.getMessage());
             handleJobFailureAndSave(job, invitationId, e.getMessage());
+        }
+    }
+
+    private void processGmailChallenge(EmailJob job) {
+        if (!claimJobForProcessing(job)) return;
+        String error = "GMAIL_DELIVERY_FAILED";
+        boolean sent = false;
+        try {
+            GmailChallengeDelivery.Message message = gmailChallengeDelivery == null
+                    ? null : gmailChallengeDelivery.prepare(job);
+            if (message == null) {
+                error = "GMAIL_CHALLENGE_INACTIVE";
+            } else if (brevoApiKey == null || brevoApiKey.isBlank() || resolveSenderEmail() == null) {
+                error = "GMAIL_BREVO_NOT_CONFIGURED";
+            } else {
+                Map<String, Object> body = Map.of(
+                        "sender", Map.of("name", "Choylashamiz", "email", resolveSenderEmail()),
+                        "to", List.of(Map.of("email", job.getToEmail())),
+                        "subject", message.subject(), "htmlContent", message.html());
+                HttpHeaders headers = new HttpHeaders();
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.set("api-key", brevoApiKey);
+                var response = restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email",
+                        new HttpEntity<>(body, headers), String.class);
+                var messageId = objectMapper.readTree(response.getBody()).path("messageId");
+                sent = response.getStatusCode().is2xxSuccessful() && messageId.isTextual()
+                        && !messageId.asText().isBlank();
+                if (!sent) error = "GMAIL_BREVO_UNCONFIRMED";
+            }
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            error = "GMAIL_BREVO_HTTP_" + e.getStatusCode().value();
+        } catch (Exception e) {
+            // Exception bodies can contain verification secrets or recipient addresses.
+            error = "GMAIL_DELIVERY_FAILED";
+        }
+        EmailJobStatus finalStatus = sent ? EmailJobStatus.SENT : EmailJobStatus.FAILED;
+        LocalDateTime sentAt = sent ? LocalDateTime.now() : null;
+        String finalError = sent ? null : error;
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(tx -> emailJobRepository.finishGmailChallenge(
+                    job.getId(), job.getAttempts(), finalStatus, sentAt, finalError, LocalDateTime.now()));
+        } else {
+            job.setStatus(finalStatus);
+            job.setSentAt(sentAt);
+            job.setLastError(finalError);
+            job.setTemplateData("{}");
+            emailJobRepository.save(job);
         }
     }
 

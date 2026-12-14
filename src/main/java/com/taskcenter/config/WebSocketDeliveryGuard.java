@@ -1,6 +1,8 @@
 package com.taskcenter.config;
 
 import com.taskcenter.model.User;
+import com.taskcenter.service.AuthSessionService;
+import java.util.UUID;
 import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.service.PlatformControlService;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,18 +28,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
 
     private final UserRepository userRepository;
+    private final AuthSessionService sessions;
     private final PlatformControlService controls;
     private final Map<String, Account> accountBySession = new ConcurrentHashMap<>();
 
-    private record Account(String id, long authEpoch) {}
-
-    public WebSocketDeliveryGuard(UserRepository userRepository) {
-        this(userRepository, null);
-    }
+    private record Account(String id, long authEpoch, Instant legacyAccessExpiresAt, UUID authSession) {}
 
     @org.springframework.beans.factory.annotation.Autowired
-    public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls) {
+    public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls, AuthSessionService sessions) {
         this.userRepository = userRepository;
+        this.sessions = sessions;
         this.controls = controls;
     }
 
@@ -46,7 +47,11 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
         String sessionId = SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders());
         if (sessionId != null && event.getUser() instanceof Authentication authentication
                 && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User user) {
-            accountBySession.put(sessionId, new Account(user.getId(), user.getAuthEpoch()));
+            Instant legacyAccessExpiresAt = authentication instanceof WebSocketAuthInterceptor.StompAccountAuthentication stomp
+                    ? stomp.legacyAccessExpiresAt() : null;
+            UUID id = authentication instanceof WebSocketAuthInterceptor.StompAccountAuthentication stomp
+                    ? stomp.sessionId : null;
+            accountBySession.put(sessionId, new Account(user.getId(), user.getAuthEpoch(), legacyAccessExpiresAt, id));
         }
     }
 
@@ -70,10 +75,11 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
             return null;
         }
         // An existing subscription can receive data without another inbound STOMP frame.
-        if (!userRepository.existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.id(), account.authEpoch())) {
+        User user = userRepository.findById(account.id()).filter(User::canAuthenticate).orElse(null);
+        if (user == null || user.getAuthEpoch() != account.authEpoch() || !sessions.active(user, account.authSession(), false)) {
             accountBySession.remove(sessionId, account);
             return null;
         }
-        return message;
+        return user.needsVerifiedChannelForSession(account.legacyAccessExpiresAt()) ? null : message;
     }
 }

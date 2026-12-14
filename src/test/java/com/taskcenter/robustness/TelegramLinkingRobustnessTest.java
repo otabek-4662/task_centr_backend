@@ -23,7 +23,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -57,7 +56,7 @@ public class TelegramLinkingRobustnessTest {
     private String createTestUser(String username) throws Exception {
         String body = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + username + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + username + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.data.token");
@@ -80,6 +79,10 @@ public class TelegramLinkingRobustnessTest {
         chat.setId(chatId);
         chat.setType("private");
         message.setChat(chat);
+        var sender = new org.telegram.telegrambots.meta.api.objects.User();
+        sender.setId(chatId);
+        sender.setIsBot(false);
+        message.setFrom(sender);
         message.setText("/start " + token);
         update.setMessage(message);
         botService.onUpdateReceived(update);
@@ -88,7 +91,7 @@ public class TelegramLinkingRobustnessTest {
     }
 
     @Test
-    void sameTelegramIdCannotBeLinkedToTwoAccounts() throws Exception {
+    void sameTelegramIdCanBeLinkedToThreeAccounts() throws Exception {
         String jwt1 = createTestUser("user1_tg");
         String jwt2 = createTestUser("user2_tg");
 
@@ -98,9 +101,14 @@ public class TelegramLinkingRobustnessTest {
         String linkToken2 = getLinkToken(jwt2);
         simulateTelegramStart(7777777L, linkToken2);
 
-        // Expectation: user2 should NOT be linked to 7777777L because it's already linked to user1.
-        User user2 = userRepository.findByName("user2_tg").get();
-        assertNull(user2.getTelegramChatId());
+        String jwt3 = createTestUser("user3_alt");
+        simulateTelegramStart(7777777L, getLinkToken(jwt3));
+        String jwt4 = createTestUser("user4_alt");
+        simulateTelegramStart(7777777L, getLinkToken(jwt4));
+
+        assertEquals(7777777L, userRepository.findByName("user2_tg").orElseThrow().getTelegramChatId());
+        assertEquals(7777777L, userRepository.findByName("user3_alt").orElseThrow().getTelegramChatId());
+        assertNull(userRepository.findByName("user4_alt").orElseThrow().getTelegramChatId());
     }
 
     @Test
@@ -124,7 +132,7 @@ public class TelegramLinkingRobustnessTest {
         
         // Manually expire it in DB
         User user = userRepository.findByName("user4_tg").get();
-        user.setTelegramLinkTokenExpiresAt(LocalDateTime.now().minusMinutes(10));
+        user.setTelegramLinkTokenExpiresAt(com.taskcenter.util.AppTime.nowUtc().minusMinutes(10));
         userRepository.save(user);
 
         simulateTelegramStart(9999999L, linkToken);

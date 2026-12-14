@@ -1,6 +1,8 @@
 package com.taskcenter.security;
 
 import com.taskcenter.model.User;
+import com.taskcenter.service.AuthSessionService;
+import java.util.UUID;
 import com.taskcenter.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -27,10 +29,13 @@ import java.util.ArrayList;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    static final String CHANNEL_REQUIRED_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".channelRequired";
+
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtTokenProvider tokenProvider;
     private final UserRepository userRepository;
+    private final AuthSessionService sessions;
 
     @Value("${SUPER_ADMIN_USER_ID:}")
     private String superAdminUserId;
@@ -39,9 +44,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private String globalWorkspaceAdminUserId;
 
     public JwtAuthenticationFilter(JwtTokenProvider tokenProvider,
-                                   UserRepository userRepository) {
+                                   UserRepository userRepository, AuthSessionService sessions) {
         this.tokenProvider = tokenProvider;
         this.userRepository = userRepository;
+        this.sessions = sessions;
     }
 
     @Override
@@ -55,18 +61,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String userId = tokenProvider.getUserIdFromJWT(jwt);
                 User user = userRepository.findById(userId).filter(User::canAuthenticate).orElse(null);
                 if (user != null && (user.getAuthEpoch() == 0 || tokenProvider.matchesAuthEpoch(jwt, user))) {
-                    var authorities = new ArrayList<GrantedAuthority>(user.getAuthorities());
-                    if (userId.equals(superAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
-                    }
-                    if (userId.equals(globalWorkspaceAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_GLOBAL_WORKSPACE_ADMIN"));
-                    }
-                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                            user, null, authorities);
-                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                    authenticateAccessToken(jwt, user, request);
                 }
             }
         } catch (ExpiredJwtException ex) {
@@ -81,6 +76,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticateAccessToken(String jwt, User user, HttpServletRequest request) {
+        if (tokenProvider.isChannelLinkToken(jwt) || (user.needsVerifiedChannel()
+                && user.needsVerifiedChannelForSession(tokenProvider.legacyAccessExpiresAt(jwt)))) {
+            request.setAttribute(CHANNEL_REQUIRED_ATTRIBUTE, true);
+            return;
+        }
+
+        UUID sessionId = tokenProvider.sessionId(jwt);
+        if (!sessions.active(user, sessionId, true)) return;
+        request.setAttribute(AuthSessionService.CURRENT, sessionId);
+
+        var authorities = new ArrayList<GrantedAuthority>(user.getAuthorities());
+        if (user.getId().equals(superAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+        }
+        if (user.getId().equals(globalWorkspaceAdminUserId) && tokenProvider.isPasswordAuthenticated(jwt)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_GLOBAL_WORKSPACE_ADMIN"));
+        }
+        var authentication = new UsernamePasswordAuthenticationToken(user, null, authorities);
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {

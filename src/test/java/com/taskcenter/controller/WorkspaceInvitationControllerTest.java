@@ -162,7 +162,7 @@ class WorkspaceInvitationControllerTest {
     private String registerForInvite(String name, String inviteToken) throws Exception {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(Map.of(
-                                "name", name, "password", "registration-test-password", "inviteToken", inviteToken))))
+                                "name", name, "password", "Registration-test-password1", "inviteToken", inviteToken))))
                 .andExpect(status().isCreated());
         return userRepository.findByName(name).orElseThrow().getId();
     }

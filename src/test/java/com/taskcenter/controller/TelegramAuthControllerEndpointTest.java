@@ -1,5 +1,6 @@
 package com.taskcenter.controller;
 
+import com.taskcenter.base.AuthPostgresTest;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,10 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         "telegram.bot.token=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ",
-        "telegram.miniapp.max-age-sec=86400"
+        "telegram.miniapp.max-age-sec=86400",
+        "app.auth.gmail.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 })
 @Transactional
-class TelegramAuthControllerEndpointTest {
+class TelegramAuthControllerEndpointTest extends AuthPostgresTest {
 
     private static final String BOT_TOKEN = "123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ";
 
@@ -44,6 +46,9 @@ class TelegramAuthControllerEndpointTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.taskcenter.service.TelegramNotificationService messages;
 
     private User testUser;
     private long telegramChatId;
@@ -85,6 +90,26 @@ class TelegramAuthControllerEndpointTest {
         }
     }
 
+    private jakarta.servlet.http.Cookie verifiedDevice(String initData) throws Exception {
+        var pending = mvc.perform(post("/api/v2/auth/telegram/mini-app")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"initData\":\"" + initData + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.nextAction").value("VERIFY_DEVICE"))
+                .andExpect(jsonPath("$.data.token").doesNotExist()).andReturn().getResponse();
+        String id = com.jayway.jsonpath.JsonPath.read(pending.getContentAsString(), "$.data.flowId");
+        var flow = pending.getCookie("__Host-login-" + id);
+        String path = "/api/v2/auth/login/" + id;
+        mvc.perform(post(path + "/send").cookie(flow).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"channel\":\"TELEGRAM\",\"method\":\"CODE\"}")).andExpect(status().isAccepted());
+        var message = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(messages).sendMessage(org.mockito.Mockito.eq(telegramChatId), message.capture());
+        String code = message.getValue().split("<code>")[1].substring(0, 6);
+        var result = mvc.perform(post(path + "/verify").cookie(flow).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"proof\":\"" + code + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.user.id").value(testUser.getId()))
+                .andReturn().getResponse();
+        return com.taskcenter.base.SessionFixture.device(result);
+    }
+
     @Test
     @DisplayName("POST /api/auth/telegram: haqiqiy initData bilan token olinadi (200)")
     void testTelegramLogin_success_returnsTokenAndUser() throws Exception {
@@ -94,7 +119,10 @@ class TelegramAuthControllerEndpointTest {
         params.put("user", "{\"id\":" + telegramChatId + ",\"first_name\":\"Telegram\",\"username\":\"tguser\"}");
         String validInitData = generateInitData(params, BOT_TOKEN);
 
-        mvc.perform(post("/api/auth/telegram")
+        mvc.perform(post("/api/auth/telegram").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"initData\":\"" + validInitData + "\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("AUTH_DEVICE_REQUIRED"));
+        mvc.perform(post("/api/auth/telegram").cookie(verifiedDevice(validInitData))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"initData\":\"" + validInitData + "\"}"))
                 .andExpect(status().isOk())
@@ -187,7 +215,7 @@ class TelegramAuthControllerEndpointTest {
         params.put("user", "{\"id\":" + telegramChatId + ",\"first_name\":\"Telegram\"}");
         String validInitData = generateInitData(params, BOT_TOKEN);
 
-        mvc.perform(post("/api/v1/auth/telegram")
+        mvc.perform(post("/api/v1/auth/telegram").cookie(verifiedDevice(validInitData))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"initData\":\"" + validInitData + "\"}"))
                 .andExpect(status().isOk())
@@ -204,7 +232,9 @@ class TelegramAuthControllerEndpointTest {
         params.put("user", "{\"id\":" + telegramChatId + ",\"first_name\":\"Telegram\"}");
         String validInitData = generateInitData(params, BOT_TOKEN);
 
-        mvc.perform(get("/api/users/me/tasks")
+        mvc.perform(get("/api/users/me/tasks").header("X-Telegram-Init-Data", validInitData))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me/tasks").cookie(verifiedDevice(validInitData))
                         .header("X-Telegram-Init-Data", validInitData))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));

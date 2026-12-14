@@ -56,7 +56,7 @@ public class JwtRobustnessTest {
     private String register(String username) throws Exception {
         return mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + username + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + username + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
     }

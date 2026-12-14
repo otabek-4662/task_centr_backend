@@ -4,9 +4,14 @@ import com.taskcenter.dto.ApiResponse;
 import com.taskcenter.dto.TaskActivityDto;
 import com.taskcenter.dto.admin.*;
 import com.taskcenter.service.AdminService;
+import com.taskcenter.service.AccountLifecycleService;
+import com.taskcenter.service.EmailDeliveryReport;
+import jakarta.validation.constraints.NotEmpty;
+import com.taskcenter.service.NotificationService;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import com.taskcenter.service.PlatformControlService;
 import com.taskcenter.model.User;
-import com.taskcenter.exception.ForbiddenException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +28,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -33,6 +39,9 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AccountLifecycleService accounts;
+    private final EmailDeliveryReport delivery;
+    private final NotificationService notifications;
     private final PlatformControlService controls;
 
     @GetMapping("/dashboard")
@@ -61,13 +70,35 @@ public class AdminController {
     }
 
     @DeleteMapping("/users/{userId}")
-    @Transactional
-    @Operation(summary = "Foydalanuvchini o'chirish", description = "Foydalanuvchini soft-delete qiladi")
+    @Operation(summary = "Foydalanuvchini o'chirish", description = "Faol ish maydoni egasi uchun delete-with-transfer talab qilinadi. Tiklash muddati 7 kun.")
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable String userId, @AuthenticationPrincipal User actor) {
-        if (actor.getId().equals(userId)) throw new ForbiddenException("O‘z hisobingizni o‘chira olmaysiz");
-        adminService.deleteUser(userId);
-        controls.record(actor, "USER_DELETED", userId);
+        accounts.delete(userId, Map.of(), actor);
         return ResponseEntity.ok(ApiResponse.success("Foydalanuvchi o'chirildi", null));
+    }
+
+    public record OwnershipTransfer(
+            @NotEmpty Map<@NotBlank @Size(max = 255) String, @NotBlank @Size(max = 255) String> owners) {}
+
+    @PostMapping("/users/{userId}/delete-with-transfer")
+    @Operation(summary = "Akkauntni o‘chirish va ish maydonlarini yangi egalarga topshirish",
+            description = "owners ichida har bir faol ish maydoni ID’siga yangi faol egasining ID’si beriladi.")
+    public ApiResponse<Void> transferAndDelete(@PathVariable String userId,
+            @Valid @RequestBody OwnershipTransfer request, @AuthenticationPrincipal User actor) {
+        accounts.delete(userId, request.owners(), actor);
+        return ApiResponse.success("ok", null);
+    }
+
+    @PostMapping("/users/{userId}/restore")
+    @Operation(summary = "O‘chirilgan akkauntni 7 kun ichida tiklash")
+    public ApiResponse<Void> restore(@PathVariable String userId, @AuthenticationPrincipal User actor) {
+        accounts.restore(userId, actor);
+        return ApiResponse.success("ok", null);
+    }
+
+    @GetMapping("/email-delivery")
+    @Operation(summary = "Navbatdagi barcha xatlar soni, holatlari va xavfsiz xato kodlari")
+    public ApiResponse<EmailDeliveryReport.DeliverySummary> emailDelivery() {
+        return ApiResponse.success("ok", delivery.summary());
     }
 
     @GetMapping("/workspaces")
@@ -92,6 +123,22 @@ public class AdminController {
     public ResponseEntity<ApiResponse<Page<TaskActivityDto>>> getAuditLogs(
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Platforma audit jurnali", adminService.getAuditLogs(pageable)));
+    }
+
+    public record AppBroadcastRequest(
+            @NotBlank @Size(max = 120) String title,
+            @NotBlank @Size(max = 2000) String message) {}
+
+    public record AppBroadcastResult(int recipients) {}
+
+    @PostMapping("/notifications/broadcast")
+    @Transactional
+    @Operation(summary = "Barcha faol akkauntlarga ilova ichida xabarnoma yuborish")
+    public ResponseEntity<ApiResponse<AppBroadcastResult>> broadcastAppNotification(
+            @Valid @RequestBody AppBroadcastRequest request, @AuthenticationPrincipal User actor) {
+        int recipients = notifications.broadcastToActiveUsers(request.title().strip(), request.message().strip());
+        controls.record(actor, "APP_BROADCAST_SENT", Integer.toString(recipients));
+        return ResponseEntity.ok(ApiResponse.success("ok", new AppBroadcastResult(recipients)));
     }
 
     @PostMapping("/telegram/broadcast")

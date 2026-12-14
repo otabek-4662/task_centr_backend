@@ -56,6 +56,9 @@ class UserServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private TelegramAccounts telegramAccounts;
+
     @InjectMocks
     private UserService userService;
 
@@ -114,7 +117,7 @@ class UserServiceTest {
     @Test
     void changePassword_success() {
         User user = User.builder().id("u1").name("user1").password("encodedOld").build();
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("OldPassword123", "encodedOld")).thenReturn(true);
         when(passwordEncoder.encode("NewPassword123")).thenReturn("encodedNew");
 
@@ -131,7 +134,7 @@ class UserServiceTest {
     @Test
     void changePassword_wrongOldPasswordThrowsBadRequest() {
         User user = User.builder().id("u1").name("user1").password("encodedOld").build();
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("WrongOld", "encodedOld")).thenReturn(false);
 
         ChangePasswordRequest request = new ChangePasswordRequest();
@@ -146,7 +149,7 @@ class UserServiceTest {
     @Test
     void changePassword_samePasswordThrowsBadRequest() {
         User user = User.builder().id("u1").name("user1").password("encodedOld").build();
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("SamePass123", "encodedOld")).thenReturn(true);
 
         ChangePasswordRequest request = new ChangePasswordRequest();
@@ -185,9 +188,9 @@ class UserServiceTest {
         when(userRepository.findById("u1")).thenReturn(Optional.of(dbUser));
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
-        java.time.LocalDateTime before = java.time.LocalDateTime.now();
+        java.time.LocalDateTime before = com.taskcenter.util.AppTime.nowUtc();
         userService.generateTelegramLinkToken(user);
-        java.time.LocalDateTime after = java.time.LocalDateTime.now();
+        java.time.LocalDateTime after = com.taskcenter.util.AppTime.nowUtc();
 
         // Token muddati qo'yilgan bo'lishi va 14-16 daqiqa orasida bo'lishi kerak
         assertThat(dbUser.getTelegramLinkTokenExpiresAt())
@@ -263,16 +266,8 @@ class UserServiceTest {
                 .telegramLinkToken("ABCD1234")
                 .telegramLinkTokenExpiresAt(java.time.LocalDateTime.now().plusMinutes(5))
                 .build();
-        when(userRepository.findById("u1")).thenReturn(Optional.of(dbUser));
-        when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
-
         userService.unlinkTelegram(current);
-
-        assertThat(dbUser.getTelegramChatId()).isNull();
-        assertThat(dbUser.getTelegramLinkToken()).isNull();
-        assertThat(dbUser.getTelegramLinkTokenExpiresAt()).isNull();
-        verify(userRepository).findById("u1");
-        verify(userRepository).save(dbUser);
+        verify(telegramAccounts).unlink("u1", null);
     }
 
     @Test
@@ -287,14 +282,12 @@ class UserServiceTest {
         when(initDataValidator.validate("valid")).thenReturn(Optional.of(Map.of("user", "{}")));
         JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"id\":12345}");
         when(objectMapper.readTree("{}")).thenReturn(node);
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
-        when(userRepository.findByTelegramChatId(12345L)).thenReturn(Optional.empty());
+        when(telegramAccounts.link("u1", new com.taskcenter.security.TelegramProfile(12345, null, null, null)))
+                .thenReturn(User.builder().id("u1").name("tester").telegramChatId(12345L).build());
 
         UserDto dto = userService.linkTelegramViaInitData(user, "valid");
         
         assertThat(dto.getTelegramLinked()).isTrue();
-        assertThat(user.getTelegramChatId()).isEqualTo(12345L);
-        verify(userRepository).save(user);
         verify(eventPublisher).publishEvent(any(TelegramMessageEvent.class));
     }
 
@@ -314,14 +307,11 @@ class UserServiceTest {
         when(initDataValidator.validate("valid")).thenReturn(Optional.of(Map.of("user", "{}")));
         JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"id\":12345}");
         when(objectMapper.readTree("{}")).thenReturn(node);
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
-        
-        User otherUser = User.builder().id("u2").name("other").build();
-        when(userRepository.findByTelegramChatId(12345L)).thenReturn(Optional.of(otherUser));
-        
+        when(telegramAccounts.link(org.mockito.ArgumentMatchers.eq("u1"), any()))
+                .thenThrow(new ConflictException("Telegram uchun 3 ta akkaunt chegarasi"));
         assertThatThrownBy(() -> userService.linkTelegramViaInitData(user, "valid"))
                 .isInstanceOf(ConflictException.class)
-                .hasMessageContaining("Bu Telegram boshqa akkauntga ulangan");
+                .hasMessageContaining("Telegram uchun 3 ta akkaunt chegarasi");
     }
 
     @Test
@@ -330,7 +320,7 @@ class UserServiceTest {
         when(initDataValidator.validate("valid")).thenReturn(Optional.of(Map.of("user", "{}")));
         JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"id\":12345}");
         when(objectMapper.readTree("{}")).thenReturn(node);
-        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(telegramAccounts.link(org.mockito.ArgumentMatchers.eq("u1"), any())).thenReturn(user);
         
         UserDto dto = userService.linkTelegramViaInitData(user, "valid");
         assertThat(dto.getTelegramLinked()).isTrue();

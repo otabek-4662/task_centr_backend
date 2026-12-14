@@ -61,6 +61,8 @@ class ReportControllerTest {
     @BeforeEach
     void setUp() {
         testUser = userRepository.findByName("elshod").orElseThrow();
+        testUser.setAuthTrialExpiresAt(testUser.getCreatedAt().plusHours(24));
+        userRepository.saveAndFlush(testUser);
         org.springframework.security.authentication.UsernamePasswordAuthenticationToken auth = 
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(testUser, null, testUser.getAuthorities());
         userToken = "Bearer " + jwtTokenProvider.generateToken(auth);

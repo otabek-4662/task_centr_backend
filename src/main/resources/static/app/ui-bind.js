@@ -12,6 +12,12 @@
   }
 
   document.addEventListener('click', function (e) {
+    const action = e.composedPath().find(node => node.dataset?.action === 'auth-flow');
+    if (action) {
+      e.preventDefault();
+      window.authFlow.action(action.dataset.step, action.dataset.index);
+      return;
+    }
     var el = e.target.closest('[data-action]');
     if (!el) return;
     switch (el.dataset.action) {
@@ -41,6 +47,10 @@
         break;
       case 'set-dev-role':
         call('setDevRole', el.dataset.role);
+        break;
+      case 'add-telegram-account':
+      case 'switch-telegram-account':
+        call('changeTelegramAccount', el.dataset.action === 'add-telegram-account', el);
         break;
       case 'save-profile':
         call('saveProfileData');
@@ -164,6 +174,9 @@
       case 'admin-audit-refresh':
         call('loadAdminAuditLogs');
         break;
+      case 'admin-send-app-broadcast':
+        call('sendAdminAppBroadcast');
+        break;
       case 'admin-send-broadcast':
         call('sendAdminBroadcast');
         break;
@@ -234,6 +247,13 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    if (e.composedPath()[0]?.matches?.('[data-auth-field]')) {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        window.authFlow.action('submit');
+      }
+      return;
+    }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('#eclipse-piyola, #sidebar-user, #header-profile-btn')) {
       e.preventDefault();
       e.target.click();

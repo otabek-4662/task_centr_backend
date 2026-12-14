@@ -370,25 +370,6 @@ async function refreshAuthToken() {
       }
     }
 
-    if (isTma) {
-      try {
-        const authRes = await fetch(API + '/api/auth/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ initData: tg.initData })
-        });
-        if (authRes.ok) {
-          const data = await authRes.json();
-          token = data?.data?.token || data?.token;
-          refreshToken = data?.data?.refreshToken || data?.refreshToken || refreshToken;
-          try {
-            if (token) localStorage.setItem('tc_token', token);
-            if (refreshToken) localStorage.setItem('tc_refresh_token', refreshToken);
-          } catch (e) {}
-          return token;
-        }
-      } catch (e) {}
-    }
     throw new Error('AUTH_FATAL');
   })().finally(() => {
     refreshPromise = null;
@@ -480,23 +461,41 @@ const endpoints = {
   backlog: (ws) => `/api/workspaces/${ws}/backlog?size=100`,
 };
 
-// ===== Startup & Authentication (Works on Desktop + Mobile + Telegram Mini App) =====
+
+const telegramAuth = '/api/v2/auth/telegram';
+
+function storeTelegramSession(session) {
+  token = session.token;
+  refreshToken = session.refreshToken;
+  localStorage.setItem('tc_token', token);
+  localStorage.setItem('tc_refresh_token', refreshToken);
+}
+
+function telegramSession(result) {
+  if (result.token) return result;
+  authFlow.accept(result);
+  throw new Error('AUTH');
+}
+
+async function miniAppLogin() {
+  const result = await api(telegramAuth + '/mini-app', {
+    method: 'POST', body: JSON.stringify({ initData: tg.initData })
+  }, false);
+  const flow = result.data;
+  return telegramSession(flow);
+}
+
 async function initCore() {
-  // 1. Try Telegram WebApp auth if inside Telegram Mini App and (no valid session or token is expired/near-expiry)
-  if (isTma && (!token || isTokenExpiredOrNear(token))) {
+  if (location.hash === '#telegramLogin') {
+    history.replaceState(null, '', location.pathname + location.search);
+    const result = await api(telegramAuth + '/options', {}, false);
+    storeTelegramSession(telegramSession(result.data));
+  } else if (isTma && (!token || isTokenExpiredOrNear(token))) {
     try {
-      const r = await api('/api/auth/telegram', {
-        method: 'POST',
-        body: JSON.stringify({ initData: tg.initData })
-      }, false);
-      token = r?.data?.token || r?.token;
-      refreshToken = r?.data?.refreshToken || r?.refreshToken || refreshToken;
-      try {
-        if (token) localStorage.setItem('tc_token', token);
-        if (refreshToken) localStorage.setItem('tc_refresh_token', refreshToken);
-      } catch (e) {}
-    } catch (e) {
       if (!token) throw new Error('AUTH');
+      await refreshAuthToken();
+    } catch {
+      storeTelegramSession(await miniAppLogin());
     }
   }
 
@@ -683,11 +682,24 @@ async function init() {
 }
 
 function showAuthScreen() {
+  switchAuthMode(authMode);
   document.getElementById('loader').style.display = 'none';
   document.getElementById('login-view').style.display = 'flex';
+  const telegramButton = document.getElementById('telegram-web-login');
+  if (isTma) {
+    telegramButton.onclick = async event => {
+      event.preventDefault();
+      try {
+        storeTelegramSession(await miniAppLogin());
+        location.reload();
+      } catch (error) {
+        document.getElementById('login-error').textContent = error.message === 'AUTH' ? '' : 'Telegram orqali kirib bo‘lmadi.';
+      }
+    };
+  }
   if (isTma && tg.MainButton) {
     tg.MainButton.text = authMode === 'register' ? "RO'YXATDAN O'TISH" : "KIRISH VA ULASH";
-    tg.MainButton.show();
+    if (!authFlow.open()) tg.MainButton.show();
     tg.MainButton.offClick(handleLogin);
     tg.MainButton.onClick(handleLogin);
   }
@@ -698,6 +710,11 @@ window.switchAuthMode = function (mode) {
   document.querySelectorAll('.auth-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === authMode);
   });
+  document.querySelector('[data-step=gmail]').textContent = authMode === 'register'
+    ? authFlow.t('Gmail orqali ro‘yxatdan o‘tish','Register with Gmail') : authFlow.t('Gmail orqali kirish','Sign in with Gmail');
+  const reset = document.querySelector('[data-step=reset]');
+  reset.textContent = authFlow.t('Parolni tiklash','Reset password');
+  reset.style.display = authMode === 'register' ? 'none' : '';
   const inviteGroup = document.getElementById('invite-token-group');
   if (inviteGroup) inviteGroup.style.display = authMode === 'register' ? 'block' : 'none';
   const submitBtn = document.getElementById('btn-auth-submit');
@@ -709,7 +726,7 @@ window.switchAuthMode = function (mode) {
 
 window.handleLogin = async function () {
   const username = document.getElementById('login-username').value.trim();
-  const password = document.getElementById('login-password').value.trim();
+  const password = document.getElementById('login-password').value;
   const inviteToken = document.getElementById('register-invite-token')?.value.trim() || null;
   const errDiv = document.getElementById('login-error');
   errDiv.textContent = '';
@@ -724,7 +741,7 @@ window.handleLogin = async function () {
   if (isTma && tg.MainButton) tg.MainButton.showProgress();
 
   try {
-    const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const endpoint = authMode === 'register' ? '/api/v2/auth/register' : '/api/v2/auth/login';
     const payload = authMode === 'register'
       ? { name: username, password, ...(inviteToken ? { inviteToken } : {}) }
       : { name: username, password };
@@ -749,13 +766,14 @@ window.handleLogin = async function () {
       throw new Error(msg);
     }
 
-    const loginData = await loginRes.json();
-    token = loginData.data?.token || loginData.token;
-    refreshToken = loginData.data?.refreshToken || loginData.refreshToken || null;
-    try {
-      if (token) localStorage.setItem('tc_token', token);
-      if (refreshToken) localStorage.setItem('tc_refresh_token', refreshToken);
-    } catch (e) {}
+    const {data} = await loginRes.json();
+    if (data.nextAction) {
+      document.getElementById('login-password').value = '';
+      if (isTma) tg.MainButton?.hideProgress();
+      authFlow.accept(data);
+      return;
+    }
+    storeTelegramSession(data.session || data);
 
     // If inside Telegram Mini App, automatically link Telegram account
     if (isTma && tg.initData) {
@@ -2957,7 +2975,7 @@ window.loadChatTab = async function () {
         </div>
         ${unread > 0 ? `<span class="badge-pill">${unread}</span>` : ''}
       `;
-      item.querySelector('.uname-text').textContent = u.fullName || u.name;
+      item.querySelector('.uname-text').textContent = [u.fullName || u.name, authFlow.number(u.accountNumber)].filter(Boolean).join(' · ');
 
       item.querySelector('.del-contact-btn').onclick = (e) => {
         e.stopPropagation();
@@ -3685,7 +3703,7 @@ window.loadWorkspaceSettingsTab = async function () {
             <div class="hint">@${m.name} • Rol: ${m.role}</div>
           </div>
         `;
-        row.querySelector('.m-name').textContent = m.fullName || m.name;
+        row.querySelector('.m-name').textContent = [m.fullName || m.name, authFlow.number(m.accountNumber)].filter(Boolean).join(' · ');
         if (m.role !== 'OWNER' && m.id !== currentUserId) {
           const roleSel = document.createElement('select');
           roleSel.className = 'compact-select';
@@ -3990,8 +4008,8 @@ window.renderProfileTab = async function () {
     updateSidebarUser();
   } catch (e) {}
 
-  const displayName = currentUser?.fullName || currentUser?.name || 'Foydalanuvchi';
-  const username = currentUser?.name || 'user';
+  const displayName = escapeHtmlText(currentUser?.fullName || currentUser?.name || 'Foydalanuvchi');
+  const username = escapeHtmlText(currentUser?.name || 'user');
   const initials = getInitials(displayName);
   const currentDevRole = localStorage.getItem('tc_dev_role') || (currentUser?.role === 'SUPER_ADMIN' ? '🛡 SuperAdmin' : (currentUser?.name?.toLowerCase().includes('xusan') ? '🎨 Frontend Developer' : '⚙️ Backend & DB Architect'));
   const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
@@ -4017,7 +4035,7 @@ window.renderProfileTab = async function () {
         <div class="assignee-avatar lg" style="font-size:22px;width:56px;height:56px;">${initials}</div>
         <div style="min-width:0;flex:1;">
           <h3 style="margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${displayName}</h3>
-          <div class="hint" style="font-size:13px;">@${username}</div>
+          <div class="hint" style="font-size:13px;">@${username} ${authFlow.number(currentUser?.accountNumber)}</div>
         </div>
       </div>
       <div>
@@ -4048,9 +4066,19 @@ window.renderProfileTab = async function () {
             ? '<button type="button" class="btn-chip-action" style="color:var(--danger);" data-action="unlink-telegram">Telegramni uzish</button>'
             : '<button type="button" class="btn-chip-action primary" data-action="link-telegram">🔗 Botga ulash</button>'
           }
+          ${isTma && currentUser?.telegramLinked ? `
+            <button type="button" class="btn-chip-action" data-action="add-telegram-account">Akkaunt qo‘shish</button>
+            <button type="button" class="btn-chip-action" data-action="switch-telegram-account">Akkauntni almashtirish</button>
+          ` : ''}
           <button type="button" class="btn-action btn-primary" data-action="save-profile" style="padding:6px 14px;font-size:12.5px;">Saqlash</button>
         </div>
       </div>
+    </div>
+
+    <div class="profile-card">
+      <button class="btn-action btn-primary" data-action="auth-flow" data-step="settings">${authFlow.t('Akkaunt xavfsizligi','Account security')}</button>
+      <button class="btn-action" data-action="auth-flow" data-step="devices">${authFlow.t('Faol qurilmalar','Active devices')}</button>
+      ${currentUser?.credentialsConfigured === false ? '<button class="btn-action" data-action="auth-flow" data-step="setup">' + authFlow.t('Foydalanuvchi nomi va parolni o‘rnating','Set your username and password') + '</button>' : ''}
     </div>
 
     <!-- Card 2: Personal Productivity KPIs -->
@@ -4143,6 +4171,7 @@ window.renderProfileTab = async function () {
       </div>
     </div>
   `;
+  if (currentTab === 'profile' && currentUser?.credentialsConfigured === false) authFlow.remind();
 };
 
 window.setDevRole = function (role) {
@@ -4171,19 +4200,34 @@ window.saveProfileData = async function () {
   } catch (err) {}
 };
 
+window.changeTelegramAccount = async function (add, button) {
+  if (!isTma || button.disabled || (add && !window.confirm('Yangi akkaunt yaratilsinmi?'))) return;
+  button.disabled = true;
+  try {
+    const session = add ? (await api(telegramAuth + '/accounts', {
+      method: 'POST', body: JSON.stringify({ initData: tg.initData })
+    }, false)).data : await miniAppLogin();
+    storeTelegramSession(session);
+    location.reload();
+  } catch (error) {
+    if (error.message !== 'AUTH' && !error.isHandled) showErrorNotification(error.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+
 window.linkTelegramAccount = async function () {
   try {
-    const res = await api('/api/users/me/telegram-link-token', { method: 'POST' });
-    const botUser = res?.data?.botUsername || 'choylashamiz_bot';
-    const token = res?.data?.token;
-    if (token) {
-      const url = `https://t.me/${botUser}?start=${token}`;
-      if (window.Telegram?.WebApp?.openTelegramLink) {
-        Telegram.WebApp.openTelegramLink(url);
-      } else {
-        window.open(url, '_blank');
-      }
+    if (isTma) {
+      await api('/api/users/me/telegram', {
+        method: 'POST', body: JSON.stringify({ initData: tg.initData })
+      });
+      await renderProfileTab();
+      showToast("Telegram akkauntga ulandi");
+      return;
     }
+    const result = await api('/api/users/me/telegram-link-token');
+    if (result?.data?.link) window.open(result.data.link, '_blank', 'noopener');
   } catch (e) {}
 };
 
@@ -5057,6 +5101,45 @@ window.loadAdminAuditLogs = async function () {
   } catch (e) {
     listEl.innerHTML = `<div class="hint">Audit jurnali yuklanmadi: ${e.message}</div>`;
   }
+};
+
+window.sendAdminAppBroadcast = function () {
+  const titleInput = document.getElementById('admin-app-broadcast-title');
+  const messageInput = document.getElementById('admin-app-broadcast-text');
+  const button = document.getElementById('admin-app-broadcast-send');
+  const status = document.getElementById('admin-app-broadcast-status');
+  if (button.disabled) return;
+
+  const title = titleInput.value.trim();
+  const message = messageInput.value.trim();
+  if (!title || !message) {
+    status.textContent = 'Sarlavha va xabar matnini kiriting.';
+    (!title ? titleInput : messageInput).focus();
+    return;
+  }
+
+  button.disabled = true;
+  tgConfirm('Xabarnomani barcha faol foydalanuvchilarga yuborasizmi?', async (approved) => {
+    try {
+      if (!approved) return;
+      status.textContent = 'Xabarnoma yuborilmoqda…';
+      const response = await api('/api/admin/notifications/broadcast', {
+        method: 'POST',
+        body: JSON.stringify({ title, message })
+      });
+      const count = response.data.recipients;
+      status.textContent = count ? count + ' ta akkauntga xabarnoma saqlandi.' : 'Faol akkaunt topilmadi.';
+      if (count) {
+        titleInput.value = '';
+        messageInput.value = '';
+        refreshNotificationsBadge();
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
 };
 
 window.sendAdminBroadcast = async function () {

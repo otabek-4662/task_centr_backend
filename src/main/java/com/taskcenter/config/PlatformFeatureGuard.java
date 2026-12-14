@@ -28,7 +28,10 @@ public class PlatformFeatureGuard {
         require(Key.WORKSPACE_CREATION);
     }
 
-    @Before("execution(* com.taskcenter.controller.TelegramAuthController.*(..))")
+    @Before("execution(* com.taskcenter.controller.TelegramAuthController.*(..)) || "
+            + "execution(* com.taskcenter.controller.TelegramLoginController.*(..)) || "
+            + "execution(* com.taskcenter.controller.RegistrationVerificationController.startTelegramBotLink(..)) || "
+            + "execution(* com.taskcenter.controller.RegistrationVerificationController.linkTelegramMiniApp(..))")
     public void telegramLogin() {
         require(Key.TELEGRAM);
     }

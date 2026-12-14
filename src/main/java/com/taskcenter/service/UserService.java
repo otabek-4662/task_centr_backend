@@ -19,15 +19,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.taskcenter.security.NewPasswordPolicy;
 import com.taskcenter.security.TelegramInitDataValidator;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.Map;
 import com.taskcenter.util.TelegramUtil;
 
 @Service
@@ -48,6 +45,7 @@ public class UserService {
     private final TelegramInitDataValidator initDataValidator;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final TelegramAccounts telegramAccounts;
 
     public UserService(UserRepository userRepository,
                        TaskRepository taskRepository,
@@ -56,7 +54,8 @@ public class UserService {
                        @Value("${telegram.bot.username:}") String botUsername,
                        TelegramInitDataValidator initDataValidator,
                        ObjectMapper objectMapper,
-                       ApplicationEventPublisher eventPublisher) {
+                       ApplicationEventPublisher eventPublisher, TelegramAccounts telegramAccounts) {
+        this.telegramAccounts = telegramAccounts;
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
         this.authorizationService = authorizationService;
@@ -75,6 +74,7 @@ public class UserService {
         long taskCount = taskRepository.countAssignedTasksByUserId(currentUser.getId());
         UserDto dto = UserDto.fromEntity(currentUser, taskCount);
         dto.setTelegramLinked(currentUser.getTelegramChatId() != null);
+        dto.setCredentialsConfigured(Boolean.TRUE.equals(currentUser.getAuthCredentialsConfigured()));
         return dto;
     }
 
@@ -104,7 +104,7 @@ public class UserService {
             sb.append(TOKEN_CHARS.charAt(SECURE_RANDOM.nextInt(TOKEN_CHARS.length())));
         }
         String token = sb.toString();
-        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(TOKEN_TTL_MINUTES);
+        LocalDateTime expiresAt = com.taskcenter.util.AppTime.nowUtc().plusMinutes(TOKEN_TTL_MINUTES);
 
         User user = userRepository.findById(currentUser.getId()).orElseThrow();
         user.setTelegramLinkToken(token);
@@ -123,49 +123,16 @@ public class UserService {
         if (currentUser == null) {
             throw new ForbiddenException("Foydalanuvchi tizimga kirmagan");
         }
-        User user = userRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-        user.setTelegramChatId(null);
-        user.setTelegramLinkToken(null);
-        user.setTelegramLinkTokenExpiresAt(null);
-        userRepository.save(user);
+        telegramAccounts.unlink(currentUser.getId(), null);
     }
 
     @Transactional
-    @CacheEvict(value = "users", allEntries = true)
     public UserDto linkTelegramViaInitData(User currentUser, String initData) {
-        if (currentUser == null) {
-            throw new ForbiddenException("Foydalanuvchi tizimga kirmagan");
-        }
-        
-        Map<String, String> params = initDataValidator.validate(initData)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired initData"));
-
-        long telegramId;
-        try {
-            JsonNode tgUser = objectMapper.readTree(params.get("user"));
-            telegramId = tgUser.get("id").asLong();
-        } catch (Exception e) {
-            throw new BadRequestException("Noto'g'ri user ma'lumotlari");
-        }
-
-        User user = userRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-
-        if (user.getTelegramChatId() != null && user.getTelegramChatId() == telegramId) {
-            return getCurrentUser(user);
-        }
-
-        userRepository.findByTelegramChatId(telegramId).ifPresent(u -> {
-            if (!u.getId().equals(user.getId())) {
-                throw new ConflictException("Bu Telegram boshqa akkauntga ulangan");
-            }
-        });
-
-        user.setTelegramChatId(telegramId);
-        user.setTelegramLinkToken(null);
-        user.setTelegramLinkTokenExpiresAt(null);
-        userRepository.save(user);
+        if (currentUser == null) throw new ForbiddenException("Foydalanuvchi tizimga kirmagan");
+        var profile = com.taskcenter.security.TelegramProfile.miniApp(initDataValidator, objectMapper, initData);
+        User user = telegramAccounts.link(currentUser.getId(), profile);
+        if (currentUser.getTelegramChatId() != null) return getCurrentUser(user);
+        long telegramId = profile.id();
 
         String welcomeMsg = "🎉 Davraga xush kelibsiz, <b>" + TelegramUtil.escapeHtml(user.getFullName() != null ? user.getFullName() : user.getName()) + "</b>!\n\n"
                 + "Akkauntingiz muvaffaqiyatli ulandi ☕️\n"
@@ -201,6 +168,7 @@ public class UserService {
         User saved = userRepository.save(user);
         UserDto dto = UserDto.fromEntity(saved);
         dto.setTelegramLinked(saved.getTelegramChatId() != null);
+        dto.setCredentialsConfigured(Boolean.TRUE.equals(saved.getAuthCredentialsConfigured()));
         return dto;
     }
 
@@ -210,18 +178,25 @@ public class UserService {
         if (currentUser == null) {
             throw new ForbiddenException("Foydalanuvchi tizimga kirmagan");
         }
-        User user = userRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-
+        User user = userRepository.findForSecurityChange(currentUser.getId())
+                .filter(User::canAuthenticate)
+                .filter(account -> account.getAuthEpoch() == currentUser.getAuthEpoch())
+                .orElseThrow(() -> new ForbiddenException("Qayta kiring"));
+        if (user.getPassword() == null || Boolean.FALSE.equals(user.getAuthCredentialsConfigured())) {
+            throw new ForbiddenException("AUTH_PASSWORD_REQUIRED", "Avval bog‘langan kanal orqali parol o‘rnating");
+        }
         if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
             throw new BadRequestException("Eski quloqqa aytiladigan so'z noto'g'ri kiritildi");
         }
 
-        if (request.getOldPassword().equals(request.getNewPassword())) {
+        String password = request.getNewPassword().trim();
+        NewPasswordPolicy.validate(password);
+        if (request.getOldPassword().equals(password)) {
             throw new BadRequestException("Yangi quloqqa aytiladigan so'z eski so'z bilan bir xil bo'lishi mumkin emas");
         }
 
-        user.setPassword(passwordEncoder.encode(request.getNewPassword().trim()));
+        user.setPassword(passwordEncoder.encode(password));
+        user.setAuthCredentialsConfigured(true);
         userRepository.save(user);
     }
 }

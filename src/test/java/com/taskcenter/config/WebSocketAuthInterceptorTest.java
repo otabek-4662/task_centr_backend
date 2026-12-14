@@ -1,6 +1,7 @@
 package com.taskcenter.config;
 
 import com.taskcenter.model.User;
+import static com.taskcenter.base.SessionFixture.activeSessions;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class WebSocketAuthInterceptorTest {
 
+
     @Mock
     private JwtTokenProvider jwtTokenProvider;
 
@@ -36,7 +38,7 @@ class WebSocketAuthInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userRepository, null);
+        interceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userRepository, null, null, activeSessions());
     }
 
     @Test
@@ -129,7 +131,7 @@ class WebSocketAuthInterceptorTest {
     @Test
     void preSend_workspaceDestinationsCheckMembershipForSubscribeAndSend() {
         var authorization = mock(com.taskcenter.service.WorkspaceAuthorizationService.class);
-        var scopedInterceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userRepository, authorization);
+        var scopedInterceptor = new WebSocketAuthInterceptor(jwtTokenProvider, userRepository, authorization, null, activeSessions());
         var user = User.builder().id("workspace-user-id").name("workspace-user").build();
         doThrow(new com.taskcenter.exception.ForbiddenException("denied")).when(authorization).checkAccess("private", user);
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));

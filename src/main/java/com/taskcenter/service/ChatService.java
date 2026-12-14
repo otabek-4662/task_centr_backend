@@ -242,7 +242,7 @@ public class ChatService {
 
     @Transactional(readOnly = true)
     public Page<ChatMessageDto> getDirectMessages(String currentUserId, String otherUserId, Pageable pageable) {
-        getUser(otherUserId);
+        // History remains scoped to this participant pair after an account is removed.
         Page<ChatMessage> page = chatMessageRepository.findDirectMessages(currentUserId, otherUserId, ChatMessageType.DIRECT, pageable);
         return mapPageWithBatchReadCounts(page, pageable);
     }
@@ -253,8 +253,9 @@ public class ChatService {
             return page.map(this::toDto);
         }
         Map<String, Long> readCounts = fetchBatchReadCounts(content);
+        var people = historyUsers(content);
         List<ChatMessageDto> dtos = content.stream()
-                .map(msg -> toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L)))
+                .map(msg -> toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L), people))
                 .collect(Collectors.toList());
         return new PageImpl<>(dtos, pageable, page.getTotalElements());
     }
@@ -301,7 +302,8 @@ public class ChatService {
                     .build();
             readStatusRepository.save(status);
 
-            User sender = getUser(message.getSenderId());
+            User sender = userRepository.findById(message.getSenderId()).orElse(null);
+            if (sender == null) return;
             Map<String, String> readPayload = Map.of(
                     "messageId", messageId,
                     "readBy", userId
@@ -317,7 +319,8 @@ public class ChatService {
         int count = readStatusRepository.markAllAsRead(currentUserId, otherUserId);
 
         if (count > 0) {
-            User otherUser = getUser(otherUserId);
+            User otherUser = userRepository.findById(otherUserId).orElse(null);
+            if (otherUser == null) return count;
             Map<String, String> readPayload = Map.of(
                     "readBy", currentUserId,
                     "conversationWith", otherUserId
@@ -361,17 +364,7 @@ public class ChatService {
             return Collections.emptyList();
         }
 
-        // 2. Barcha suhbatdosh User obyektlarini bitta IN so'rovi bilan batch yuklash
-        Map<String, User> partnerUserMap = new HashMap<>();
-        try {
-            List<User> loadedPartners = userRepository.findByIdIn(latestPerPartner.keySet());
-            if (loadedPartners != null) {
-                for (User u : loadedPartners) {
-                    partnerUserMap.put(u.getId(), u);
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        var partnerUserMap = historyUsers(latestPerPartner.values());
 
         // 3. O'qilmagan DM xabarlar sonini bitta GROUP BY so'rovida olish
         Map<String, Long> unreadByPartner = new HashMap<>();
@@ -389,9 +382,7 @@ public class ChatService {
         } catch (Exception ignored) {
         }
 
-        Map<String, Long> readCounts = latestPerPartner.size() > 1
-                ? fetchBatchReadCounts(latestPerPartner.values())
-                : Collections.emptyMap();
+        Map<String, Long> readCounts = fetchBatchReadCounts(latestPerPartner.values());
         Set<String> onlineUsernames = safeGetOnlineUsers();
 
         final boolean hasGroupedUnread = usedGroupedUnread;
@@ -400,29 +391,20 @@ public class ChatService {
                     ? msg.getRecipientId()
                     : msg.getSenderId();
             User otherUser = partnerUserMap.get(otherUserId);
-            if (otherUser == null) {
-                otherUser = msg.getSenderId().equals(currentUserId)
-                        ? msg.getRecipient()
-                        : msg.getSender();
-            }
-            if (otherUser == null) {
-                otherUser = getUser(otherUserId);
-            }
+            boolean deleted = otherUser == null;
 
             long unread = hasGroupedUnread
                     ? unreadByPartner.getOrDefault(otherUserId, 0L)
                     : chatMessageRepository.countUnreadDirectMessages(currentUserId, otherUserId);
 
-            ChatMessageDto lastMsgDto = latestPerPartner.size() > 1
-                    ? toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L))
-                    : toDto(msg);
-
-            boolean isOnline = onlineUsernames != null
+            ChatMessageDto lastMsgDto = toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L), partnerUserMap);
+            boolean isOnline = !deleted && (onlineUsernames != null
                     ? onlineUsernames.contains(otherUser.getName())
-                    : presenceService.isOnline(otherUser.getName());
+                    : presenceService.isOnline(otherUser.getName()));
 
             return ConversationDto.builder()
-                    .user(toUserDto(otherUser, isOnline))
+                    .user(deleted ? ChatUserDto.builder().id(otherUserId).name(User.DELETED_NAME)
+                            .fullName(User.DELETED_NAME).build() : toUserDto(otherUser, isOnline))
                     .lastMessage(lastMsgDto)
                     .unreadCount(unread)
                     .lastMessageAt(msg.getCreatedAt())
@@ -468,7 +450,7 @@ public class ChatService {
     @Transactional(readOnly = true)
     public Page<ChatMessageDto> searchDirectMessages(String currentUserId, String otherUserId,
                                                       String query, Pageable pageable) {
-        getUser(otherUserId);
+        // History remains scoped to this participant pair after an account is removed.
         Page<ChatMessage> page = chatMessageRepository.searchDirectMessages(
                 currentUserId, otherUserId, query, ChatMessageType.DIRECT, pageable);
         return mapPageWithBatchReadCounts(page, pageable);
@@ -587,17 +569,48 @@ public class ChatService {
             readCount = readStatusRepository.countByMessageId(message.getId());
         } catch (Exception ignored) {
         }
-        return toDtoWithReadCount(message, readCount);
+        return toDtoWithReadCount(message, readCount, historyUsers(List.of(message)));
     }
 
-    private ChatMessageDto toDtoWithReadCount(ChatMessage message, long readCount) {
+    // Native conversation queries, replies and reactions may contain a lazy proxy to a
+    // hidden user. Resolve all such IDs in one filtered query without dereferencing it.
+    private Map<String, User> historyUsers(Collection<ChatMessage> messages) {
+        Map<String, User> people = new HashMap<>();
+        Set<String> ids = new HashSet<>();
+        java.util.function.BiConsumer<String,User> collect = (id, user) -> {
+            if (id == null) return;
+            if (user != null && org.hibernate.Hibernate.isInitialized(user)) people.put(id,user);
+            else ids.add(id);
+        };
+        for (ChatMessage message : messages) {
+            collect.accept(message.getSenderId(), message.getSender());
+            collect.accept(message.getRecipientId(), message.getRecipient());
+            ChatMessage reply = message.getReplyTo();
+            if (reply != null) collect.accept(reply.getSenderId(), reply.getSender());
+            if (message.getReactions() != null) {
+                message.getReactions().forEach(r -> collect.accept(r.getUserId(), r.getUser()));
+            }
+        }
+        ids.removeAll(people.keySet());
+        if (!ids.isEmpty()) userRepository.findByIdIn(ids).forEach(user -> people.put(user.getId(), user));
+        return people;
+    }
+
+    private static String historyName(Map<String, User> people, String id) {
+        if (id == null) return null;
+        User user = people.get(id);
+        return user == null ? User.DELETED_NAME : user.getName();
+    }
+
+    private ChatMessageDto toDtoWithReadCount(ChatMessage message, long readCount, Map<String, User> people) {
+        User sender = people.get(message.getSenderId());
         ChatMessageDto.ChatMessageDtoBuilder builder = ChatMessageDto.builder()
                 .id(message.getId())
                 .senderId(message.getSenderId())
-                .senderName(message.getSender() != null ? message.getSender().getName() : null)
-                .senderFullName(message.getSender() != null ? message.getSender().getFullName() : null)
+                .senderName(historyName(people, message.getSenderId()))
+                .senderFullName(sender != null ? sender.getFullName() : User.DELETED_NAME)
                 .recipientId(message.getRecipientId())
-                .recipientName(message.getRecipient() != null ? message.getRecipient().getName() : null)
+                .recipientName(historyName(people, message.getRecipientId()))
                 .content(message.getContent())
                 .type(message.getType())
                 .createdAt(message.getCreatedAt())
@@ -622,7 +635,7 @@ public class ChatService {
                 MessageReactionDto.builder()
                     .id(r.getId())
                     .userId(r.getUserId())
-                    .userName(r.getUser() != null ? r.getUser().getName() : null)
+                    .userName(historyName(people, r.getUserId()))
                     .emoji(r.getEmoji())
                     .createdAt(r.getCreatedAt())
                     .build()
@@ -638,7 +651,7 @@ public class ChatService {
             builder.replyTo(ChatMessageDto.ReplyInfo.builder()
                     .id(reply.getId())
                     .content(replyContent)
-                    .senderName(reply.getSender() != null ? reply.getSender().getName() : null)
+                    .senderName(historyName(people, reply.getSenderId()))
                     .build());
         }
 

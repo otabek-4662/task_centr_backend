@@ -35,7 +35,7 @@ class OpenApiDocumentationTest {
                 .andExpect(status().isOk())
                 .andReturn();
 
-        String content = result.getResponse().getContentAsString();
+        String content = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(content).isNotBlank();
 
         JsonNode root = objectMapper.readTree(content);
@@ -92,6 +92,45 @@ class OpenApiDocumentationTest {
         assertThat(directionUpdate.path("properties").has("color")).isTrue();
         assertThat(directionUpdate.path("required").toString()).contains("name");
         assertThat(paths.size()).isGreaterThan(10);
+        for (String path : List.of("/api/admin/users/{userId}/restore",
+                "/api/admin/users/{userId}/delete-with-transfer", "/api/admin/email-delivery")) {
+            var operation = paths.path(path).path(path.endsWith("email-delivery") ? "get" : "post");
+            assertThat(operation.at("/security/0").has("bearerAuth")).isTrue();
+            assertThat(operation.path("responses").has("200")).isTrue();
+        }
+        assertThat(schemas.at("/DeliveryGroup/properties").size()).isEqualTo(4);
+        assertThat(schemas.at("/DeliveryGroup/properties").toString()).contains("category","status","errorCode","count");
+        for (String purpose : List.of("login", "reset")) {
+            for (String step : List.of("", "/{flowId}/verify", "/{flowId}/complete")) {
+                var operation = paths.path("/api/v2/auth/gmail/" + purpose + step).path("post");
+                assertThat(operation.path("security").isArray() && operation.path("security").isEmpty()).isTrue();
+                assertThat(operation.path("responses").has(step.isEmpty() ? "202" : "200")).isTrue();
+            }
+        }
+        for (String flow : List.of("gmail/change", "password/setup")) {
+            for (String step : List.of("", "/{flowId}/verify")) {
+                var operation = paths.path("/api/v2/auth/" + flow + step).path("post");
+                assertThat(operation.has("security")).isFalse(); // inherits the global bearer requirement
+                assertThat(operation.path("responses").has(step.isEmpty() ? "202" : "200")).isTrue();
+            }
+        }
+        assertThat(root.at("/security/0/bearerAuth").isArray()).isTrue();
+        var optionFields = new ArrayList<String>();
+        schemas.path("GmailOption").path("properties").fieldNames().forEachRemaining(optionFields::add);
+        assertThat(optionFields).containsExactlyInAnyOrder("userId", "name", "accountNumber", "selectionToken");
+        assertThat(paths.path("/api/v2/auth/password/setup").at("/post/summary").asText()).contains("bog‘langan");
+        for (String action : List.of("send", "verify")) {
+            var operation = paths.path("/api/v2/auth/login/{flowId}/" + action).path("post");
+            assertThat(operation.path("security").isArray()).isTrue();
+            assertThat(operation.path("responses").has(action.equals("send") ? "202" : "200")).isTrue();
+        }
+        assertThat(paths.path("/api/v2/auth/2fa").has("put")).isTrue();
+        assertThat(paths.path("/api/v2/auth/sessions").has("get")).isTrue();
+        assertThat(paths.path("/api/v2/auth/sessions/{id}").has("delete")).isTrue();
+        assertThat(paths.path("/api/v2/auth/sessions/others").has("delete")).isTrue();
+        var sessionFields = new ArrayList<String>();
+        components.path("schemas").path("SessionView").path("properties").fieldNames().forEachRemaining(sessionFields::add);
+        assertThat(sessionFields).containsExactlyInAnyOrder("id", "deviceName", "os", "browser", "location", "lastActiveAt", "current");
         for (String prefix : List.of("/api/auth", "/api/v1/auth")) {
             for (String action : List.of("/register", "/telegram", "/telegram/pending-invite")) {
                 String path = prefix + action;

@@ -2,6 +2,7 @@ package com.taskcenter.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskcenter.model.User;
+import static com.taskcenter.base.SessionFixture.activeSessions;
 import com.taskcenter.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.*;
 @DisplayName("TelegramWebAppAuthFilter — Telegram Mini App initData Auth Filter Tests")
 class TelegramWebAppAuthFilterTest {
 
+
     private TelegramInitDataValidator validator;
     private UserRepository userRepository;
     private ObjectMapper objectMapper;
@@ -32,7 +34,7 @@ class TelegramWebAppAuthFilterTest {
         validator = mock(TelegramInitDataValidator.class);
         userRepository = mock(UserRepository.class);
         objectMapper = new ObjectMapper().findAndRegisterModules();
-        filter = new TelegramWebAppAuthFilter(validator, userRepository, objectMapper);
+        filter = new TelegramWebAppAuthFilter(validator, userRepository, objectMapper, null, activeSessions());
         filterChain = mock(FilterChain.class);
         SecurityContextHolder.clearContext();
     }

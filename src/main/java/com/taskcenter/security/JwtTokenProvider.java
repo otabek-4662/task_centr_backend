@@ -43,6 +43,8 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static final String CHANNEL_LINK_SCOPE = "channel_link";
+
     public String generateToken(Authentication authentication) {
         User userPrincipal = (User) authentication.getPrincipal();
         return issueToken(userPrincipal, authentication.isAuthenticated());
@@ -50,6 +52,19 @@ public class JwtTokenProvider {
 
     public String generateTokenFromUser(User user) {
         return issueToken(user, false);
+    }
+
+    public String generateChannelLinkToken(User user) {
+        return issueToken(user, false, CHANNEL_LINK_SCOPE, 15 * 60 * 1000, null);
+    }
+
+    public boolean isChannelLinkToken(String token) {
+        return CHANNEL_LINK_SCOPE.equals(readClaims(token).get("scope"));
+    }
+
+    public java.time.Instant legacyAccessExpiresAt(String token) {
+        Claims claims = readClaims(token);
+        return claims.get("scope") == null ? claims.getExpiration().toInstant() : null;
     }
 
     public boolean isPasswordAuthenticated(String token) {
@@ -62,6 +77,19 @@ public class JwtTokenProvider {
     }
 
     private String issueToken(User user, boolean passwordAuthenticated) {
+        return issueToken(user, passwordAuthenticated, "access", jwtExpirationMs, null);
+    }
+
+    public String sessionToken(User user, boolean passwordAuthenticated, java.util.UUID sessionId) {
+        return issueToken(user, passwordAuthenticated, "access", jwtExpirationMs, java.util.Objects.requireNonNull(sessionId));
+    }
+
+    public java.util.UUID sessionId(String token) {
+        String id = readClaims(token).get("sid", String.class);
+        return id == null ? null : java.util.UUID.fromString(id);
+    }
+
+    private String issueToken(User user, boolean passwordAuthenticated, String scope, long ttlMs, java.util.UUID sessionId) {
         String userId = user.getId();
         if (userId == null || userId.isBlank()) {
             throw new IllegalArgumentException("A persisted user ID is required");
@@ -70,10 +98,12 @@ public class JwtTokenProvider {
                 .setSubject(userId)
                 .claim("id", userId)
                 .claim("role", user.getRole().name())
+                .claim("scope", scope)
+                .claim("sid", sessionId == null ? null : sessionId.toString())
                 .claim("admin_eligible_password_auth", passwordAuthenticated)
                 .claim("auth_epoch", user.getAuthEpoch())
                 .setIssuedAt(new Date())
-                .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
+                .setExpiration(new Date(System.currentTimeMillis() + ttlMs))
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
                 .compact();
     }

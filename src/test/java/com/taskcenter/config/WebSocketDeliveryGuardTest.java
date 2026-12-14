@@ -1,6 +1,7 @@
 package com.taskcenter.config;
 
 import com.taskcenter.model.User;
+import static com.taskcenter.base.SessionFixture.activeSessions;
 import com.taskcenter.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
@@ -14,14 +15,17 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import java.util.Optional;
+
 import static org.mockito.Mockito.*;
 
 class WebSocketDeliveryGuardTest {
 
+
     @Test
     void subscribedSessionStopsReceivingBrokerDataAfterAccountDeletion() {
         var users = mock(UserRepository.class);
-        var guard = new WebSocketDeliveryGuard(users);
+        var guard = new WebSocketDeliveryGuard(users, null, activeSessions());
         var outbound = new ExecutorSubscribableChannel(Runnable::run);
         var client = mock(MessageHandler.class);
         outbound.addInterceptor(guard);
@@ -33,20 +37,20 @@ class WebSocketDeliveryGuardTest {
 
         Message<?> publicMessage = delivery("/topic/workspace/project-id");
         Message<?> privateMessage = delivery("/queue/notifications-user-session-id");
-        when(users.existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.getId(), 0)).thenReturn(true).thenReturn(false);
+        when(users.findById(account.getId())).thenReturn(Optional.of(account), Optional.empty());
         outbound.send(publicMessage);
         outbound.send(privateMessage);
         outbound.send(publicMessage);
 
         verify(client).handleMessage(publicMessage);
         verifyNoMoreInteractions(client);
-        verify(users, times(2)).existsByIdAndDeletedAtIsNullAndBlockedFalseAndAuthEpoch(account.getId(), 0);
+        verify(users, times(2)).findById(account.getId());
     }
 
     @Test
     void disconnectedOrUnknownSessionsReceiveNoData() {
         var users = mock(UserRepository.class);
-        var guard = new WebSocketDeliveryGuard(users);
+        var guard = new WebSocketDeliveryGuard(users, null, activeSessions());
         var outbound = new ExecutorSubscribableChannel(Runnable::run);
         var client = mock(MessageHandler.class);
         outbound.addInterceptor(guard);

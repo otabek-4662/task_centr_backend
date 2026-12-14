@@ -30,6 +30,21 @@ class RateLimitFilterTest {
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
     @Test
+    void gmailAndLegacyRecoveryEndpointsAreRateLimitedBeforeDelivery() throws Exception {
+        var filter = new RateLimitFilter(rateLimitingService, objectMapper, true, false, "");
+        when(rateLimitingService.tryConsumeIpLimit(anyString(), anyString(), anyInt(), anyInt())).thenReturn(30L);
+        for (String path : java.util.List.of("/api/v2/auth/gmail/login", "/api/v2/auth/gmail/reset",
+                "/api/v2/auth/gmail/reset/id/complete", "/api/v2/auth/gmail/login/id/verify",
+                "/api/v2/auth/gmail/change", "/api/v2/auth/password/setup", "/api/v1/auth/forgot-password",
+                "/api/v1/auth/reset-password")) {
+            var response = new MockHttpServletResponse();
+            filter.doFilterInternal(new MockHttpServletRequest("POST", path), response, filterChain);
+            assertEquals(429, response.getStatus(), path);
+        }
+        verifyNoInteractions(filterChain);
+    }
+
+    @Test
     @DisplayName("CLIENT_IP_HEADER sozlanganda ko'rsatilgan sarlavhadan IP ni oladi va X-Forwarded-For ga aldanmaydi")
     void usesConfiguredClientIpHeaderAndIgnoresOtherHeaders() throws ServletException, IOException {
         RateLimitFilter filter = new RateLimitFilter(rateLimitingService, objectMapper, true, true, "CF-Connecting-IP");

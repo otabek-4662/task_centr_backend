@@ -8,7 +8,7 @@ import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.PlatformAuditRepository;
 import com.taskcenter.repository.PlatformSettingRepository;
-import com.taskcenter.repository.RefreshTokenRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.taskcenter.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -26,7 +26,9 @@ public class PlatformControlService {
     private final PlatformSettingRepository settings;
     private final PlatformAuditRepository audit;
     private final UserRepository users;
-    private final RefreshTokenRepository refreshTokens;
+    private final AuthSessionService sessions;
+    private final JdbcTemplate db;
+    private final CacheInvalidationService caches;
 
     public record AuditEvent(Long id, String actorId, String action, String target, Instant createdAt) {}
 
@@ -64,11 +66,20 @@ public class PlatformControlService {
             target.setBlocked(blocked);
             target.setAuthEpoch(nextEpoch);
             if (blocked) {
-                refreshTokens.deleteByUserId(id);
+                invalidateAccess(id);
             }
+            caches.evictAccountAccessAfterCommit();
             record(actor, blocked ? "USER_BLOCKED" : "USER_ACTIVATED", id);
         }
         return blocked;
+    }
+
+    // The caller locks the account and advances auth_epoch in the same transaction.
+    void invalidateAccess(String id) {
+        db.update("DELETE FROM refresh_tokens WHERE user_id=?", id);
+        db.update("DELETE FROM password_reset_tokens WHERE user_id=?", id);
+        db.update("UPDATE users SET telegram_link_token=NULL, telegram_link_token_expires_at=NULL, calendar_token=NULL WHERE id=?", id);
+        sessions.revokeAll(id);
     }
 
     @Transactional

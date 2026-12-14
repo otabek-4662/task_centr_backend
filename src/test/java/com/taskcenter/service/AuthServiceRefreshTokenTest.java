@@ -37,6 +37,8 @@ class AuthServiceRefreshTokenTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
+    @Mock AuthSessionService sessions;
+
     @InjectMocks
     private AuthService authService;
 
@@ -46,6 +48,7 @@ class AuthServiceRefreshTokenTest {
         User user = User.builder().id("u1").name("tester").build();
         RefreshToken oldToken = RefreshToken.builder()
                 .id("t1")
+                .sessionId(UUID.randomUUID())
                 .token(tokenStr)
                 .userId(user.getId())
                 .expiryDate(LocalDateTime.now().plusDays(1))
@@ -54,7 +57,7 @@ class AuthServiceRefreshTokenTest {
 
         when(refreshTokenRepository.findByToken(tokenStr)).thenReturn(Optional.of(oldToken));
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        when(tokenProvider.generateTokenFromUser(user)).thenReturn("new-jwt-token");
+        when(tokenProvider.sessionToken(user, false, oldToken.getSessionId())).thenReturn("new-jwt-token");
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(i -> {
             RefreshToken t = i.getArgument(0);
             if (t.getId() == null) {
@@ -123,7 +126,10 @@ class AuthServiceRefreshTokenTest {
     void refresh_withRevokedToken_throwsExceptionAndRevokesAll() {
         String tokenStr = UUID.randomUUID().toString();
         User user = User.builder().id("u1").name("tester").build();
+        UUID sessionId = UUID.randomUUID();
+        when(sessions.isLive("u1", sessionId)).thenReturn(true);
         RefreshToken revokedToken = RefreshToken.builder()
+                .sessionId(sessionId)
                 .id("t1")
                 .token(tokenStr)
                 .userId(user.getId())
@@ -141,6 +147,7 @@ class AuthServiceRefreshTokenTest {
                 .hasMessageContaining("allaqachon ishlatilgan");
 
         verify(refreshTokenRepository).deleteByUserId("u1");
+        verify(sessions).revokeAll("u1");
     }
 
     @Test

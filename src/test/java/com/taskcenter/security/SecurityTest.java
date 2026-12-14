@@ -122,7 +122,7 @@ class SecurityTest {
     void register_sqlInjectionName_storedLiterally() throws Exception {
         mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"injected' OR '1'='1\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"injected' OR '1'='1\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true));
     }
@@ -151,13 +151,16 @@ class SecurityTest {
                 .andExpect(jsonPath("$.status").exists());
     }
 
+    private jakarta.servlet.http.Cookie device;
+
     private String registerAndGetToken(String name) throws Exception {
-        String body = mvc.perform(post("/api/auth/register")
+        var response = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"" + name + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return com.jayway.jsonpath.JsonPath.read(body, "$.data.token");
+                .andReturn().getResponse();
+        device = com.taskcenter.base.SessionFixture.device(response);
+        return com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.data.token");
     }
 
     @Test
@@ -278,10 +281,10 @@ class SecurityTest {
 
         // Muddati o'tgan JWT bilan ochiq login endpointiga so'rov yuborilganda 401 TOKEN_EXPIRED emas,
         // login xizmatining odatiy javobi (200 OK va yangi token) qaytishi kerak.
-        mvc.perform(post("/api/auth/login")
+        mvc.perform(post("/api/auth/login").cookie(device)
                         .header("Authorization", "Bearer " + expired)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"expired_jwt_user\",\"password\":\"password123\"}"))
+                        .content("{\"name\":\"expired_jwt_user\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").isString());
     }

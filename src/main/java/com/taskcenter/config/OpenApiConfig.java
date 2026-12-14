@@ -363,8 +363,11 @@ public class OpenApiConfig {
                 .addOpenApiMethodFilter(method ->
                         method.getDeclaringClass().equals(com.taskcenter.controller.AuthController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.AuthV1LegacyController.class) ||
+                        method.getDeclaringClass().equals(com.taskcenter.controller.RegistrationVerificationController.class) ||
+                        method.getDeclaringClass().equals(com.taskcenter.controller.SessionController.class) ||
                         method.getDeclaringClass().equals(com.taskcenter.controller.UserController.class) ||
-                        method.getDeclaringClass().equals(com.taskcenter.controller.TelegramAuthController.class))
+                        method.getDeclaringClass().equals(com.taskcenter.controller.TelegramAuthController.class) ||
+                        method.getDeclaringClass().equals(com.taskcenter.controller.TelegramLoginController.class))
                 .addOpenApiCustomizer(customizer)
                 .build();
     }

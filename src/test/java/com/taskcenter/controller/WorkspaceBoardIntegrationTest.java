@@ -1,6 +1,7 @@
 package com.taskcenter.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.taskcenter.base.SessionFixture;
 import com.taskcenter.model.*;
 import com.taskcenter.repository.ColumnRepository;
 import com.taskcenter.repository.TaskRepository;
@@ -13,11 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -25,11 +26,11 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@Import(SessionFixture.TrialLogin.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -79,6 +80,9 @@ class WorkspaceBoardIntegrationTest {
     private MockMvc mvc;
 
     @Autowired
+    private SessionFixture.TrialLogin trialLogin;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -107,12 +111,8 @@ class WorkspaceBoardIntegrationTest {
     private Task task3;
 
     private String login(String name, String password) throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"password\":\"" + password + "\"}"))
-                .andExpect(status().isOk())
-                .andReturn();
-        return "Bearer " + JsonPath.read(result.getResponse().getContentAsString(), "$.data.token");
+        var response = trialLogin.login(mvc, name, password);
+        return "Bearer " + JsonPath.read(response.getContentAsString(), "$.data.token");
     }
 
     @BeforeEach

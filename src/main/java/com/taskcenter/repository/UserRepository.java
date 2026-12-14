@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<User, String> {
            "FROM User u WHERE u.id <> :currentUserId")
     List<ChatUserDto> findChatUsers(@Param("currentUserId") String currentUserId);
 
+    @Query("select u.id from User u where u.blocked = false and u.id > :afterId order by u.id")
+    List<String> findBroadcastRecipientIds(@Param("afterId") String afterId, Pageable pageable);
+
     Optional<User> findByName(String name);
     Optional<User> findByEmail(String email);
     boolean existsByName(String name);
@@ -31,7 +34,19 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Query(value = "UPDATE users SET blocked = :blocked, auth_epoch = :epoch WHERE id = :id", nativeQuery = true)
     void updateSecurityState(@Param("id") String id, @Param("blocked") boolean blocked, @Param("epoch") long epoch);
     Optional<User> findByTelegramLinkToken(String token);
-    Optional<User> findByTelegramChatId(Long chatId);
+    // A header or a bot command without an explicit choice must never pick an arbitrary account.
+    @Query("select u from User u where u.telegramChatId = :chatId and u.blocked = false " +
+           "and not exists (select v.id from User v where v.telegramChatId = :chatId and v.id <> u.id)")
+    Optional<User> findByTelegramChatId(@Param("chatId") Long chatId);
+
+    List<User> findAllByTelegramChatIdOrderById(Long chatId);
+
+    @Query(value = "select count(*) from users where telegram_chat_id = :chatId", nativeQuery = true)
+    long countTelegramSlots(@Param("chatId") long chatId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.telegramLinkToken = :token")
+    Optional<User> lockTelegramToken(@Param("token") String token);
     boolean existsByTelegramChatIdAndBlockedTrue(Long chatId);
 
     @Query(value = "SELECT EXISTS (SELECT 1 FROM users WHERE telegram_chat_id = :chatId AND deleted_at IS NOT NULL)",

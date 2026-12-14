@@ -39,7 +39,7 @@ public class CommentDto {
     private LocalDateTime updatedAt;
 
     public static CommentDto fromEntity(Comment c) {
-        String authorName = c.getAuthor() != null ? c.getAuthor().getName() : null;
+        String authorName = c.getAuthor() != null ? c.getAuthor().getName() : com.taskcenter.model.User.DELETED_NAME;
         String authorFullName = c.getAuthor() != null ? c.getAuthor().getFullName() : null;
         return CommentDto.builder()
                 .id(c.getId())

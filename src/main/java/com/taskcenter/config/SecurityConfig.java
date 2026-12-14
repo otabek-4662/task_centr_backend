@@ -173,7 +173,7 @@ public class SecurityConfig {
     @org.springframework.core.annotation.Order(1)
     public SecurityFilterChain appFilterChain(HttpSecurity http) throws Exception {
         String[] frontendPaths = Stream.concat(
-                Stream.of("/", "/app", "/app/", "/app/index.html"),
+                Stream.of("/", "/auth/verify", "/app", "/app/", "/app/index.html"),
                 WebMvcConfig.ROOT_ASSET_PATHS.stream().flatMap(path -> Stream.of(path, "/app" + path))
         ).toArray(String[]::new);
 
@@ -225,6 +225,19 @@ public class SecurityConfig {
                 authz
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/**", "/api/auth/**", "/api/webhooks/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v2/auth/gmail/login", "/api/v2/auth/gmail/reset",
+                            "/api/v2/auth/gmail/login/*/verify", "/api/v2/auth/gmail/login/*/complete",
+                            "/api/v2/auth/gmail/reset/*/verify", "/api/v2/auth/gmail/reset/*/complete").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v2/auth/telegram/authorize", "/api/v2/auth/telegram/callback", "/api/v2/auth/telegram/options").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v2/auth/telegram/mini-app", "/api/v2/auth/telegram/select",
+                            "/api/v2/auth/telegram/select-login", "/api/v2/auth/login/*/send",
+                            "/api/v2/auth/login/*/verify").permitAll()
+                    // Channel endpoints verify the scoped bearer in AuthService without granting application authentication.
+                    .requestMatchers(HttpMethod.POST, "/api/v2/auth/register", "/api/v2/auth/login",
+                            "/api/v2/auth/register/gmail", "/api/v2/auth/register/gmail/*/verify",
+                            "/api/v2/auth/channel/gmail", "/api/v2/auth/channel/gmail/*/verify",
+                            "/api/v2/auth/channel/telegram/bot", "/api/v2/auth/channel/telegram/mini-app").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v2/auth/telegram/accounts").authenticated()
                     .requestMatchers(HttpMethod.GET, "/api/invitations/me").authenticated()
                     .requestMatchers(HttpMethod.GET, "/api/v1/config/public", "/favicon.ico", "/api/invitations/*", "/api/calendar/feed/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/admin", "/admin/", "/admin/index.html", "/admin/panel.js", "/admin/panel.css").permitAll()

@@ -9,6 +9,7 @@ import com.taskcenter.dto.ResetPasswordRequest;
 import com.taskcenter.dto.TokenRefreshRequest;
 import com.taskcenter.dto.TokenRefreshResponse;
 import com.taskcenter.service.AuthService;
+import com.taskcenter.service.GmailAccountService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final GmailAccountService gmail;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, GmailAccountService gmail) {
         this.authService = authService;
+        this.gmail = gmail;
     }
 
     @Operation(operationId = "registerUser", summary = "Ro'yxatdan o'tish", description = "Hisob yaratadi hamda access JWT va refresh tokenni qaytaradi. Login nomi band bo'lsa, 409 qaytadi.")
@@ -49,7 +52,7 @@ public class AuthController {
                 .body(ApiResponse.success("Muvaffaqiyatli ro'yxatdan o'tdingiz", response));
     }
 
-    @Operation(operationId = "loginUser", summary = "Tizimga kirish", description = "Kirish ma'lumotlari tasdiqlanganda access JWT va refresh tokenni qaytaradi.")
+    @Operation(operationId = "loginUser", summary = "Tizimga kirish", description = "Tanish qurilmada 2FA o‘chiq bo‘lsa access JWT va refresh tokenni qaytaradi. Qo‘shimcha tasdiq zarur bo‘lsa 403 qaytadi. /api/v2/auth/login orqali davom eting.")
     @SecurityRequirements
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> authenticateUser(@Valid @RequestBody LoginRequest request) {
@@ -67,7 +70,7 @@ public class AuthController {
     }
 
     @Operation(operationId = "logoutUser", summary = "Sessiyani yakunlash",
-            description = "So'rov tanasida yuborilgan refreshTokenni bekor qiladi. Bearer access JWT talab qilinmaydi.")
+            description = "Refresh token bilan bog‘liq sessiyani tugatadi. Bearer access JWT talab qilinmaydi.")
     @SecurityRequirements
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody TokenRefreshRequest request) {
@@ -76,16 +79,16 @@ public class AuthController {
     }
 
     @Operation(operationId = "forgotPassword", summary = "Parolni tiklash havolasini so'rash",
-            description = "Email tizimda ro'yxatdan o'tgan bo'lsa, shu manzilga tiklash havolasi yuboriladi.")
+            description = "Gmail tasdiqlash havolasi orqali /api/v2/auth/gmail/reset oqimini boshlaydi. Akkaunt tasdiqdan keyin tanlanadi.")
     @SecurityRequirements
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
+        gmail.legacyReset(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success("Agar ushbu email ro'yxatdan o'tgan bo'lsa, quloqqa aytiladigan so'zni tiklash havolasi yuborildi", null));
     }
 
     @Operation(operationId = "resetPassword", summary = "Yangi parol o'rnatish",
-            description = "Emailga yuborilgan tiklash tokeni va yangi parolni so'rov tanasida yuboring.")
+            description = "Faqat avval berilgan, muddati tugamagan eski tokenlar uchun. Yangi so‘rovlar /api/v2/auth/gmail/reset orqali yakunlanadi.")
     @SecurityRequirements
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {

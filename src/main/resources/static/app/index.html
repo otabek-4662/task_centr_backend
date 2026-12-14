@@ -98,9 +98,9 @@
         Tizimga kirish
       </button>
 
-      <div class="auth-browser-divider">
-        <span>yoki brauzerda tezkor kirish</span>
-      </div>
+      <button type="button" class="btn-action btn-full" data-action="auth-flow" data-step="gmail">Gmail orqali kirish</button>
+      <button type="button" class="btn-action btn-full" data-action="auth-flow" data-step="reset">Parolni tiklash</button>
+      <a href="/api/v2/auth/telegram/authorize" id="telegram-web-login" class="btn-action btn-full">Telegram orqali kirish</a>
 
 
     </div>
@@ -548,7 +548,7 @@
           <button type="button" class="admin-subtab-btn active" data-subtab="users" data-action="admin-switch-subtab">👥 Foydalanuvchilar</button>
           <button type="button" class="admin-subtab-btn" data-subtab="workspaces" data-action="admin-switch-subtab">🏢 Ish maydonlari</button>
           <button type="button" class="admin-subtab-btn" data-subtab="audit" data-action="admin-switch-subtab">📋 Audit Jurnali</button>
-          <button type="button" class="admin-subtab-btn" data-subtab="broadcast" data-action="admin-switch-subtab">📢 Telegram Xabarnoma</button>
+          <button type="button" class="admin-subtab-btn" data-subtab="broadcast" data-action="admin-switch-subtab">📢 Xabarnomalar</button>
           <button type="button" class="admin-subtab-btn" data-subtab="jobs" data-action="admin-switch-subtab">⚙️ Fon xizmatlari</button>
         </div>
 
@@ -587,6 +587,16 @@
 
         <!-- Subtab 3: Telegram Broadcast -->
         <div id="admin-panel-broadcast" class="admin-subpanel" style="display:none">
+          <div class="card admin-broadcast-card">
+            <h3>Barcha foydalanuvchilarga xabarnoma</h3>
+            <p class="hint">E’lon faol akkauntlarning ilova ichidagi bildirishnomalarida ko‘rinadi.</p>
+            <label class="form-group" for="admin-app-broadcast-title">Sarlavha</label>
+            <input id="admin-app-broadcast-title" type="text" maxlength="120">
+            <label class="form-group" for="admin-app-broadcast-text">Xabar</label>
+            <textarea id="admin-app-broadcast-text" rows="4" maxlength="2000"></textarea>
+            <button id="admin-app-broadcast-send" type="button" class="btn-action btn-primary" data-action="admin-send-app-broadcast">Barchaga yuborish</button>
+            <p id="admin-app-broadcast-status" role="status"></p>
+          </div>
           <div class="card admin-broadcast-card">
             <h3 style="margin-bottom:6px;">📢 Telegram orqali barcha a’zolarga e’lon yuborish</h3>
             <p class="hint">Telegram boti ulangan barcha foydalanuvchilar chatiga rasmiy xabarnoma yuboriladi.</p>
@@ -889,7 +899,8 @@
 </div>
 
 <script src="games.js?v=14"></script>
-<script src="app.js?v=57"></script>
-<script src="ui-bind.js?v=57"></script>
+<script src="/app/auth-flow.js?v=1"></script>
+<script src="app.js?v=60"></script>
+<script src="ui-bind.js?v=60"></script>
 </body>
 </html>

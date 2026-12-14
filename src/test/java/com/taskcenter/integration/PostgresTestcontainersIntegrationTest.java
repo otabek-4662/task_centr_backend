@@ -161,6 +161,11 @@ class PostgresTestcontainersIntegrationTest {
         columns.save(BoardColumn.builder().workspaceId(workspace.getId()).title("Column").order(1).build());
         sprints.save(Sprint.builder().workspaceId(workspace.getId()).name("Sprint").build());
         labels.save(Label.builder().workspaceId(workspace.getId()).name("Label").color("#3B82F6").build());
+        for (User user : List.of(owner, outsider)) {
+            assertEquals(1, jdbcTemplate.queryForObject(
+                    "SELECT link_verified_auth_identity(?, 'GMAIL', ?, LOCALTIMESTAMP)",
+                    Integer.class, user.getId(), user.getName().replace("_", "") + "@gmail.com"));
+        }
         String ownerAuth = "Bearer " + jwtTokenProvider.generateTokenFromUser(owner);
         String outsiderAuth = "Bearer " + jwtTokenProvider.generateTokenFromUser(outsider);
 
@@ -238,8 +243,8 @@ class PostgresTestcontainersIntegrationTest {
     }
 
     @Test
-    void migrationAtV64ValidatesAndRejectsChangedChecksum() {
-        assertEquals("66", flyway.info().current().getVersion().getVersion());
+    void appliedV64ChecksumMismatchPreventsMigration() {
+        flyway.validate();
         assertEquals(0, flyway.migrate().migrationsExecuted);
         int checksum = jdbcTemplate.queryForObject(
                 "SELECT checksum FROM flyway_schema_history WHERE version = '64'", Integer.class);
@@ -247,11 +252,15 @@ class PostgresTestcontainersIntegrationTest {
         jdbcTemplate.update("UPDATE flyway_schema_history SET checksum = ? WHERE version = '64'", mismatched);
         try {
             assertThrows(org.flywaydb.core.api.exception.FlywayValidateException.class, flyway::migrate);
+            assertTrue(flyway.validateWithResult().invalidMigrations.stream().anyMatch(migration ->
+                    "64".equals(migration.version) && migration.errorDetails.errorCode ==
+                            org.flywaydb.core.api.CoreErrorCode.CHECKSUM_MISMATCH));
             assertEquals(mismatched, jdbcTemplate.queryForObject(
                     "SELECT checksum FROM flyway_schema_history WHERE version = '64'", Integer.class));
         } finally {
             jdbcTemplate.update("UPDATE flyway_schema_history SET checksum = ? WHERE version = '64'", checksum);
         }
+        flyway.validate();
     }
 
     @Test
@@ -433,7 +442,7 @@ class PostgresTestcontainersIntegrationTest {
         savedToken.setReplacedByToken("new-rotated-token-123");
         refreshTokenRepository.save(savedToken);
 
-        RefreshToken updatedToken = refreshTokenRepository.findByToken(savedToken.getToken()).orElseThrow();
+        RefreshToken updatedToken = refreshTokenRepository.findById(savedToken.getId()).orElseThrow();
         assertTrue(updatedToken.getRevoked());
         assertEquals("new-rotated-token-123", updatedToken.getReplacedByToken());
     }

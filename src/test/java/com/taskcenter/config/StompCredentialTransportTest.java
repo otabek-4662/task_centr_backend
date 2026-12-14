@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import com.taskcenter.model.User;
+import static com.taskcenter.base.SessionFixture.activeSessions;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.security.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class StompCredentialTransportTest {
+
     private static final String AUTHORIZATION = "synthetic-authorization-jwt";
     private static final String TOKEN = "synthetic-token-jwt";
     private static final String PASSCODE = "synthetic-passcode-jwt";
@@ -49,7 +51,7 @@ class StompCredentialTransportTest {
         StompSubProtocolHandler handler = new StompSubProtocolHandler();
         handler.setErrorHandler(new StompClientErrorHandler());
         ExecutorSubscribableChannel inbound = new ExecutorSubscribableChannel();
-        inbound.addInterceptor(new WebSocketAuthInterceptor(jwt, users, null));
+        inbound.addInterceptor(new WebSocketAuthInterceptor(jwt, users, null, null, activeSessions()));
         inbound.addInterceptor(new ImmutableMessageChannelInterceptor());
 
         AtomicReference<Message<?>> brokerConnect = new AtomicReference<>();

@@ -6,6 +6,7 @@ import com.taskcenter.model.Workspace;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.repository.WorkspaceRepository;
 import com.taskcenter.security.JwtTokenProvider;
+import com.taskcenter.util.AppTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,10 @@ class GlobalExceptionHandlerTest {
     @BeforeEach
     void setUp() {
         String username = "errortestuser_" + UUID.randomUUID().toString().substring(0, 8);
+        var createdAt = AppTime.nowUtc().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         currentUser = userRepository.save(User.builder()
+                .createdAt(createdAt)
+                .authTrialExpiresAt(createdAt.plusHours(24))
                 .name(username)
                 .password("hashpassword")
                 .role(User.Role.USER)

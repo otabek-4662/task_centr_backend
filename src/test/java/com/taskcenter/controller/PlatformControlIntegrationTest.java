@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class PlatformControlIntegrationTest {
     @Autowired private MockMvc mvc;
+    @Autowired private com.taskcenter.service.AuthSessionService sessions;
     @Autowired private UserRepository users;
     @Autowired private PasswordEncoder encoder;
     @Autowired private JwtTokenProvider jwt;
@@ -46,7 +47,7 @@ class PlatformControlIntegrationTest {
         mvc.perform(get("/api/admin/control/health").header("Authorization", authorized)).andExpect(status().isOk());
         designated.setPassword(encoder.encode(com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD));
         users.saveAndFlush(designated);
-        String demoResponse = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        String demoResponse = mvc.perform(post("/api/auth/login").cookie(device(designated)).contentType(MediaType.APPLICATION_JSON)
                         .content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(java.util.Map.of(
                                 "name", designated.getName(), "password", com.taskcenter.config.DataSeeder.LEGACY_DEMO_PASSWORD))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -74,7 +75,7 @@ class PlatformControlIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"confirmed\":true}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"flagged_registration\",\"password\":\"test-password\"}"))
+                        .content("{\"name\":\"flagged_registration\",\"password\":\"TestPass123\"}"))
                 .andExpect(status().isServiceUnavailable());
 
         mvc.perform(put("/api/admin/control/flags/WORKSPACE_CREATION").header("Authorization", authorized)
@@ -97,8 +98,23 @@ class PlatformControlIntegrationTest {
                 .password(encoder.encode("test-password")).build());
     }
 
+    private jakarta.servlet.http.Cookie device(User user) {
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        var previous = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        try {
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                    new org.springframework.web.context.request.ServletRequestAttributes(
+                            new org.springframework.mock.web.MockHttpServletRequest(), response));
+            sessions.open(user);
+            return com.taskcenter.base.SessionFixture.device(response);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(previous);
+        }
+    }
+
     private String login(String name) throws Exception {
-        String response = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        var cookie = device(users.findByName(name).orElseThrow());
+        String response = mvc.perform(post("/api/auth/login").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + name + "\",\"password\":\"test-password\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return "Bearer " + JsonPath.read(response, "$.data.token");

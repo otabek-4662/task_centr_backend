@@ -62,17 +62,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         String method = request.getMethod();
 
-        if (enabled && "POST".equalsIgnoreCase(method)) {
+        if (enabled && ("POST".equalsIgnoreCase(method) || path.startsWith("/api/v2/auth/telegram/"))) {
             String clientIp = getClientIp(request);
             long waitTime = 0;
 
-            if (path.equals("/api/auth/login")) {
+            if (path.equals("/api/auth/login") || path.equals("/api/v1/auth/login") || path.equals("/api/v2/auth/login")) {
                 waitTime = rateLimitingService.tryConsumeIpLimit("login", clientIp, loginIpMax, loginIpWindow);
-            } else if (path.equals("/api/v1/auth/telegram") || path.equals("/api/v1/auth/telegram/pending-invite")
+            } else if (path.startsWith("/api/v2/auth/login/")) {
+                waitTime = rateLimitingService.tryConsumeIpLimit("login-proof", clientIp, 30, 1);
+            } else if (path.startsWith("/api/v2/auth/telegram/") || path.startsWith("/api/v2/auth/channel/telegram/")
+                    || path.equals("/api/v1/auth/telegram") || path.equals("/api/v1/auth/telegram/pending-invite")
                     || path.equals("/api/auth/telegram") || path.equals("/api/auth/telegram/pending-invite")) {
                 waitTime = rateLimitingService.tryConsumeIpLimit("telegram-auth", clientIp, telegramIpMax, telegramIpWindow);
-            } else if (path.equals("/api/auth/register") || path.equals("/api/auth/forgot-password") || path.equals("/api/auth/reset-password")) {
+            } else if (path.equals("/api/auth/register") || path.equals("/api/v1/auth/register")
+                    || path.equals("/api/v2/auth/register") || path.equals("/api/v2/auth/register/gmail")
+                    || path.equals("/api/v2/auth/gmail/login") || path.equals("/api/v2/auth/gmail/reset")
+                    || path.equals("/api/v1/auth/forgot-password") || path.equals("/api/v1/auth/reset-password")
+                    || path.equals("/api/auth/forgot-password") || path.equals("/api/auth/reset-password")) {
                 waitTime = rateLimitingService.tryConsumeIpLimit("register", clientIp, registerIpMax, registerIpWindow);
+            } else if (path.startsWith("/api/v2/auth/register/gmail/") || path.startsWith("/api/v2/auth/channel/gmail")
+                    || path.startsWith("/api/v2/auth/gmail/") || path.startsWith("/api/v2/auth/password/setup")) {
+                waitTime = rateLimitingService.tryConsumeIpLimit("gmail-auth", clientIp, 30, 1);
             } else if (path.matches("^/api/invitations/(by-id/)?[^/]+/(accept|reject)$")) {
                 waitTime = rateLimitingService.tryConsumeIpLimit("invite-action", clientIp, 20, 1);
             }

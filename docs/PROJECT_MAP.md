@@ -2,9 +2,11 @@
 
 > Ushbu hujjatda model fayllari, controllerlar, asosiy servislar, repozitoriylar va Flyway migratsiyalari ro‘yxati berilgan.
 
-## 1. Model fayllari (`model/*.java`) — Jami: 43 ta
+## 1. Model fayllari (`model/*.java`) — Jami: 45 ta
 
 - `Attachment.java`
+- `AuthDevice.java`
+- `AuthSession.java`
 - `BoardColumn.java`
 - `ChatMessage.java`
 - `ChatMessageType.java`
@@ -48,7 +50,7 @@
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 35 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 39 ta
 
 - `AdminController.java`
 - `AttachmentController.java`
@@ -67,10 +69,13 @@
 - `FileController.java`
 - `FocusTimerController.java`
 - `GlobalExceptionHandler.java`
+- `GmailAccountController.java`
 - `LabelController.java`
 - `NotificationController.java`
 - `PlatformControlController.java`
+- `RegistrationVerificationController.java`
 - `ReportController.java`
+- `SessionController.java`
 - `SprintController.java`
 - `TaskActivityController.java`
 - `TaskChecklistDirectController.java`
@@ -79,6 +84,7 @@
 - `TaskDependencyController.java`
 - `TaskDirectController.java`
 - `TelegramAuthController.java`
+- `TelegramLoginController.java`
 - `TelegramWebhookController.java`
 - `UserController.java`
 - `WebhookController.java`
@@ -86,11 +92,14 @@
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 39 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 53 ta
 
+- `AccountCleanupService.java`
+- `AccountLifecycleService.java`
 - `AdminService.java`
 - `AttachmentService.java`
 - `AuthService.java`
+- `AuthSessionService.java`
 - `BoardTasks.java`
 - `CacheInvalidationService.java`
 - `CalendarAndReportService.java`
@@ -99,25 +108,36 @@
 - `ColumnService.java`
 - `CommentService.java`
 - `ContactService.java`
+- `DeviceCookies.java`
 - `DirectionService.java`
+- `EmailDeliveryReport.java`
 - `EmailService.java`
 - `ExportService.java`
 - `FocusTimerService.java`
 - `GarbageCollectorService.java`
+- `GmailAccountService.java`
+- `GmailChallengeCrypto.java`
+- `GmailChallengeDelivery.java`
+- `GmailChallengeService.java`
 - `InvitationCleanupService.java`
 - `LabelService.java`
+- `LoginVerificationService.java`
 - `NotificationService.java`
 - `PlatformControlService.java`
 - `RecurringTaskService.java`
+- `RegistrationVerificationService.java`
 - `ReportService.java`
 - `SprintService.java`
 - `TaskActivityService.java`
 - `TaskChecklistService.java`
 - `TaskDependencyService.java`
 - `TaskService.java`
+- `TelegramAccounts.java`
 - `TelegramBotService.java`
+- `TelegramLoginService.java`
 - `TelegramMessageEvent.java`
 - `TelegramNotificationService.java`
+- `TelegramOidc.java`
 - `TelegramSchedulerService.java`
 - `TelegramTaskCreationStateCleaner.java`
 - `UserService.java`
@@ -160,7 +180,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 61 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 67 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -222,4 +242,10 @@
 - `V64__create_user_contacts_table.sql`
 - `V65__create_user_presence_sessions.sql`
 - `V66__platform_control.sql`
+- `V67__auth_account_identity_model.sql`
+- `V68__gmail_challenge_attempt_state.sql`
+- `V69__telegram_multi_account.sql`
 - `V6__add_optimistic_locking.sql`
+- `V70__trusted_devices_and_sessions.sql`
+- `V71__gmail_account_flows.sql`
+- `V72__account_retirement.sql`

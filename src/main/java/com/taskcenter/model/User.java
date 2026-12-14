@@ -1,8 +1,10 @@
 package com.taskcenter.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.taskcenter.util.AppTime;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.Where;
 import org.springframework.security.core.GrantedAuthority;
@@ -14,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users", indexes = {
     @Index(name = "idx_users_email", columnList = "email"),
     @Index(name = "idx_users_name", columnList = "name")
@@ -26,6 +29,7 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class User implements UserDetails {
+    public static final String DELETED_NAME = "O‘chirilgan foydalanuvchi";
 
     @Id
     private String id;
@@ -40,8 +44,33 @@ public class User implements UserDetails {
     private String email;
 
     @JsonIgnore
-    @Column(nullable = false)
     private String password;
+
+    @JsonIgnore
+    @Column(name = "account_number", insertable = false, updatable = false, unique = true)
+    private Long accountNumber;
+
+    @JsonIgnore
+    @Column(name = "auth_trial_expires_at")
+    private LocalDateTime authTrialExpiresAt;
+
+    @JsonIgnore
+    @ColumnDefault("true")
+    @Column(name = "auth_channel_required", insertable = false, updatable = false, nullable = false)
+    private boolean authChannelRequired;
+
+    @JsonIgnore
+    @Column(name = "auth_credentials_configured")
+    private Boolean authCredentialsConfigured;
+
+    @JsonIgnore
+    @Column(name = "auth_two_factor_enabled", nullable = false)
+    private boolean authTwoFactorEnabled;
+
+    @JsonIgnore
+    @ColumnDefault("false")
+    @Column(name = "auth_legacy_revoked", nullable = false, updatable = false)
+    private boolean authLegacyRevoked;
 
     @Column(name = "telegram_chat_id")
     private Long telegramChatId;
@@ -102,17 +131,28 @@ public class User implements UserDetails {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    @JsonIgnore
+    @Column(name = "finalized_at", insertable = false, updatable = false)
+    private LocalDateTime finalizedAt;
+
     @Column(nullable = false, updatable = false)
     private boolean blocked;
 
     @Column(nullable = false, updatable = false)
     private long authEpoch;
 
+    @JsonIgnore
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt;
 
     @PrePersist
     public void prePersist() {
+        if (this.createdAt == null) {
+            this.createdAt = AppTime.nowUtc().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        }
         if (this.id == null) {
             this.id = java.util.UUID.randomUUID().toString();
         }
@@ -146,6 +186,15 @@ public class User implements UserDetails {
     public boolean isCredentialsNonExpired() { return true; }
     @Override
     public boolean isEnabled() { return deletedAt == null; }
+
+    public boolean needsVerifiedChannel() {
+        return authChannelRequired && (authTrialExpiresAt == null || !AppTime.nowUtc().isBefore(authTrialExpiresAt));
+    }
+
+    public boolean needsVerifiedChannelForSession(java.time.Instant legacyAccessExpiresAt) {
+        return needsVerifiedChannel() && !(authTrialExpiresAt == null && legacyAccessExpiresAt != null
+                && AppTime.instant().isBefore(legacyAccessExpiresAt));
+    }
 
     public boolean canAuthenticate() {
         return isEnabled() && isAccountNonLocked();

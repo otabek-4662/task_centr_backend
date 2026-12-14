@@ -7,6 +7,9 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.List;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class CacheInvalidationService {
@@ -89,6 +92,17 @@ public class CacheInvalidationService {
         if (cache != null) {
             cache.evict(key);
         }
+    }
+
+    public void evictAccountAccessAfterCommit() {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                for (String name : List.of("users", "workspaceRoles", "workspaces", "workspaceMembers")) {
+                    org.springframework.cache.Cache cache = cacheManager.getCache(name);
+                    if (cache != null) cache.clear();
+                }
+            }
+        });
     }
 
     private void evictPrefix(String cacheName, String prefix) {
