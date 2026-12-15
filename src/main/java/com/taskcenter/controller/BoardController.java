@@ -43,7 +43,7 @@ public class BoardController {
                     description = "Doska ma'lumotlari muvaffaqiyatli qaytarildi",
                     content = @Content(
                             mediaType = "application/json",
-                            schema = @Schema(implementation = ApiResponse.class),
+                            schema = @Schema(ref = "#/components/schemas/ApiResponseListColumnWithCardsDto"),
                             examples = @ExampleObject(
                                     name = "BoardSuccessResponse",
                                     value = "{\"success\":true,\"message\":\"ok\",\"data\":[{\"id\":\"col-1\",\"name\":\"To Do\",\"title\":\"To Do\",\"position\":1,\"order\":1,\"rank\":\"1\",\"tasks\":[{\"id\":\"t-1\",\"key\":\"WFM-204\",\"code\":\"WFM-204\",\"publicId\":\"WFM-204\",\"title\":\"Dastlabki arxitektura\",\"description\":\"Loyiha arxitekturasini loyihalash\",\"priority\":\"HIGH\",\"rank\":\"0|hzzzza:\",\"lexoRank\":\"0|hzzzza:\",\"columnId\":\"col-1\",\"workspaceId\":\"ws-1\",\"assignee\":{\"id\":\"u-1\",\"fullName\":\"Ali Valiyev\",\"avatarUrl\":null},\"assignees\":[{\"id\":\"u-1\",\"name\":\"ali\",\"fullName\":\"Ali Valiyev\"}],\"reporter\":{\"id\":\"u-2\",\"fullName\":\"Vali Aliyev\"},\"createdAt\":\"2026-10-12T10:00:00\",\"updatedAt\":\"2026-10-12T10:30:00\"}],\"cards\":[{\"id\":\"t-1\",\"key\":\"WFM-204\",\"title\":\"Dastlabki arxitektura\"}]}]}"
