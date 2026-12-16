@@ -668,6 +668,7 @@ const flowers = dawn.querySelectorAll('use');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let homeFrame = 0;
 let homeTrigger;
+const homeCinema = document.getElementById('home-cinema');
 const homeBack = document.querySelector('.entry-home');
 
 function updateHomeStory() {
@@ -722,6 +723,8 @@ function showHome() {
   home.classList.toggle('home-still', readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1');
   home.hidden = false;
   updateHomeStory();
+  if (!homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=1';
+  else homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-show'}, location.origin);
 }
 
 function openHomeAuth(mode, trigger) {
@@ -731,6 +734,7 @@ function openHomeAuth(mode, trigger) {
     history.pushState({tcEntry:mode}, '');
   }
   home.hidden = true;
+  homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-hide'}, location.origin);
   homeBack.hidden = false;
   authMode = mode;
   showAuthScreen();
@@ -738,13 +742,27 @@ function openHomeAuth(mode, trigger) {
   entryTitle.focus({preventScroll:true});
 }
 
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== homeCinema.contentWindow || home.hidden) return;
+  if (event.data?.type === 'choylashamiz-home-ready') {
+    homeCinema.hidden = false;
+    return;
+  }
+  if (event.data?.type !== 'choylashamiz-home-auth') return;
+  const step = event.data.step;
+  if (!['login', 'register', 'gmail', 'register-gmail'].includes(step)) return;
+  openHomeAuth(step.startsWith('register') ? 'register' : 'login', homeCinema);
+  if (step.endsWith('gmail')) authFlow.action('gmail');
+});
+
 window.addEventListener('popstate', event => {
   if (token || isTma || loginBusy || authFlow.open()) return;
   if (!home.hidden && event.state?.tcEntry) {
     openHomeAuth(event.state.tcEntry);
   } else if (!homeBack.hidden && entry.style.display !== 'none') {
     showHome();
-    (homeTrigger || home.querySelector('[data-mode="login"]')).focus({preventScroll:true});
+    const fallback = home.querySelector('[data-mode="login"]');
+    (homeTrigger === homeCinema ? fallback : homeTrigger || fallback).focus({preventScroll:true});
   }
 });
 
