@@ -91,3 +91,46 @@ to{opacity:1;transform:scale(1)}
 header button{padding:8px}
 .workspace{padding-inline:16px}
 }
+
+/* Public challenges use the entry palette. Profile settings retain their theme. */
+button,nav button,header button{min-height:44px}
+.text-button:disabled{opacity:.85;cursor:default;text-decoration:none}
+dialog.entry-flow{
+  color-scheme:light;--bg:#fdfbf6;--white:#10244b;--gold:#15469d;--muted:#505e74;--line:#a5afbf;
+  font-family:Choy,system-ui,sans-serif;scroll-padding-block:24px
+}
+.entry-flow header{border-color:#dedbd3}
+.entry-flow .brand{font-size:18px;letter-spacing:-.04em}
+.entry-flow :is(button,input,a):focus-visible{outline-color:#205eb3;outline-offset:2px}
+.entry-flow :is(header button,nav button,.secondary,.primary,.field,.code,.account,.notice){border-radius:12px}
+.entry-flow :is(header button,nav button){font-size:13px;font-weight:650;padding:8px 14px}
+.entry-flow aside{
+  background:linear-gradient(0deg,#060e27b8,transparent 38%),url(piyola.webp) center / cover;
+  margin:18px;border:none;border-radius:26px;color:#fff
+}
+.entry-flow aside h1{font:400 clamp(28px,2.7vw,50px)/1.15 ChoyDisplay,Georgia,serif;margin:0}
+.entry-flow aside h1 br,.entry-flow :is(.seal,.aside-copy,.aside-footer){display:none}
+.entry-flow aside h1 em{color:#ffdfa0}
+.entry-flow .aside-inner{justify-content:flex-end;padding:7%}
+.entry-flow .workspace{padding-inline:clamp(32px,6vw,88px)}
+.entry-flow .view{max-width:450px}
+.entry-flow .view h2{font-family:ChoyDisplay,Georgia,serif;font-weight:400;line-height:1.13}
+.entry-flow .field-label{font-size:14px;font-weight:700}
+.entry-flow :is(.field,.code,.account,.secondary){background:white;color:var(--white);border-color:#909caf}
+.entry-flow .primary{background:#153e88;color:white;text-decoration:none}
+.entry-flow .primary:hover{background:#0c306f}
+.entry-flow .account:hover,.entry-flow .secondary:hover{background:#eef3fc}
+.entry-flow .avatar{background:#143d83;color:#fff}
+.entry-flow .notice{color:#8a2823;background:#fff2ea;border-color:#d29e94}
+.entry-flow .text-button{font-weight:700}
+.entry-flow [data-step=reveal]{margin-block:-12px 0;font-size:14px}
+.entry-flow .lead{margin-bottom:20px}
+@media(max-width:760px){
+  .entry-flow aside{display:none}
+  .entry-flow .workspace{min-height:0;padding:16px max(20px,var(--right)) calc(30px + var(--bottom)) max(20px,var(--left))}
+  .entry-flow .view{padding:22px 0}
+  .entry-flow .view h2{font-size:32px}
+  .entry-flow .brand{font-size:16px}
+  .entry-flow header button{font-size:12px;padding:6px 10px}
+  .entry-flow header{padding-block:7px}
+}

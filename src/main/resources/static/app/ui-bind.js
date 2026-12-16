@@ -11,7 +11,21 @@
     return fn.apply(null, Array.prototype.slice.call(arguments, 1));
   }
 
+  document.addEventListener('submit', function (e) {
+    if (e.target.id !== 'entry-form') return;
+    e.preventDefault();
+    call('handleLogin');
+  });
+  document.addEventListener('input', function (e) {
+    if (e.target.form?.id === 'entry-form') clearEntryError(e.target);
+  });
   document.addEventListener('click', function (e) {
+    const telegramLink = e.target.closest('#telegram-web-login');
+    if (telegramLink && (isTma || loginBusy)) {
+      e.preventDefault();
+      if (isTma) call('loginInTelegram');
+      return;
+    }
     const action = e.composedPath().find(node => node.dataset?.action === 'auth-flow');
     if (action) {
       e.preventDefault();
@@ -24,8 +38,8 @@
       case 'switch-auth-mode':
         call('switchAuthMode', el.dataset.mode);
         break;
-      case 'submit-auth':
-        call('handleLogin');
+      case 'toggle-password':
+        setPasswordVisible(loginPassword.type === 'password');
         break;
       case 'toggle-theme':
         call('toggleTheme');
@@ -269,10 +283,7 @@
       }
     }
     if (e.key === 'Enter') {
-      if (e.target.id === 'login-password' || e.target.id === 'login-username') {
-        e.preventDefault();
-        call('handleLogin');
-      } else if (e.target.id === 'chat-msg-input') {
+      if (e.target.id === 'chat-msg-input') {
         e.preventDefault();
         call('sendChatMessage');
       } else if (e.target.id === 'checklist-input') {

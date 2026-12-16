@@ -66,6 +66,11 @@ class AppWebAccessTest {
         assertAsset(prefix + "ui-bind.js?v=54", "text/javascript", "application/javascript");
         assertAsset(prefix + "piyola-3d.png", "image/png");
         assertAsset(prefix + "choylashamiz-logo.png", "image/png");
+        assertAsset(prefix + "access.css?v=1", "text/css");
+        assertAsset(prefix + "piyola.webp", "image/webp");
+        assertAsset(prefix + "piyola-sm.webp", "image/webp");
+        assertAsset(prefix + "manrope.woff2", "font/woff2");
+        assertAsset(prefix + "serif.woff2", "font/woff2");
     }
 
     private void assertAsset(String path, String... mediaTypes) {

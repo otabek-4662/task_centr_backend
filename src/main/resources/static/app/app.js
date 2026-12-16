@@ -465,6 +465,7 @@ const endpoints = {
 const telegramAuth = '/api/v2/auth/telegram';
 
 function storeTelegramSession(session) {
+  if (!session?.token || !session.refreshToken) throw new Error('AUTH');
   token = session.token;
   refreshToken = session.refreshToken;
   localStorage.setItem('tc_token', token);
@@ -667,140 +668,217 @@ async function init() {
     if (msg) msg.textContent = "Ulanish davom etmoqda, ozgina qoldi...";
   }, 12000);
 
+  // Only public navigation hints cross sites. The challenge and cookies start here.
+  const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login']]).get(location.hash);
+  const callback = location.hash === '#telegramLogin';
+  if (step) {
+    clearColdStartTimers();
+    const register = location.hash === '#register-gmail';
+    history.replaceState(null, '', location.pathname + location.search);
+    showAuthScreen();
+    if (register) switchAuthMode('register');
+    if (step !== 'login') authFlow.action(step);
+    return;
+  }
   try {
     await initCore();
-    document.getElementById('login-view').style.display = 'none';
+    displayEntry(false);
     hideLoader();
   } catch (e) {
     hideLoader();
-    if (e.message === 'AUTH' || e.message === 'AUTH_FATAL') {
-      showAuthScreen();
-    } else {
-      showAuthScreen();
-    }
+    showAuthScreen();
+    if (callback && !authFlow.open()) loginError.textContent = 'Telegram tasdig‘i tugamadi. Telegram orqali qayta kiring.';
+    else if (e.message !== 'AUTH' && e.message !== 'AUTH_FATAL') loginError.textContent = 'Ulanib bo‘lmadi. Sahifani yangilab ko‘ring.';
+  }
+}
+
+const entry = document.getElementById('login-view');
+const loginForm = document.getElementById('entry-form');
+const loginName = document.getElementById('login-username');
+const loginPassword = document.getElementById('login-password');
+const invitation = document.getElementById('register-invite-token');
+const loginError = document.getElementById('login-error');
+const entryTitle = document.getElementById('entry-title');
+let loginBusy = false;
+
+function displayEntry(visible) {
+  entry.style.display = visible ? 'block' : 'none';
+  for (const id of ['app-shell', 'bottom-sheet']) document.getElementById(id).inert = visible;
+  if (!visible) {
+    document.getElementById('workspace-fonts').media = 'all';
+    loginForm.reset();
+    document.title = 'Choylashamiz — Ish maydoni';
   }
 }
 
 function showAuthScreen() {
-  switchAuthMode(authMode);
   document.getElementById('loader').style.display = 'none';
-  document.getElementById('login-view').style.display = 'flex';
-  const telegramButton = document.getElementById('telegram-web-login');
-  if (isTma) {
-    telegramButton.onclick = async event => {
-      event.preventDefault();
-      try {
-        storeTelegramSession(await miniAppLogin());
-        location.reload();
-      } catch (error) {
-        document.getElementById('login-error').textContent = error.message === 'AUTH' ? '' : 'Telegram orqali kirib bo‘lmadi.';
-      }
-    };
-  }
+  displayEntry(true);
+  switchAuthMode(authMode);
   if (isTma && tg.MainButton) {
-    tg.MainButton.text = authMode === 'register' ? "RO'YXATDAN O'TISH" : "KIRISH VA ULASH";
     if (!authFlow.open()) tg.MainButton.show();
     tg.MainButton.offClick(handleLogin);
     tg.MainButton.onClick(handleLogin);
   }
 }
 
+function setPasswordVisible(show) {
+  loginPassword.type = show ? 'text' : 'password';
+  entry.querySelector('.entry-eye').setAttribute('aria-pressed', String(show));
+}
+
+function clearEntryError(field) {
+  field.removeAttribute('aria-invalid');
+  const error = document.getElementById(field.getAttribute('aria-describedby').split(' ').pop());
+  error.textContent = '';
+  loginError.textContent = '';
+}
+
+function fieldError(field, message) {
+  if (field === invitation) field.closest('details').open = true;
+  const id = field.getAttribute('aria-describedby').split(' ').pop();
+  document.getElementById(id).textContent = message;
+  field.setAttribute('aria-invalid', 'true');
+  field.focus();
+  field.scrollIntoView({block:'nearest'});
+}
+
+function updateSubmitLabel() {
+  const registration = authMode === 'register';
+  document.querySelector('#btn-auth-submit span').textContent = loginBusy
+    ? 'Kuting…' : registration ? 'Ro‘yxatdan o‘tish' : 'Kirish';
+  if (isTma && tg.MainButton) tg.MainButton.text = registration ? 'RO‘YXATDAN O‘TISH' : 'KIRISH VA ULASH';
+}
+
 window.switchAuthMode = function (mode) {
-  authMode = mode === 'register' ? 'register' : 'login';
-  document.querySelectorAll('.auth-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.mode === authMode);
-  });
-  document.querySelector('[data-step=gmail]').textContent = authMode === 'register'
-    ? authFlow.t('Gmail orqali ro‘yxatdan o‘tish','Register with Gmail') : authFlow.t('Gmail orqali kirish','Sign in with Gmail');
-  const reset = document.querySelector('[data-step=reset]');
-  reset.textContent = authFlow.t('Parolni tiklash','Reset password');
-  reset.style.display = authMode === 'register' ? 'none' : '';
-  const inviteGroup = document.getElementById('invite-token-group');
-  if (inviteGroup) inviteGroup.style.display = authMode === 'register' ? 'block' : 'none';
-  const submitBtn = document.getElementById('btn-auth-submit');
-  if (submitBtn) submitBtn.textContent = authMode === 'register' ? "Ro'yxatdan o'tish" : "Tizimga kirish";
+  if (loginBusy) return;
+  const register = mode === 'register';
+  const changed = authMode !== mode;
+  authMode = register ? 'register' : 'login';
+  document.title = (register ? 'Ro‘yxatdan o‘tish' : 'Kirish') + ' · Choylashamiz';
+  entryTitle.textContent = register ? 'Hisob yarating' : 'Xush kelibsiz';
+  document.getElementById('entry-info').textContent = register
+    ? 'Login va parol bilan 24 soat sinab ko‘ring. Keyin Gmail yoki Telegramni tasdiqlang.'
+    : 'Ish maydoningizga kiring';
+  document.getElementById('entry-name').textContent = register ? 'Login' : 'Login yoki email';
+  loginName.placeholder = register ? 'Login tanlang' : 'Login yoki emailni kiriting';
+  loginPassword.setAttribute('aria-describedby', register ? 'entry-hint password-error' : 'password-error');
+  loginPassword.autocomplete = register ? 'new-password' : 'current-password';
+  loginPassword.placeholder = register ? 'Parol yarating' : 'Parolni kiriting';
+  document.getElementById('entry-hint').hidden = !register;
+  document.getElementById('invite-token-group').hidden = !register;
+  entry.querySelector('[data-step=reset]').hidden = register;
+  entry.querySelector('[data-step=gmail]').setAttribute('aria-label', register ? 'Gmail orqali ro‘yxatdan o‘tish' : 'Gmail orqali kirish');
+  const toggle = entry.querySelector('[data-action=switch-auth-mode]');
+  toggle.dataset.mode = register ? 'login' : 'register';
+  toggle.textContent = register ? 'Kirish' : 'Ro‘yxatdan o‘tish';
+  toggle.previousElementSibling.textContent = register ? 'Hisobingiz bormi?' : 'Hisobingiz yo‘qmi?';
+  updateSubmitLabel();
+  if (changed) {
+    loginPassword.value = '';
+    setPasswordVisible(false);
+    [loginName, loginPassword, invitation].forEach(clearEntryError);
+    entry.scrollTop = 0;
+    entryTitle.focus({preventScroll:true});
+  }
+};
+
+function entryBusy(value) {
+  loginBusy = value;
+  loginForm.setAttribute('aria-busy', String(value));
+  entry.querySelectorAll('button').forEach(button => { button.disabled = value; });
+  entry.querySelectorAll('input').forEach(field => { field.readOnly = value; });
+  document.getElementById('telegram-web-login').setAttribute('aria-disabled', String(value));
+  updateSubmitLabel();
   if (isTma && tg.MainButton) {
-    tg.MainButton.text = authMode === 'register' ? "RO'YXATDAN O'TISH" : "KIRISH VA ULASH";
+    if (value) tg.MainButton.showProgress();
+    else tg.MainButton.hideProgress();
+  }
+}
+
+window.loginInTelegram = async function () {
+  if (loginBusy || authFlow.open()) return;
+  entryBusy(true);
+  loginError.textContent = '';
+  try {
+    storeTelegramSession(await miniAppLogin());
+    location.reload();
+  } catch {
+    if (!authFlow.open()) loginError.textContent = 'Telegram orqali kirib bo‘lmadi. Qayta urinib ko‘ring.';
+  } finally {
+    entryBusy(false);
   }
 };
 
 window.handleLogin = async function () {
-  const username = document.getElementById('login-username').value.trim();
-  const password = document.getElementById('login-password').value;
-  const inviteToken = document.getElementById('register-invite-token')?.value.trim() || null;
-  const errDiv = document.getElementById('login-error');
-  errDiv.textContent = '';
-
-  if (!username || !password) {
-    errDiv.textContent = 'Iltimos, login va parolni kiriting';
-    return;
+  if (loginBusy || authFlow.open()) return;
+  const register = authMode === 'register';
+  const name = loginName.value.trim();
+  const password = loginPassword.value;
+  [loginName, loginPassword, invitation].forEach(clearEntryError);
+  if (!name) return fieldError(loginName, register ? 'Login tanlang.' : 'Login yoki emailni kiriting.');
+  if (!password.trim()) return fieldError(loginPassword, 'Parolni kiriting.');
+  if (register && !authFlow.validNewPassword(password)) {
+    return fieldError(loginPassword, 'Kamida 8 ta belgi, bosh harf va raqam kiriting. Chegara 72 bayt.');
   }
-
-  const submitBtn = document.getElementById('btn-auth-submit');
-  if (submitBtn) submitBtn.disabled = true;
-  if (isTma && tg.MainButton) tg.MainButton.showProgress();
-
+  const payload = {name, password};
+  const submit = document.getElementById('btn-auth-submit');
+  const refocus = document.activeElement === submit;
+  setPasswordVisible(false);
+  entryBusy(true);
+  let opening = false;
   try {
-    const endpoint = authMode === 'register' ? '/api/v2/auth/register' : '/api/v2/auth/login';
-    const payload = authMode === 'register'
-      ? { name: username, password, ...(inviteToken ? { inviteToken } : {}) }
-      : { name: username, password };
-
-    const loginRes = await fetch(API + endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    if (!loginRes.ok) {
-      let msg = authMode === 'register' ? "Ro'yxatdan o'tishda xatolik" : "Login yoki parol xato";
+    if (register && invitation.value.trim()) {
       try {
-        const errJson = await loginRes.json();
-        if (loginRes.status === 429) {
-          const waitSec = errJson.retryAfterSeconds || loginRes.headers.get('Retry-After') || 60;
-          msg = `⏳ Juda ko'p urinish. Iltimos, ${waitSec} soniyadan so'ng qayta urinib ko'ring.`;
-        } else {
-          msg = errJson.message || msg;
-        }
-      } catch (e) {}
-      throw new Error(msg);
+        payload.inviteToken = await authFlow.checkInvite(invitation.value);
+      } catch (e) {
+        if (e.invalidInvite) return fieldError(invitation, 'Taklifnoma yaroqsiz yoki muddati tugagan. Yangi havola so‘rang.');
+        throw e;
+      }
     }
-
-    const {data} = await loginRes.json();
-    if (data.nextAction) {
-      document.getElementById('login-password').value = '';
-      if (isTma) tg.MainButton?.hideProgress();
-      authFlow.accept(data);
+    const result = await authFlow.request(register ? 'register' : 'login', payload);
+    if (result?.nextAction) {
+      if (!['VERIFY_DEVICE','VERIFY_CHANNEL'].includes(result.nextAction)) throw new Error('AUTH');
+      authFlow.accept(result);
+      loginPassword.value = '';
       return;
     }
-    storeTelegramSession(data.session || data);
-
-    // If inside Telegram Mini App, automatically link Telegram account
-    if (isTma && tg.initData) {
-      await fetch(API + '/api/users/me/telegram', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ initData: tg.initData })
-      }).catch(() => {});
+    storeTelegramSession(result?.session || result);
+    loginPassword.value = '';
+    opening = true;
+    if (isTma) {
+      await authFlow.request('/api/users/me/telegram', {initData:tg.initData}, 'POST', true)
+        .catch(() => { showErrorNotification('Telegram ulanmagan. Profil orqali qayta urinib ko‘ring.'); });
+      tg.MainButton?.offClick(handleLogin);
+      tg.MainButton?.hide();
     }
-
-    document.getElementById('login-password').value = '';
-    if (isTma && tg.MainButton) {
-      tg.MainButton.hideProgress();
-      tg.MainButton.offClick(handleLogin);
-      tg.MainButton.hide();
-    }
-    document.getElementById('login-view').style.display = 'none';
-    document.getElementById('loader').style.display = 'flex';
-    document.getElementById('loader').style.opacity = '1';
+    const loader = document.getElementById('loader');
+    entry.style.display = 'none';
+    document.getElementById('loader-msg').textContent = 'Ish maydoni ochilmoqda…';
+    loader.style.display = 'flex';
+    loader.style.opacity = '1';
     await initCore();
+    displayEntry(false);
     hideLoader();
   } catch (e) {
-    if (isTma && tg.MainButton) tg.MainButton.hideProgress();
-    errDiv.textContent = e.message;
-    showErrorNotification(e.message);
+    if (opening) {
+      showAuthScreen();
+      loginError.textContent = 'Ish maydoni ochilmadi. Sahifani yangilab, qayta urinib ko‘ring.';
+    } else if (e.status === 409 && register) {
+      return fieldError(loginName, 'Bu login band. Boshqasini tanlang.');
+    } else if (e.status === 401) {
+      loginError.textContent = 'Login yoki parol noto‘g‘ri. Tekshirib, qayta kiriting.';
+    } else if (e.status === 403) {
+      loginError.textContent = 'Kirishga ruxsat berilmadi. Hisobingiz holatini tekshiring.';
+    } else if (e.status === 400) {
+      loginError.textContent = 'Kiritilgan ma’lumotlarni tekshiring.';
+    } else {
+      loginError.textContent = authFlow.requestError(e);
+    }
+    loginError.scrollIntoView({block:'nearest'});
   } finally {
-    if (submitBtn) submitBtn.disabled = false;
+    entryBusy(false);
+    if (refocus && loginError.textContent) submit.focus({preventScroll:true});
   }
 };
 
@@ -4827,7 +4905,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   }
 
   bindStageParallax('hero-3d-viewport', 'hero-3d-scene');
-  bindStageParallax('auth-3d-stage', 'auth-3d-stage');
+
 })();
 
 // ===== SuperAdmin Platform Dashboard & Operations =====

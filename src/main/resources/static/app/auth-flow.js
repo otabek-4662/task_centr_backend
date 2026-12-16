@@ -13,7 +13,7 @@
   const host = document.createElement('div');
   const root = host.attachShadow({mode: 'open'});
   document.body.append(host);
-  root.innerHTML = '<link rel="stylesheet" href="/app/auth-flow.css?v=1"><dialog aria-labelledby="auth-title"></dialog>';
+  root.innerHTML = '<link rel="stylesheet" href="/app/auth-flow.css?v=2"><dialog aria-labelledby="auth-title"></dialog>';
   const dialog = root.querySelector('dialog');
   const telegram = window.Telegram?.WebApp;
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -30,11 +30,12 @@
   const button = (step, text, cls = 'primary', index = '') =>
     `<button type="button" data-action="auth-flow" data-step="${step}" data-index="${index}" class="${cls}">${text}</button>`;
   const field = (id, label, attrs = '') =>
-    `<label class="field-label" for="${id}">${label}</label><input data-auth-field class="field" id="${id}" ${attrs}>`;
+    `<label class="field-label" for="${id}">${label}</label><input data-auth-field name="${id}" autocapitalize="none" spellcheck="false" class="field" id="${id}" ${attrs}>`;
   const hint = text => `<p class="hint">${text}</p>`;
   const password = () => field('new-password', t('Yangi parol','New password'), 'type="password" autocomplete="new-password"')
+    + button('reveal', t('Parolni ko‘rsatish','Show password'), 'text-button')
     + hint(t('Kamida 8 ta belgi, bitta bosh harf va bitta raqam.','At least 8 characters, one uppercase letter and one digit.'));
-  const loginName = () => field('name', t('Foydalanuvchi nomi','Username'), 'autocomplete="username" maxlength="50"');
+  const loginName = () => field('name', t('Foydalanuvchi nomi','Username'), 'autocomplete="username" maxlength="255"');
   const title = (heading, lead, content) => `<h2 id="auth-title" tabindex="-1">${heading}</h2><p class="lead">${lead}</p>${content}`;
   let state = {}, busy = false, timer, relay;
   const protectedFlow = () => ['LINK','CHANGE_GMAIL','SET_PASSWORD'].includes(state.purpose);
@@ -43,8 +44,10 @@
     for (const side of ['top','right','bottom','left']) {
       const pixels = (telegram?.safeAreaInset?.[side] || 0) + (telegram?.contentSafeAreaInset?.[side] || 0);
       host.style.setProperty('--tg-' + side, pixels + 'px');
+      document.getElementById('login-view')?.style.setProperty('--inset-' + side, pixels + 'px');
     }
   }
+  insets();
   telegram?.onEvent?.('safeAreaChanged', insets);
   telegram?.onEvent?.('contentSafeAreaChanged', insets);
 
@@ -52,8 +55,10 @@
     clearInterval(timer);
     Object.assign(state, data, {screen});
     dialog.lang = t('uz','en');
+    dialog.classList.toggle('entry-flow', landing || Boolean(state.scoped) || state.telegram
+      || document.getElementById('login-view')?.style.display !== 'none');
     dialog.classList.toggle('reduced', reduced);
-    dialog.innerHTML = `<header><div class="brand">CHOY<span>✦</span>LASHAMIZ</div>
+    dialog.innerHTML = `<header><div class="brand">Choylashamiz</div>
       <div class="header-right">${button('motion', t('Harakatni kamaytirish','Reduce motion'), '')}</div></header>
       <main><aside><div class="aside-inner">
         <div class="seal" aria-hidden="true"><div>CH<br><span>✦</span></div></div>
@@ -75,7 +80,15 @@
       root.getElementById('name').value = document.getElementById('login-username')?.value || '';
     }
     root.getElementById('auth-title').focus({preventScroll:true});
-    if (screen === 'code') root.getElementById('code').focus({preventScroll:true});
+    if (screen === 'code') root.getElementById('code').focus();
+    const fields = [...root.querySelectorAll('input')];
+    fields.forEach((field, i) => { field.enterKeyHint = i === fields.length-1 ? 'go' : 'next'; });
+    if (screen === 'start' && !state.gmail && state.purpose === 'RESET_PASSWORD') {
+      const name = document.getElementById('login-username')?.value.trim();
+      if (/@gmail\.com$/i.test(name || '')) root.getElementById('gmail').value = name;
+    }
+    if (screen === 'start' && state.gmail) root.getElementById('gmail').value = state.gmail;
+    if ((screen === 'sent' || screen === 'code') && state.retry) countdown();
   }
 
   function content() {
@@ -114,12 +127,12 @@
         const isCode = method === 'CODE';
         const tg = channel === 'TELEGRAM';
         const target = gmail ? '<strong>'+esc(gmail)+'</strong>' : tg ? 'Telegram' : 'Gmail';
-        const extra = purpose === 'REGISTER' ? loginName()+password()+field('invite',t('Taklif kodi (ixtiyoriy)','Invitation code (optional)'))
+        const extra = purpose === 'REGISTER' ? loginName()+password()+field('invite',t('Taklif havolasi yoki kodi (ixtiyoriy)','Invitation code (optional)'))
           : purpose === 'SET_PASSWORD' ? password() : '';
         return title(tg ? headings[purpose] : t('Pochtangizni tasdiqlang','Verify your email'),
           isCode ? t(target+(gmail ? ' manziliga' : ' orqali')+' yuborilgan 6 xonali kodni kiriting.', 'Enter the 6-digit code sent to '+target+'.')
             : headings[purpose]+'. '+t('Havola 10 daqiqa amal qiladi.', 'This link is valid for 10 minutes.'),
-          (isCode ? `<label class="field-label" for="code">${t('Tasdiqlash kodi','Verification code')}</label><input data-auth-field id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •" aria-describedby="code-hint"><p class="hint" id="code-hint">${tg ? t('Kod 5 daqiqa amal qiladi.','The code is valid for 5 minutes.') : t('Kod 10 daqiqa amal qiladi.','The code is valid for 10 minutes.')}</p>` : '')
+          (isCode ? `<label class="field-label" for="code">${t('Tasdiqlash kodi','Verification code')}</label><input data-auth-field id="code" name="code" enterkeyhint="done" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •" aria-describedby="code-hint"><p class="hint" id="code-hint">${tg ? t('Kod 5 daqiqa amal qiladi.','The code is valid for 5 minutes.') : t('Kod 10 daqiqa amal qiladi.','The code is valid for 10 minutes.')}</p>` : '')
           + extra + button('verify', verify) + (isCode ? hint(t('Kod kelmadimi? ','Didn’t receive a code? ')+button('resend',t('Qayta yuborish','Resend'),'text-button')) : ''));
       }
       case 'accounts':
@@ -174,6 +187,9 @@
       + (state.sessions.some(s => !s.current) ? button('others',t('Boshqa sessiyalarni tugatish','End other sessions'),'secondary') : ''));
   }
 
+  root.addEventListener('input', event => {
+    if (event.target.matches('[data-auth-field]')) root.getElementById('notice').hidden = true;
+  });
   function notice(text) {
     const el = root.getElementById('notice');
     el.hidden = false;
@@ -193,12 +209,52 @@
       if (!bearer) throw {status:401};
       headers.Authorization = 'Bearer '+bearer;
     }
-    const res = await fetch(path.startsWith('/') ? path : '/api/v2/auth/'+path, {
-      method, headers, credentials:'same-origin', cache:'no-store', body:body ? JSON.stringify(body) : undefined
-    });
-    const json = await res.json();
-    if (!res.ok) throw {status:res.status, code:json.errorCode, wait:json.retryAfterSeconds};
-    return json.data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch(path.startsWith('/') ? path : '/api/v2/auth/'+path, {
+        signal:controller.signal,
+        method, headers, credentials:'same-origin', cache:'no-store', body:body ? JSON.stringify(body) : undefined
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || json.success === false) {
+        throw {status:res.status, code:json?.errorCode, wait:Number(json?.retryAfterSeconds || res.headers.get('Retry-After'))};
+      }
+      return json.data;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function requestError(error) {
+    if (error.status === 429) {
+      const seconds = Math.ceil(error.wait);
+      return seconds > 0 && Number.isFinite(seconds)
+        ? t('Urinishlar ko‘p. '+seconds+' soniyadan keyin qayta urinib ko‘ring.', 'Try again in '+seconds+' seconds.')
+        : t('Urinishlar ko‘p. Birozdan keyin qayta urinib ko‘ring.', 'Too many attempts. Try again later.');
+    }
+    if (error.name === 'AbortError') return t('Javob kechikdi. Qayta urinib ko‘ring.', 'Request timed out. Try again.');
+    if (error.name === 'TypeError') return t('Ulanib bo‘lmadi. Internetni tekshiring.', 'Check your connection and try again.');
+    return t('So‘rov bajarilmadi. Qayta urinib ko‘ring.', 'Request failed. Please try again.');
+  }
+
+  // Registration accepts the raw token only. Never fetch a pasted URL.
+  async function checkInvite(raw) {
+    let code = raw.trim();
+    if (!code) return undefined;
+    if (/^https?:/i.test(code)) {
+      try { code = new URL(code).pathname.match(/^\/invite\/([\w-]+)\/?$/)?.[1] || ''; }
+      catch { code = ''; }
+    }
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw {invalidInvite:true};
+    try {
+      const preview = await request('/api/invitations/'+code, null, 'GET');
+      if (preview?.expired !== false) throw {invalidInvite:true};
+      return code;
+    } catch (error) {
+      if ([400,404,410].includes(error.status)) throw {invalidInvite:true};
+      throw error;
+    }
   }
 
   function start(purpose, data = {}) {
@@ -207,14 +263,15 @@
   }
 
   function accept(result) {
-    if (result.nextAction === 'VERIFY_DEVICE') {
+    if (result.nextAction === 'VERIFY_DEVICE' && validId(result.flowId) && result.channels?.length) {
       start('VERIFY_DEVICE',{flowId:result.flowId,channels:result.channels});
-    } else if (result.nextAction === 'VERIFY_CHANNEL') {
+    } else if (result.nextAction === 'VERIFY_CHANNEL' && result.verificationToken) {
       start('LINK',{scoped:result.verificationToken});
     } else if (result.accounts) {
       state = {telegram:true, flowId:result.flowId, accounts:result.accounts};
       show('accounts');
     } else {
+      if (result.nextAction) throw new Error('AUTH');
       const session = result.session || result;
       if (!session.token || !session.refreshToken) throw new Error('AUTH');
       localStorage.setItem('tc_token',session.token);
@@ -233,7 +290,7 @@
     const {purpose, flowId} = state;
     const device = purpose === 'VERIFY_DEVICE';
     const address = !device && purpose !== 'SET_PASSWORD';
-    const gmail = address ? value('gmail').trim() || state.gmail : null;
+    const gmail = address ? (state.screen === 'start' ? value('gmail').trim() : state.gmail) : null;
     if (address && !/^[^@\s]+@gmail\.com$/i.test(gmail || '')) return notice(t('Gmail manzilini kiriting.','Enter your Gmail address.'));
     const payload = address ? {gmail,method,flowId} : {channel,method};
     if (purpose === 'CHANGE_GMAIL') {
@@ -248,9 +305,14 @@
     }
     if (purpose === 'SET_PASSWORD') payload.flowId = flowId;
     const path = routes.get(purpose)+(device ? '/'+flowId+'/send' : '');
+    const draft = purpose === 'REGISTER' && root.getElementById('name')
+      ? {name:value('name'), invite:value('invite')} : null;
     const sent = await request(path,payload,'POST',protectedFlow());
+    if (!validId(sent?.flowId)) throw new Error('AUTH');
     const cooldown = channel === 'TELEGRAM' ? 60000 : 180000;
     show(method === 'LINK' ? 'sent':'code',{gmail,channel,method,flowId:sent.flowId,retry:Date.now()+cooldown});
+    if (draft && root.getElementById('name')) root.getElementById('name').value = draft.name;
+    if (draft && root.getElementById('invite')) root.getElementById('invite').value = draft.invite;
     // The restricted channel bearer stays in the initiating tab.
     if (state.scoped && method === 'LINK' && window.BroadcastChannel) {
       relay?.close();
@@ -263,21 +325,19 @@
     }
   }
 
-  function resend() {
-    if (Date.now() >= state.retry) return send(state.method,state.channel);
+  function countdown() {
     clearInterval(timer);
+    const button = root.querySelector('[data-step=resend]');
+    if (!button) return;
     const update = () => {
-      const left = Math.ceil((state.retry-Date.now())/1000);
-      if (left <= 0) {
-        clearInterval(timer);
-        root.getElementById('notice').hidden = true;
-        return;
-      }
-      const clock = [Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':');
-      notice(t('Qayta yuborish uchun '+clock+' kuting.','Wait '+clock+' before requesting another message.'));
+      const left = Math.max(0, Math.ceil((state.retry-Date.now())/1000));
+      const time = [Math.floor(left/60), left%60].map(n => String(n).padStart(2,'0')).join(':');
+      button.disabled = left > 0;
+      button.textContent = t('Qayta yuborish','Resend') + (left ? ' ('+time+')' : '');
+      if (!left) clearInterval(timer);
     };
-    update();
     timer = setInterval(update,1000);
+    update();
   }
 
   function openLink(params) {
@@ -287,8 +347,13 @@
     show('link',{purpose,flowId,proof,method:'LINK'});
   }
 
+  function validNewPassword(str) {
+    return Array.from(str).length >= 8 && /\p{Lu}/u.test(str) && /\p{Nd}/u.test(str)
+      && new TextEncoder().encode(str).length <= 72;
+  }
+
   function validPassword(str) {
-    if (Array.from(str).length >= 8 && /\p{Lu}/u.test(str) && /\p{Nd}/u.test(str) && new TextEncoder().encode(str).length <= 72) return true;
+    if (validNewPassword(str)) return true;
     notice(t('Parolni tekshiring. Eng ko‘pi 72 bayt.','Check the password requirements. Maximum 72 bytes.'));
     return false;
   }
@@ -314,13 +379,14 @@
       else {
         const name = value('name').trim();
         if (!name) return notice(t('Login nomini kiriting.','Enter a username.'));
-        payload.account = {name,password,inviteToken:value('invite').trim() || undefined};
+        payload.account = {name,password,inviteToken:await checkInvite(value('invite'))};
       }
     }
     const result = await request(routes.get(purpose)+'/'+flowId+'/verify',payload,'POST',protectedFlow());
     state.proof = null;
     if (result?.accounts) return show('accounts',{accounts:result.accounts});
-    if (result?.token) return accept(result);
+    if (result?.token || result?.session || result?.nextAction) return accept(result);
+    if (['LOGIN','REGISTER','RESET_PASSWORD','VERIFY_DEVICE'].includes(purpose)) throw new Error('AUTH');
     if (purpose === 'CHANGE_GMAIL') {
       localStorage.removeItem('tc_token');
       localStorage.removeItem('tc_refresh_token');
@@ -350,15 +416,24 @@
   function close() {
     if (landing || state.reload) return location.replace('/app/');
     dialog.close();
+    dialog.replaceChildren();
     relay?.close();
     clearInterval(timer);
     state = {};
-    if (telegram?.initData && document.getElementById('login-view')?.style.display === 'flex') telegram.MainButton?.show();
+    if (telegram?.initData && document.getElementById('login-view')?.style.display !== 'none') telegram.MainButton?.show();
   }
   dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) close(); });
 
   async function perform(step, index) {
     switch (step) {
+      case 'reveal': {
+        const input = root.getElementById('new-password');
+        const visible = input.type === 'password';
+        input.type = visible ? 'text' : 'password';
+        root.querySelector('[data-step=reveal]').textContent = visible
+          ? t('Parolni yashirish','Hide password') : t('Parolni ko‘rsatish','Show password');
+        return;
+      }
       case 'close': return close();
       case 'motion':
         reduced = !reduced;
@@ -370,7 +445,7 @@
         const fields = [...root.querySelectorAll('input')].map(el => [el.id,el.value]);
         english = !english;
         remember('tc_auth_lang',t('uz','en'));
-        if (!landing) switchAuthMode(authMode);
+
         show(state.screen);
         fields.forEach(([id,v]) => { root.getElementById(id).value = v; });
         return;
@@ -385,7 +460,7 @@
       case 'sendCode': return send('CODE','GMAIL');
       case 'sendLink': return send('LINK','GMAIL');
       case 'telegramCode': return send('CODE','TELEGRAM');
-      case 'resend': return resend();
+      case 'resend': if (Date.now() >= state.retry) return send(state.method,state.channel); return;
       case 'paste': {
         let url;
         try { url = new URL(value('paste')); } catch {}
@@ -437,22 +512,34 @@
 
   async function action(step,index) {
     if (busy) return;
+    if (step === 'submit') {
+      const fields = [...root.querySelectorAll('input')];
+      const next = fields[fields.indexOf(root.activeElement)+1];
+      if (next) return next.focus();
+    }
     if (step === 'submit') step = ({start:'sendCode',code:'verify',link:'verify',sent:'paste',password:'complete',username:'saveName'})[state.screen];
     busy = true;
-    clearInterval(timer);
     const old = root.getElementById('notice');
-    if (old) old.hidden = true;
+    if (old && !['reveal','motion'].includes(step)) old.hidden = true;
     dialog.setAttribute('aria-busy','true');
+    const waiting = ['sendCode','sendLink','telegramCode','verify','complete','paste'].includes(step);
+    const active = waiting ? root.querySelector('[data-step="'+step+'"]') : null;
+    const original = active?.textContent;
+    if (active) {
+      active.textContent = t('Kuting…','Please wait…');
+    }
+    const fields = [...root.querySelectorAll('input')];
+    fields.forEach(field => { field.readOnly = true; });
     try {
       await perform(step,index);
     } catch (error) {
       const expired = error.code === 'AUTH_PROOF_EXPIRED';
       const used = error.code === 'AUTH_PROOF_USED';
-      if (step === 'verify' && state.method === 'LINK' && error.status === 400) {
+      if (step === 'verify' && state.method === 'LINK' && error.status === 400 && !error.invalidInvite) {
         return show(used ? 'used' : expired ? 'expired':'invalid');
       }
-      let message = t('So‘rov bajarilmadi. Qayta urinib ko‘ring.','Request failed. Please try again.');
-      if (error.status === 429) message = t('Limitga yetdingiz. Keyinroq qayta urinib ko‘ring.','Too many attempts. Try again later.');
+      let message = requestError(error);
+      if (error.invalidInvite) message = t('Taklifnoma yaroqsiz yoki muddati tugagan. Yangi havola so‘rang.', 'Check your invitation or request a new one.');
       else if (error.status === 401 || error.status === 403) message = t('Qayta kiring yoki avvalgi brauzerga qayting.','Sign in again or return to the original browser.');
       else if (error.status === 409) message = t('Bu login yoki Gmail band.','That username or Gmail is unavailable.');
       else if (error.status === 400 && step === 'verify') message = expired ? t('Kod muddati tugadi. Yangi kod so‘rang.','This code has expired. Request a new one.')
@@ -462,12 +549,14 @@
       if (dialog.open) notice(message);
       else window.showErrorNotification?.(message);
     } finally {
+      if (active?.isConnected) active.textContent = original;
+      fields.forEach(field => { field.readOnly = false; });
       busy = false;
       dialog.removeAttribute('aria-busy');
     }
   }
 
-  window.authFlow = {action,accept,number,t,open:() => dialog.open,remind() {
+  window.authFlow = {action,accept,number,t,request,requestError,validNewPassword,checkInvite,open:() => dialog.open,remind() {
     if (!dialog.open) { state = {}; show('profile'); }
   }};
   if (landing) {
