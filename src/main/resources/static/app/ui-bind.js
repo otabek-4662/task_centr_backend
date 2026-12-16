@@ -35,6 +35,16 @@
     var el = e.target.closest('[data-action]');
     if (!el) return;
     switch (el.dataset.action) {
+      case 'home-step':
+        goHomeStep(Number(el.dataset.step));
+        break;
+      case 'home-auth':
+        openHomeAuth(el.dataset.mode, el);
+        break;
+      case 'back-home':
+        if (history.state?.tcEntry) history.back();
+        else showHome();
+        break;
       case 'switch-auth-mode':
         call('switchAuthMode', el.dataset.mode);
         break;

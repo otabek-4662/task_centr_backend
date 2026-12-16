@@ -13,6 +13,7 @@
 <link href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link href="/app/lunar/theme.css?v=3" rel="stylesheet">
 <link href="/app/access.css?v=1" rel="stylesheet">
+<link href="/app/home.css?v=1" rel="stylesheet">
 </head>
 <body>
 <svg width="0" height="0" class="sticker-symbols" aria-hidden="true" focusable="false">
@@ -34,11 +35,89 @@
   <div id="loader-msg" class="hint">Ish maydoni tayyorlanmoqda...</div>
 </div>
 
+<!-- Public product tour. Only shown for an anonymous browser visit. -->
+<main id="home-view" class="home" hidden aria-label="Choylashamiz bosh sahifasi">
+  <header class="home-header">
+    <div class="home-brand"><svg aria-hidden="true" width="40" height="32" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M24 34C20 26 3 34 2 13q7 6 10 2C9 2 20 8 24 1c4 7 15 1 12 14q3 4 10-2c-1 21-18 13-22 21Z"/><path d="M24 30c0-9-14-4-15-11 5 3 10-3 10 5-4-8 4-10 5-15 1 5 9 7 5 15 0-8 5-2 10-5-1 7-15 2-15 11Z" fill="currentColor" stroke="none"/></svg>Choylashamiz</div>
+    <button type="button" data-action="home-auth" data-mode="login">Kirish <span aria-hidden="true">→</span></button>
+  </header>
+  <div class="home-stage">
+    <div class="home-art" aria-hidden="true">
+      <div class="home-dawn">
+        <svg viewBox="128 0 384 210" focusable="false">
+          <defs>
+            <g id="home-cotton">
+              <path fill="#ffd391" d="M0 -13l9 7 -1 5 10 -4 -2 10 -10 4 -6 5 -6 -5 -10 -4 -2 -10 10 4 -1 -5Z"/>
+              <path fill="#f5f1d7" d="M0 -11l7 6 -2 8 -5 6 -5 -6 -2 -8Z"/>
+              <path fill="#c9f3f4" d="M-16 -3l9 5 5 8 -12 -6ZM16 -3l-9 5 -5 8 12 -6Z"/>
+              <path fill="#9ad3e2" d="M0 -7l4 4 -4 9 -4 -9Z"/>
+            </g>
+          </defs>
+          <g transform="translate(404 177) scale(1.32)">
+            <use href="#home-cotton" transform="translate(-35 -37) scale(.64)"/>
+            <use href="#home-cotton" transform="translate(0 -32)"/>
+            <use href="#home-cotton" transform="translate(35 -37) scale(.64)"/>
+          </g>
+          <g class="home-steam" stroke="#fff" fill="none" stroke-width="2.4">
+            <path d="M390 80v-5h3v-5h-4v-6h3"/>
+            <path d="M401 79v-6h4v-7h-5v-6h4v-6"/>
+            <path d="M414 80v-5h3v-5h-4v-6h3"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="home-story" tabindex="0" role="region" aria-label="Vazifa bosqichlari">
+      <section>
+        <div class="home-copy">
+          <p class="home-label">Jamoa uchun ish maydoni</p>
+          <h1>Bir piyola<br>choy ustida<span>.</span></h1>
+          <p>Vazifalarni jamoangiz bilan taqsimlang, muddat belgilang va natijani brauzer yoki Telegram’da kuzating.</p>
+          <div class="home-actions">
+            <button type="button" data-action="home-auth" data-mode="register">Ro‘yxatdan o‘tish <span aria-hidden="true">→</span></button>
+            <button type="button" data-action="home-step" data-step="1">Qanday ishlaydi? <span aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="home-copy">
+          <p class="home-label">Reja</p>
+          <h2>Juma kungi<br>taqdimot<span>.</span></h2>
+          <p>Yig‘ilishda kelishib oldingiz. Doskada «Taqdimot tayyorlash» vazifasini oching, Dilnozani mas’ul qilib, muddatni payshanbaga belgilang.</p>
+        </div>
+      </section>
+      <section>
+        <div class="home-copy">
+          <p class="home-label">Jarayonda</p>
+          <h2>Fikrlar bir<br>joyda<span>.</span></h2>
+          <p>Dilnoza slaydlarni vazifaga biriktiradi. Hamkasbi Telegram Mini App’da faylni ochib, izohda yangi raqamlarni qoldiradi.</p>
+        </div>
+      </section>
+      <section>
+        <div class="home-copy">
+          <p class="home-label">Tayyor</p>
+          <h2>Slaydlar<br>tasdiqlandi<span>.</span></h2>
+          <p>Dilnoza vazifani «Tayyor» ustuniga o‘tkazadi. Juma kuni jamoa oxirgi faylni o‘sha vazifadan topadi.</p>
+          <div class="home-actions">
+            <button type="button" data-action="home-auth" data-mode="register">Ro‘yxatdan o‘tish <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <nav class="home-track" aria-label="Tanishuv">
+    <button type="button" data-action="home-step" data-step="0" aria-current="step">Bosh sahifa</button>
+    <span></span><button type="button" data-action="home-step" data-step="1">Reja</button>
+    <span></span><button type="button" data-action="home-step" data-step="2">Jarayonda</button>
+    <span></span><button type="button" data-action="home-step" data-step="3">Tayyor</button>
+  </nav>
+</main>
+
 <!-- Public sign-in and registration -->
 <main id="login-view" class="entry" style="display:none">
   <div class="entry-grid">
     <div class="entry-scene">
       <div class="entry-brand"><svg aria-hidden="true" width="40" height="32" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M24 34C20 26 3 34 2 13q7 6 10 2C9 2 20 8 24 1c4 7 15 1 12 14q3 4 10-2c-1 21-18 13-22 21Z"/><path d="M24 30c0-9-14-4-15-11 5 3 10-3 10 5-4-8 4-10 5-15 1 5 9 7 5 15 0-8 5-2 10-5-1 7-15 2-15 11Z" fill="currentColor" stroke="none"/></svg>Choylashamiz</div>
+      <button type="button" class="entry-home" data-action="back-home" hidden>← Bosh sahifa</button>
       <div class="entry-caption">Bir piyola choy ustida<small>Jamoangiz, rejalaringiz va vazifalaringiz bir joyda.</small></div>
     </div>
     <section class="entry-panel" aria-labelledby="entry-title">
@@ -881,7 +960,7 @@
 
 <script defer src="games.js?v=14"></script>
 <script defer src="/app/auth-flow.js?v=2"></script>
-<script defer src="app.js?v=61"></script>
-<script defer src="ui-bind.js?v=61"></script>
+<script defer src="app.js?v=62"></script>
+<script defer src="ui-bind.js?v=62"></script>
 </body>
 </html>

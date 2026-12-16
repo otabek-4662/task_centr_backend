@@ -656,6 +656,98 @@ function hideLoader() {
   }
 }
 
+// The story scrolls inside the public view. The workspace keeps its own scroll
+// and history (including the task sheet) when a session opens.
+const home = document.getElementById('home-view');
+const story = home.querySelector('.home-story');
+const chapters = [...story.querySelectorAll('section')];
+const stops = [...home.querySelectorAll('.home-track button')];
+const rails = home.querySelectorAll('.home-track span');
+const dawn = home.querySelector('.home-dawn');
+const flowers = dawn.querySelectorAll('use');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let homeFrame = 0;
+let homeTrigger;
+const homeBack = document.querySelector('.entry-home');
+
+function updateHomeStory() {
+  homeFrame = 0;
+  if (home.hidden) return;
+  // Use actual chapter offsets, including wrapped copy and enlarged text.
+  const offsets = chapters.map(section => section.offsetTop);
+  const y = story.scrollTop;
+  let progress = 0;
+  for (let i = 1; i < offsets.length; i++) {
+    progress += Math.min(1, Math.max(0, (y - offsets[i - 1]) / (offsets[i] - offsets[i - 1])));
+  }
+  const active = Math.round(progress);
+  const still = reduceMotion.matches || home.classList.contains('home-still');
+  const sunrise = still ? Math.min(active, 1) : Math.min(1, Math.max(0, (progress - .2) / .6));
+  dawn.style.opacity = sunrise;
+  rails.forEach((rail, i) => {
+    rail.style.setProperty('--progress', Math.max(0, Math.min(1, progress - i)));
+  });
+  if (stops[active].hasAttribute('aria-current')) return;
+  home.toggleAttribute('data-day', active > 0);
+  stops.forEach((stop, i) => {
+    if (active === i) stop.setAttribute('aria-current', 'step');
+    else stop.removeAttribute('aria-current');
+  });
+  flowers.forEach((flower, i) => flower.classList.toggle('lit', i < active));
+}
+
+function queueHomeFrame() {
+  if (!home.hidden && !homeFrame) homeFrame = requestAnimationFrame(updateHomeStory);
+}
+
+story.addEventListener('scroll', queueHomeFrame, {passive:true});
+if (window.ResizeObserver) new ResizeObserver(queueHomeFrame).observe(story);
+else window.addEventListener('resize', queueHomeFrame);
+reduceMotion.addEventListener('change', queueHomeFrame);
+
+function goHomeStep(index) {
+  if (home.hidden || !chapters[index]) return;
+  const still = reduceMotion.matches || home.classList.contains('home-still');
+  story.scrollTo({top: chapters[index].offsetTop, behavior: still ? 'instant' : 'smooth'});
+}
+
+function showHome() {
+  clearColdStartTimers();
+  document.getElementById('loader').style.display = 'none';
+  entry.style.display = 'none';
+  loginForm.reset();
+  setPasswordVisible(false);
+  [loginName, loginPassword, invitation].forEach(clearEntryError);
+  document.title = 'Choylashamiz — Jamoa uchun ish maydoni';
+  home.classList.toggle('home-still', readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1');
+  home.hidden = false;
+  updateHomeStory();
+}
+
+function openHomeAuth(mode, trigger) {
+  if (mode !== 'login' && mode !== 'register') return showHome();
+  if (trigger) {
+    homeTrigger = trigger;
+    history.pushState({tcEntry:mode}, '');
+  }
+  home.hidden = true;
+  homeBack.hidden = false;
+  authMode = mode;
+  showAuthScreen();
+  entry.scrollTop = 0;
+  entryTitle.focus({preventScroll:true});
+}
+
+window.addEventListener('popstate', event => {
+  if (token || isTma || loginBusy || authFlow.open()) return;
+  if (!home.hidden && event.state?.tcEntry) {
+    openHomeAuth(event.state.tcEntry);
+  } else if (!homeBack.hidden && entry.style.display !== 'none') {
+    showHome();
+    (homeTrigger || home.querySelector('[data-mode="login"]')).focus({preventScroll:true});
+  }
+});
+
 async function init() {
   clearColdStartTimers();
   coldStartTimer1 = setTimeout(() => {
@@ -669,15 +761,22 @@ async function init() {
   }, 12000);
 
   // Only public navigation hints cross sites. The challenge and cookies start here.
-  const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login']]).get(location.hash);
+  const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login'],['#register','login']]).get(location.hash);
   const callback = location.hash === '#telegramLogin';
   if (step) {
     clearColdStartTimers();
-    const register = location.hash === '#register-gmail';
+    const register = location.hash === '#register-gmail' || location.hash === '#register';
     history.replaceState(null, '', location.pathname + location.search);
     showAuthScreen();
     if (register) switchAuthMode('register');
     if (step !== 'login') authFlow.action(step);
+    return;
+  }
+  // Never intercept a session, a Mini App launch or a targeted link.
+  if (!token && !refreshToken && !isTma && !initialTaskId && !location.hash
+      && !['invite','inviteToken','tgWebAppStartParam'].some(key => urlParams.has(key))) {
+    if (history.state?.tcEntry) openHomeAuth(history.state.tcEntry);
+    else showHome();
     return;
   }
   try {
@@ -705,6 +804,9 @@ function displayEntry(visible) {
   entry.style.display = visible ? 'block' : 'none';
   for (const id of ['app-shell', 'bottom-sheet']) document.getElementById(id).inert = visible;
   if (!visible) {
+    if (history.state?.tcEntry) history.replaceState(null, '');
+    homeBack.hidden = true;
+    homeTrigger = null;
     document.getElementById('workspace-fonts').media = 'all';
     loginForm.reset();
     document.title = 'Choylashamiz — Ish maydoni';
@@ -755,6 +857,7 @@ window.switchAuthMode = function (mode) {
   const register = mode === 'register';
   const changed = authMode !== mode;
   authMode = register ? 'register' : 'login';
+  if (changed && history.state?.tcEntry) history.replaceState({tcEntry:authMode}, '');
   document.title = (register ? 'Ro‘yxatdan o‘tish' : 'Kirish') + ' · Choylashamiz';
   entryTitle.textContent = register ? 'Hisob yarating' : 'Xush kelibsiz';
   document.getElementById('entry-info').textContent = register

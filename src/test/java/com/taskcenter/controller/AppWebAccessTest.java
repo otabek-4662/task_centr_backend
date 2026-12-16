@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:app-web-access;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
         "telegram.bot.enabled=false",
-        "telegram.bot.token=123456:app-web-access-test-token"
+        "telegram.bot.token=${random.uuid}"
 })
 @ActiveProfiles({"test", "prod"})
 class AppWebAccessTest {
@@ -51,7 +51,8 @@ class AppWebAccessTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getContentType()).isNotNull();
         assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.TEXT_HTML)).isTrue();
-        assertThat(response.getBody()).contains("Choylashamiz");
+        assertThat(response.getBody()).contains("Choylashamiz", "id=\"home-view\"", "id=\"login-view\"",
+                "data-action=\"home-auth\" data-mode=\"login\"", "data-action=\"home-auth\" data-mode=\"register\"");
         assertThat(response.getHeaders().getFirst("Content-Security-Policy")).contains("frame-ancestors 'self'");
         assertThat(response.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -66,6 +67,9 @@ class AppWebAccessTest {
         assertAsset(prefix + "ui-bind.js?v=54", "text/javascript", "application/javascript");
         assertAsset(prefix + "piyola-3d.png", "image/png");
         assertAsset(prefix + "choylashamiz-logo.png", "image/png");
+        assertAsset(prefix + "home.css?v=1", "text/css");
+        assertAsset(prefix + "home-night.webp", "image/webp");
+        assertAsset(prefix + "home-tea.webp", "image/webp");
         assertAsset(prefix + "access.css?v=1", "text/css");
         assertAsset(prefix + "piyola.webp", "image/webp");
         assertAsset(prefix + "piyola-sm.webp", "image/webp");
