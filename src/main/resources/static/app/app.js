@@ -10,8 +10,7 @@ const appThemes = {
   dark: { label: 'Qora shisha', icon: '🌙' },
   'gold-ai': { label: 'Royal Gold AI', icon: '👑' },
   eclipse: { label: 'ECLIPSE', icon: '✦' },
-  lunar: { label: 'Oy ufqi', icon: '☾' },
-  anor: { label: 'Anor', icon: '❋' }
+  lunar: { label: 'Oy ufqi', icon: '☾' }
 };
 
 const eclipseOptions = {
@@ -107,7 +106,13 @@ compactBoard.addEventListener('change', () => {
   arrangeHeaderActions();
 });
 arrangeHeaderActions();
-applyAppTheme(readPreference('tc_theme'));
+// Retired theme: move existing preferences to the supported dark theme.
+if (readPreference('tc_theme') === 'anor') {
+  try { localStorage.setItem('tc_theme', 'dark'); } catch {}
+  applyAppTheme('dark');
+} else {
+  applyAppTheme(readPreference('tc_theme'));
+}
 document.addEventListener('visibilitychange', () => {
   document.documentElement.toggleAttribute('data-ec-paused', document.hidden);
 });
