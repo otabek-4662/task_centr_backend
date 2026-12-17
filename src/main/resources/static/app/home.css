@@ -88,7 +88,7 @@
   top: 50%;
   right: 0;
   transform: translateY(-50%);
-  background: url(home-night.webp) center / 100% 100%;
+  background: url(home-cup.webp) center / contain no-repeat;
   mask-image: linear-gradient(transparent, black 12%, black 89%, transparent);
 }
 .home-art::after,
@@ -106,7 +106,9 @@
   );
 }
 .home-dawn {
-  background: url(home-tea.webp) center / 100% 100%;
+  /* Keep the cinematic cup artwork during the iframe handoff. */
+  background: none;
+  visibility: hidden;
   opacity: 0;
 }
 .home-dawn svg {
