@@ -521,14 +521,24 @@ public class EmailService {
         LocalDateTime sentAt = sent ? LocalDateTime.now() : null;
         String finalError = sent ? null : error;
         if (transactionTemplate != null) {
-            transactionTemplate.executeWithoutResult(tx -> emailJobRepository.finishGmailChallenge(
+            Integer updated = transactionTemplate.execute(tx -> emailJobRepository.finishGmailChallenge(
                     job.getId(), job.getAttempts(), finalStatus, sentAt, finalError, LocalDateTime.now()));
+            if (updated == null || updated != 1) {
+                log.warn("Auth email job result ignored: stale claim, jobId={}", job.getId());
+                return;
+            }
         } else {
             job.setStatus(finalStatus);
             job.setSentAt(sentAt);
             job.setLastError(finalError);
             job.setTemplateData("{}");
             emailJobRepository.save(job);
+        }
+        // Only report provider acceptance, not inbox delivery. Never log proofs, addresses or provider bodies.
+        if (sent) {
+            log.info("Auth email accepted by Brevo: jobId={}", job.getId());
+        } else {
+            log.warn("Auth email failed: jobId={}, reason={}", job.getId(), finalError);
         }
     }
 

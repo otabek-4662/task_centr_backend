@@ -119,8 +119,8 @@
           + (channels.includes('TELEGRAM') ? button('telegramCode','Telegram · '+code, channels.includes('GMAIL') ? 'secondary' : 'primary') : ''));
       case 'sent':
         return title(t('Pochtangizni tekshiring','Check your email'),
-          t('Havolani shu brauzerda oching yoki quyida kiriting. Havola 10 daqiqa amal qiladi.',
-            'Open the link in this browser or paste it below. This link is valid for 10 minutes.'),
+          t('Xat yuborish navbatiga qo‘yildi. Kelgach havolani shu brauzerda oching yoki quyida kiriting. Spam jildini ham tekshiring. Havola 10 daqiqa amal qiladi.',
+            'Your email is queued. When it arrives, open the link in this browser or paste it below. Check spam as well. The link is valid for 10 minutes.'),
           field('paste',t('Tasdiqlash havolasi','Verification link'),'type="url" autocomplete="off"') + button('paste',next) + again);
       case 'code':
       case 'link': {
@@ -130,7 +130,8 @@
         const extra = purpose === 'REGISTER' ? loginName()+password()+field('invite',t('Taklif havolasi yoki kodi (ixtiyoriy)','Invitation code (optional)'))
           : purpose === 'SET_PASSWORD' ? password() : '';
         return title(tg ? headings[purpose] : t('Pochtangizni tasdiqlang','Verify your email'),
-          isCode ? t(target+(gmail ? ' manziliga' : ' orqali')+' yuborilgan 6 xonali kodni kiriting.', 'Enter the 6-digit code sent to '+target+'.')
+          isCode ? (tg ? t('Telegram orqali yuborish so‘rovi qabul qilindi. Kod kelgach, 6 xonali kodni kiriting.', 'The Telegram delivery request was accepted. Enter the 6-digit code when it arrives.')
+            : t(target+(gmail ? ' manziliga' : ' orqali')+' kod yuborish navbatiga qo‘yildi. Xat kelgach, 6 xonali kodni kiriting. Spam jildini ham tekshiring.', 'The code for '+target+' is queued. Enter the 6-digit code when it arrives. Check spam as well.'))
             : headings[purpose]+'. '+t('Havola 10 daqiqa amal qiladi.', 'This link is valid for 10 minutes.'),
           (isCode ? `<label class="field-label" for="code">${t('Tasdiqlash kodi','Verification code')}</label><input data-auth-field id="code" name="code" enterkeyhint="done" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •" aria-describedby="code-hint"><p class="hint" id="code-hint">${tg ? t('Kod 5 daqiqa amal qiladi.','The code is valid for 5 minutes.') : t('Kod 10 daqiqa amal qiladi.','The code is valid for 10 minutes.')}</p>` : '')
           + extra + button('verify', verify) + (isCode ? hint(t('Kod kelmadimi? ','Didn’t receive a code? ')+button('resend',t('Qayta yuborish','Resend'),'text-button')) : ''));
