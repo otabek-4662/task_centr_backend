@@ -1,6 +1,7 @@
 'use strict';
 export function createCup(loader) {
   const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
   loader.prepend(canvas);
   const ctx = canvas.getContext('2d', { alpha: false });
   const layer = () => document.createElement('canvas'),
@@ -142,7 +143,7 @@ export function createCup(loader) {
  mat2 R(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
  vec3 rotate(vec3 p){p.zx=R(angle.x)*p.zx;p.yz=R(angle.y)*p.yz;p.xy=R(angle.z)*p.xy;return p;}
  void main(){pos=rotate(xyz);norm=rotate(dir);local=xyz;coord=vec2(u,0.);
- gl_Position=vec4(pos.x*.93,pos.y*1.073,-pos.z*.45,1.-pos.z/6.);}`,
+ gl_Position=vec4(pos.x*.83,pos.y*1.073,-pos.z*.45,1.-pos.z/6.);}`,
     );
     shader(
       g.FRAGMENT_SHADER,
@@ -292,7 +293,7 @@ void main(){
   let w, h, D, R, X, Y, baseY;
   const starList = Array.from({ length: 88 }, () => [rand(), rand(), rand(), rand() * tau]);
   const rubies = ['#ffc064', '#ffedbe', '#f4f6ff', '#50a8ff', '#1980fc', '#81dcff'];
-  const sparks = Array.from({ length: 1700 }, (_, i) => {
+  const sparks = Array.from({ length: 4300 }, (_, i) => {
     const a = normal() * 1.35,
       phi = 0.43 + 1.12 * rand(),
       r = Math.sin(phi);
@@ -354,12 +355,12 @@ void main(){
   }
   function resize() {
     const rect = canvas.getBoundingClientRect(),
-      ratio = Math.min(1.6, devicePixelRatio, Math.sqrt(720000 / (rect.width * rect.height)));
+      ratio = Math.min(2, devicePixelRatio, Math.sqrt(1150000 / (rect.width * rect.height)));
     sky.width = canvas.width = w = Math.round(rect.width * ratio);
     sky.height = canvas.height = h = Math.round(rect.height * ratio);
     D = Math.min(w, h * 0.54);
     R = D * 0.382;
-    pot.width = Math.ceil((2 * R) / 0.93);
+    pot.width = Math.ceil((2 * R) / 0.83);
     pot.height = Math.ceil((2 * R) / 1.073);
     X = w * 0.5;
     baseY = h / 2 - 0.26 * D;
@@ -434,52 +435,52 @@ void main(){
     }
     ctx.restore();
   }
-  function fallback() {
-    let c = ctx;
-    c.save();
-    c.translate(X, Y);
-    c.rotate(-0.17);
-    c.scale(R, R);
-    c.lineWidth = 0.015;
-    c.strokeStyle = '#ffd38d';
-    c.fillStyle = '#071d45';
-    c.beginPath();
-    c.moveTo(-1, -0.44);
-    c.bezierCurveTo(-0.77, 0.84, 0.77, 0.84, 1, -0.44);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.ellipse(0, -0.44, 1, 0.16, 0, 0, tau);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.ellipse(0, 0.505, 0.36, 0.064, 0, 0, tau);
-    c.fill();
-    c.stroke();
-    for (let k = -1; k <= 1; k++) {
-      c.save();
-      c.translate(k * 0.46, 0.08 - Math.abs(k) * 0.05);
-      c.rotate(k * 0.38);
-      c.fillStyle = '#f8e5b9';
-      for (let a = -1; a <= 1; a++) {
-        c.save();
-        c.rotate(a * 0.82);
-        c.beginPath();
-        c.ellipse(0, -0.11, 0.069, 0.11, 0, 0, tau);
-        c.fill();
-        c.restore();
-      }
-      c.restore();
+  // The inline texture was rendered by this shader at the opening pose. Reuse
+  // it with the same moving edge and projected particles when WebGL is unavailable.
+  const openingPose = 1.55;
+  const porcelain = loader.querySelector('.launch-china');
+  // Keep the glint on the ceramic, including the upper and lower rims.
+  const glaze = layer();
+  function paintPorcelain(edge, t) {
+    if (!porcelain.naturalWidth) throw new Error('Porcelain texture unavailable');
+    if (glaze.width !== pot.width || glaze.height !== pot.height) {
+      glaze.width = pot.width;
+      glaze.height = pot.height;
     }
+    const c = glaze.getContext('2d');
+    c.clearRect(0, 0, glaze.width, glaze.height);
+    c.save();
+    c.translate(glaze.width / 2, glaze.height / 2);
+    c.scale(R, R);
+    c.beginPath();
+    c.moveTo(-2, -1);
+    // Sample the shader's irregular assembly edge in profile.
+    for (let i = 0; i <= 224; i++) {
+      const y = i / 112 - 1;
+      const x = edge - 0.19 * y - 0.043 * Math.sin(-17 * y + t * 2);
+      c.lineTo(x - 0.025 * Math.sin(32 * x + 18 * y) + 0.024 * Math.sin(i * 47), y);
+    }
+    c.lineTo(-2, 1);
+    c.clip();
+    c.drawImage(porcelain, -1 / 0.83, -1 / 1.073, 2 / 0.83, 2 / 1.073);
+    c.globalCompositeOperation = 'source-atop';
+    const shine = c.createLinearGradient(edge - 0.14, 0, edge + 0.06, 0.038);
+    shine.addColorStop(0, 'rgba(131,195,255,0)');
+    shine.addColorStop(0.67, 'rgba(170,222,255,.52)');
+    shine.addColorStop(1, '#ffedb7');
+    c.fillStyle = shine;
+    c.fillRect(-2, -1, 4, 2);
     c.restore();
+    ctx.drawImage(glaze, X - glaze.width / 2, Y - glaze.height / 2);
   }
   function paint(t, f) {
     const p = (t * tau) / 8;
 
+    const pose = render ? p : (openingPose * tau) / 8;
     const edge = mix(-1.36, 1.36, f),
-      A = -0.23 * Math.sin(p + 0.5) + 0.035,
-      B = 0.261 + 0.063 * Math.cos(p + 0.4),
-      C = 0.163 + 0.068 * Math.cos(p - 0.95);
+      A = -0.23 * Math.sin(pose + 0.5) + 0.035,
+      B = 0.261 + 0.063 * Math.cos(pose + 0.4),
+      C = 0.163 + 0.068 * Math.cos(pose - 0.95);
     const ca = Math.cos(A),
       sa = Math.sin(A),
       cb = Math.cos(B),
@@ -521,7 +522,7 @@ void main(){
     if (render) {
       render(t, A, B, C, edge);
       ctx.drawImage(pot, X - pot.width * 0.5, Y - pot.height * 0.5);
-    } else fallback();
+    } else paintPorcelain(edge, t);
     ctx.globalCompositeOperation = 'lighter';
     let points = mesh.map(([x, y, z, r]) => [...project(x, y, z), r]);
     for (let i = 0; i < points.length; i++) {
@@ -575,17 +576,21 @@ void main(){
   }
   let width,
     height,
-    shown = 0.09,
-    last = 0;
-  return (seconds, target) => {
+    previousTime = 0,
+    slowFrames = 0;
+  return (seconds, phase) => {
     if (width !== loader.clientWidth || height !== loader.clientHeight) {
       width = loader.clientWidth;
       height = loader.clientHeight;
       resize();
     }
-    const dt = Math.max(0, seconds - last);
-    last = seconds;
-    shown = target === 1 ? 1 : mix(shown, Math.max(shown, target), 1 - Math.exp(-dt * 6));
-    paint(seconds + 2.2, shown);
+    // A software WebGL context can exist but repeatedly miss the frame budget.
+    // Switch once per load, retaining the same phase, orbit and particle field.
+    if (render && previousTime && phase < 1) {
+      slowFrames = seconds - previousTime > 0.075 ? slowFrames + 1 : 0;
+      if (slowFrames >= 3 && porcelain.naturalWidth) render = null;
+    }
+    previousTime = seconds;
+    paint(seconds + openingPose, phase);
   };
 }

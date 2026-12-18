@@ -5,7 +5,15 @@
   const message = document.getElementById('loader-msg');
   const retry = document.getElementById('loader-retry');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let active, started, lastStep, progress, previous, frame, timer, exitTimer, draw;
+  const china = loader.querySelector('.launch-china');
+  const root = document.documentElement;
+  // The app applies the same preference later, once app.js has loaded.
+  try {
+    if (localStorage.getItem('tc_anim_disabled') === '1') root.classList.add('no-animations');
+  } catch {}
+
+  let active, lastStep, progress, previous, frame, timer, exitTimer, draw, shown;
+  let animationStart;
 
   retry.classList.remove('boot-retry');
   retry.onclick = (event) => {
@@ -14,7 +22,7 @@
   };
 
   function reduced() {
-    return motion.matches || document.documentElement.classList.contains('no-animations');
+    return motion.matches || root.classList.contains('no-animations');
   }
 
   function advance(value) {
@@ -23,23 +31,33 @@
     lastStep = performance.now();
   }
 
+  // Invert the shader's edge = (phase - .5) * 2.72 on a plane 2 / .83 units wide.
+  const maskSpan = (100 * 2.72 * 0.83) / 2;
+  function reveal(phase) {
+    china.style.webkitMaskPosition = china.style.maskPosition = 50 - (phase - 0.5) * maskSpan + '% 50%';
+  }
+
   function animate(now) {
     if (!active || document.hidden || reduced()) return;
     frame = requestAnimationFrame(animate);
-    if (now - previous < 33) return;
+    if (now - previous < 32) return;
+    const dt = Math.max(0, now - previous);
     previous = now;
-    // Approach the next milestone slowly during a stall. Only finish() can complete the bowl.
+    // Never run the assembly backwards, even after a long network stall.
     const drift = Math.max(0, now - lastStep) / 3300;
-    const target = progress + (0.945 - progress) * 0.5 * (1 - Math.exp(-drift));
-    const elapsed = Math.max(0, now - started);
-    try {
-      draw(elapsed / 1000, target);
-    } catch {
-      cancelAnimationFrame(frame);
-      releaseCup();
-      return;
+    const milestone = progress + (0.945 - progress) * 0.5 * (1 - Math.exp(-drift));
+    const target = 0.25 + 0.75 * milestone;
+    shown += Math.max(0, target - shown) * (1 - Math.exp(-dt / 200));
+    if (draw) {
+      try {
+        draw((now - animationStart) / 1000, shown);
+        if (!loader.hasAttribute('data-painted')) loader.dataset.painted = '';
+        return;
+      } catch {
+        releaseCup();
+      }
     }
-    loader.dataset.painted = '';
+    reveal(shown);
   }
 
   function releaseCup() {
@@ -52,20 +70,25 @@
     cancelAnimationFrame(frame);
     if (!active || document.hidden || reduced()) {
       releaseCup();
+      if (active) reveal(reduced() ? 0.64 : shown);
       return;
     }
+    previous = performance.now();
+    frame = requestAnimationFrame(animate);
+    if (draw) return;
     try {
-      if (draw) {
-        frame = requestAnimationFrame(animate);
-        return;
-      }
-      const { createCup } = await import('/app/cosmic-cup.js?v=1');
+      // The CSS assembly is already running. Skip shader compilation on fast opens.
+      const [{ createCup }] = await Promise.all([
+        import('/app/cosmic-cup.js?v=2'),
+        new Promise((resolve) => setTimeout(resolve, 125)),
+      ]);
       if (!active || document.hidden || reduced() || draw) return;
       draw = createCup(loader);
-      frame = requestAnimationFrame(animate);
+      animationStart = performance.now();
+      previous = animationStart;
     } catch {
       releaseCup();
-      // The inline bowl continues to work without graphics acceleration.
+      // The two inline layers still assemble from real milestones.
     }
   }
 
@@ -81,14 +104,21 @@
     message.textContent = label;
     active = true;
     progress = 0.08;
-    previous = 0;
-    started = lastStep = performance.now();
+    lastStep = performance.now();
+    // Continue from the CSS animation if even the startup script arrived late.
+    shown = 0.25;
+    if (!loader.hasAttribute('data-driven') && !reduced()) {
+      const style = getComputedStyle(china);
+      const mask = parseFloat(style.maskPosition || style.webkitMaskPosition);
+      if (Number.isFinite(mask)) shown = Math.min(0.43, Math.max(0.25, 0.5 + (50 - mask) / maskSpan));
+    }
+    loader.dataset.driven = '';
+    reveal(shown);
     timer = setTimeout(() => {
       retry.hidden = false;
       message.textContent = 'Ulanish cho‘zilmoqda…';
     }, 9000);
-    // Skip GPU initialization entirely on quick visits.
-    setTimeout(resume, 190);
+    resume();
   }
 
   function finish() {
@@ -98,18 +128,21 @@
     cancelAnimationFrame(frame);
     loader.style.pointerEvents = 'none';
     retry.hidden = true;
-    if (draw && loader.hasAttribute('data-painted') && !reduced()) {
-      try {
-        draw((performance.now() - started) / 1000, 1);
-      } catch {
-        releaseCup();
+    if (!reduced()) {
+      reveal(1);
+      if (draw && loader.hasAttribute('data-painted')) {
+        try {
+          draw((performance.now() - animationStart) / 1000, 1);
+        } catch {
+          releaseCup();
+        }
       }
     }
     loader.style.opacity = '0';
     exitTimer = setTimeout(
       () => {
         loader.hidden = true;
-        resume();
+        releaseCup();
       },
       reduced() ? 0 : 165,
     );
