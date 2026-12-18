@@ -62,6 +62,8 @@ class AppWebAccessTest {
     @ValueSource(strings = {"/", "/app/"})
     void frontendAssetsSupportAnonymousGetAndHead(String prefix) {
         assertAsset(prefix + "style.css?v=46", "text/css");
+        assertAsset(prefix + "startup.js?v=1", "text/javascript", "application/javascript");
+        assertAsset(prefix + "cosmic-cup.js?v=1", "text/javascript", "application/javascript");
         assertAsset(prefix + "app.js?v=47", "text/javascript", "application/javascript");
         assertAsset(prefix + "games.js?v=4", "text/javascript", "application/javascript");
         assertAsset(prefix + "ui-bind.js?v=54", "text/javascript", "application/javascript");

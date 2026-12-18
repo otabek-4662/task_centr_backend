@@ -482,12 +482,13 @@ async function initCore() {
     throw new Error('AUTH');
   }
 
+  window.cupLoader.advance(.58);
   // 2. Verify session via /api/me
   const meRes = await api('/api/me');
   currentUser = meRes?.data || meRes;
   currentUserId = currentUser?.id;
   updateSidebarUser();
-
+  window.cupLoader.advance(.69);
   initWebSocket();
   refreshNotificationsBadge();
 
@@ -496,6 +497,7 @@ async function initCore() {
     botUsername = configRes?.data?.botUsername || configRes?.botUsername || botUsername;
   } catch (e) {}
 
+  window.cupLoader.advance(.76);
   await loadWorkspacesList();
 }
 
@@ -605,43 +607,38 @@ async function loadWorkspacesList(preferredWsId = null) {
   });
 
 
-  storageGet('last_ws_id', async (err, val) => {
-    if (!current()) return;
-    let targetWsId = preferredWsId || (allWorkspaces[0] && allWorkspaces[0].id);
-    if (initialTaskId) {
-      try {
-        const tRes = await api(`/api/tasks/${initialTaskId}`);
-        if (tRes && tRes.data) targetWsId = tRes.data.workspaceId;
-      } catch (e) {
-        tgAlert("Vazifa topilmadi yoki ko'rish uchun ruxsat yo'q.");
-        initialTaskId = null;
-      }
-    } else if (val && allWorkspaces.some(w => w.id === val)) {
-      targetWsId = val;
+  window.cupLoader.advance(.85);
+  const stored = key => new Promise(resolve => storageGet(key, (_, value) => resolve(value)));
+  const [val, savedSort] = await Promise.all([stored('last_ws_id'), stored('sort_prefs')]);
+  if (!current()) return;
+  let targetWsId = preferredWsId || (allWorkspaces[0] && allWorkspaces[0].id);
+  if (initialTaskId) {
+    try {
+      const tRes = await api(`/api/tasks/${initialTaskId}`);
+      if (tRes && tRes.data) targetWsId = tRes.data.workspaceId;
+    } catch (e) {
+      tgAlert("Vazifa topilmadi yoki ko'rish uchun ruxsat yo'q.");
+      initialTaskId = null;
     }
+  } else if (val && allWorkspaces.some(w => w.id === val)) {
+    targetWsId = val;
+  }
 
-    if (!current()) return;
-    if (targetWsId) {
-      if (selMobile) selMobile.value = targetWsId;
-      if (selDesktop) selDesktop.value = targetWsId;
-      if (statsSel) statsSel.value = targetWsId;
-      storageGet('sort_prefs', (errS, valS) => {
-        if (!current()) return;
-        if (valS) {
-          try { sortPrefs = JSON.parse(valS); } catch (e) {}
-        }
-        loadBoard(targetWsId).then(() => {
-          if (!current() || targetWsId !== currentWsId) return;
-          if (initialTaskId) {
-            openSheet('view', initialTaskId);
-            initialTaskId = null;
-          }
-        });
-      });
-    } else {
-      hideLoader();
+  if (!current()) return;
+  if (targetWsId) {
+    if (selMobile) selMobile.value = targetWsId;
+    if (selDesktop) selDesktop.value = targetWsId;
+    if (statsSel) statsSel.value = targetWsId;
+    if (savedSort) {
+      try { sortPrefs = JSON.parse(savedSort); } catch {}
     }
-  });
+    window.cupLoader.advance(.9);
+    await loadBoard(targetWsId);
+    if (current() && targetWsId === currentWsId && initialTaskId) {
+      openSheet('view', initialTaskId);
+      initialTaskId = null;
+    }
+  }
 }
 
 function selectWorkspace(wsId) {
@@ -666,21 +663,8 @@ window.loadBoard = loadBoard;
 window.refreshCurrentBoard = function () { if (currentWsId) loadBoard(currentWsId); };
 window.editCurrentTask = function () { if (currentTaskId) openSheet('edit', currentTaskId); };
 
-let coldStartTimer1 = null;
-let coldStartTimer2 = null;
-
-function clearColdStartTimers() {
-  if (coldStartTimer1) { clearTimeout(coldStartTimer1); coldStartTimer1 = null; }
-  if (coldStartTimer2) { clearTimeout(coldStartTimer2); coldStartTimer2 = null; }
-}
-
 function hideLoader() {
-  clearColdStartTimers();
-  const loader = document.getElementById('loader');
-  if (loader) {
-    loader.style.opacity = '0';
-    setTimeout(() => { loader.style.display = 'none'; }, 250);
-  }
+  window.cupLoader.finish();
 }
 
 // The story scrolls inside the public view. The workspace keeps its own scroll
@@ -740,8 +724,7 @@ function goHomeStep(index) {
 }
 
 function showHome() {
-  clearColdStartTimers();
-  document.getElementById('loader').style.display = 'none';
+  hideLoader();
   entry.style.display = 'none';
   loginForm.reset();
   setPasswordVisible(false);
@@ -750,7 +733,11 @@ function showHome() {
   home.classList.toggle('home-still', readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1');
   home.hidden = false;
   updateHomeStory();
-  if (!homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=2';
+  if (!homeCinema.hasAttribute('src')) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!home.hidden && !homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=2';
+    }));
+  }
   else homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-show'}, location.origin);
 }
 
@@ -797,36 +784,23 @@ window.addEventListener('popstate', event => {
 });
 
 async function init() {
-  clearColdStartTimers();
-  coldStartTimer1 = setTimeout(() => {
-    const msg = document.getElementById('loader-msg');
-    if (msg) msg.textContent = "Server uyg'onmoqda, iltimos kuting... ☕";
-  }, 3500);
-
-  coldStartTimer2 = setTimeout(() => {
-    const msg = document.getElementById('loader-msg');
-    if (msg) msg.textContent = "Ulanish davom etmoqda, ozgina qoldi...";
-  }, 12000);
-
+  window.cupLoader.advance(.48);
   // Only public navigation hints cross sites. The challenge and cookies start here.
   const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login'],['#register','login']]).get(location.hash);
   const callback = location.hash === '#telegramLogin';
   if (location.hash === '#logoutFailed') {
     history.replaceState(null, '', location.pathname);
-    clearColdStartTimers();
     showAuthScreen();
     loginError.textContent = 'Server sessiyasi yopilgani tasdiqlanmadi. Ulangach boshqa qurilmadan sessiyani tugating.';
     return;
   }
   if (location.hash === '#telegramRetry') {
     history.replaceState(null, '', location.pathname + location.search);
-    clearColdStartTimers();
     showAuthScreen();
     loginError.textContent = 'Telegram tasdig‘i tugamadi. Telegram orqali qayta kiring.';
     return;
   }
   if (step) {
-    clearColdStartTimers();
     const register = location.hash === '#register-gmail' || location.hash === '#register';
     history.replaceState(null, '', location.pathname + location.search);
     showAuthScreen();
@@ -876,7 +850,7 @@ function displayEntry(visible) {
 }
 
 function showAuthScreen() {
-  document.getElementById('loader').style.display = 'none';
+  hideLoader();
   displayEntry(true);
   switchAuthMode(authMode);
   if (isTma && tg.MainButton) {
@@ -1017,11 +991,8 @@ window.handleLogin = async function () {
       tg.MainButton?.offClick(handleLogin);
       tg.MainButton?.hide();
     }
-    const loader = document.getElementById('loader');
     entry.style.display = 'none';
-    document.getElementById('loader-msg').textContent = 'Ish maydoni ochilmoqda…';
-    loader.style.display = 'flex';
-    loader.style.opacity = '1';
+    window.cupLoader.start('Ish maydoni ochilmoqda…');
     await initCore();
     displayEntry(false);
     hideLoader();
@@ -1350,6 +1321,64 @@ window.interactWithPiyola = function () {
   showToast(msg);
 };
 
+let sortableRequest;
+function enableDragging(listEl) {
+  if (window.Sortable) return attachDragging(listEl);
+  if (!sortableRequest) {
+    sortableRequest = new Promise(resolve => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js';
+      script.onload = () => resolve(Boolean(window.Sortable));
+      script.onerror = () => resolve(false);
+      document.head.append(script);
+    });
+  }
+  sortableRequest.then(ready => {
+    if (ready && listEl.isConnected) attachDragging(listEl);
+  });
+}
+
+function attachDragging(listEl) {
+  Sortable.create(listEl, {
+    group: 'board',
+    draggable: '.card',
+    forceFallback: true,
+    fallbackTolerance: 4,
+    fallbackOnBody: false,
+    animation: document.documentElement.classList.contains('no-animations') || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
+    delay: 140,
+    delayOnTouchOnly: true,
+    ghostClass: 'sortable-ghost',
+    dragClass: 'sortable-drag',
+    onStart: () => {
+      draggingWorkspace = currentWsId;
+      haptic('impact', 'medium');
+    },
+    onEnd: async (ev) => {
+      const taskId = ev.item.dataset.id;
+      const newColId = ev.to.dataset.col;
+      if (taskId && newColId) {
+        const cards = Array.from(ev.to.querySelectorAll('.card'));
+        const idx = cards.indexOf(ev.item);
+        const prevTask = idx > 0 ? tasksData.find(t => t.id === cards[idx - 1].dataset.id) : null;
+        const nextTask = idx < cards.length - 1 ? tasksData.find(t => t.id === cards[idx + 1].dataset.id) : null;
+        const targetCol = colsData.find(c => c.id === newColId);
+        if (targetCol?.isDone) {
+          haptic('notification', 'success');
+        } else {
+          haptic('impact', 'medium');
+        }
+        if (draggingWorkspace === currentWsId) {
+          await moveTask(taskId, newColId, prevTask?.lexoRank || null, nextTask?.lexoRank || null);
+        }
+      }
+      draggingWorkspace = null;
+      if (pendingBoardSync === currentWsId && currentWsId) queueBoardSync();
+      else pendingBoardSync = null;
+    }
+  });
+}
+
 function renderBoard() {
   updateHeroLiveStats();
   if (!focusTimerLoadedOnce) {
@@ -1455,46 +1484,7 @@ function renderBoard() {
 
     container.appendChild(colEl);
 
-    if (window.Sortable) {
-      Sortable.create(listEl, {
-        group: 'board',
-        draggable: '.card',
-        forceFallback: true,
-        fallbackTolerance: 4,
-        fallbackOnBody: false,
-        animation: document.documentElement.classList.contains('no-animations') || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
-        delay: 140,
-        delayOnTouchOnly: true,
-        ghostClass: 'sortable-ghost',
-        dragClass: 'sortable-drag',
-        onStart: () => {
-          draggingWorkspace = currentWsId;
-          haptic('impact', 'medium');
-        },
-        onEnd: async (ev) => {
-          const taskId = ev.item.dataset.id;
-          const newColId = ev.to.dataset.col;
-          if (taskId && newColId) {
-            const cards = Array.from(ev.to.querySelectorAll('.card'));
-            const idx = cards.indexOf(ev.item);
-            const prevTask = idx > 0 ? tasksData.find(t => t.id === cards[idx - 1].dataset.id) : null;
-            const nextTask = idx < cards.length - 1 ? tasksData.find(t => t.id === cards[idx + 1].dataset.id) : null;
-            const targetCol = colsData.find(c => c.id === newColId);
-            if (targetCol?.isDone) {
-              haptic('notification', 'success');
-            } else {
-              haptic('impact', 'medium');
-            }
-            if (draggingWorkspace === currentWsId) {
-              await moveTask(taskId, newColId, prevTask?.lexoRank || null, nextTask?.lexoRank || null);
-            }
-          }
-          draggingWorkspace = null;
-          if (pendingBoardSync === currentWsId && currentWsId) queueBoardSync();
-          else pendingBoardSync = null;
-        }
-      });
-    }
+    enableDragging(listEl);
   });
 
   const addColCard = document.createElement('button');
@@ -5536,4 +5526,4 @@ window.evictAdminCache = async function () {
   }
 };
 
-init();
+init().catch(window.cupLoader.fail);

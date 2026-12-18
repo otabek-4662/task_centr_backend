@@ -1,21 +1,55 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="uz" class="booting">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Choylashamiz — Milliy Ish Maydoni va Vazifalar Boshqaruvi</title>
-<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<meta name="theme-color" content="#010815">
+<link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
+<link rel="preload" as="script" href="/app/auth-flow.js?v=4" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=63" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=66" data-entry>
+<style>
+  @font-face{font-family:Cup;src:url(/app/serif.woff2) format("woff2");font-display:swap}
+  html{background:#010815}
+  html.booting body>*:not(#loader){display:none!important}
+  #loader.cosmos{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0;background:radial-gradient(ellipse at 55% 40%,#092451,#010815 62%);color:#ffefce;text-align:center;overflow:hidden;transition:opacity .16s}
+  #loader.cosmos[hidden],#loader-retry[hidden]{display:none}
+  .boot-retry{animation:offer-retry 0s 9s both}
+  @keyframes offer-retry{from{visibility:hidden}to{visibility:visible}}
+  #loader canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #loader .launch-mark{position:absolute;width:min(55vw,27vh,310px);transform:translateY(-47%) rotate(-10deg);color:#ffd27d}
+  #loader[data-painted] .launch-mark{visibility:hidden}
+  #loader .launch-copy{position:absolute;top:calc(50% + min(17vw,9vh));width:100%;font:italic min(12vw,6.5vh,68px)/1.2 Cup,Georgia,serif}
+  #loader-msg{font:600 clamp(14px,4vw,18px)/1.5 system-ui,sans-serif;color:#ffc269;margin:12px 14px}
+  #loader-retry{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;color:#fff3dd;border:1px solid #ffce87;border-radius:24px;font:600 15px system-ui;text-decoration:none}
+  @media(prefers-reduced-motion:no-preference){html:not(.no-animations) #loader .orbit{animation:launch-orbit 2s linear infinite}@keyframes launch-orbit{to{stroke-dashoffset:-100}}}
+</style>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link id="workspace-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="style.css?v=57" rel="stylesheet">
-<link href="/app/eclipse/theme.css?v=3" rel="stylesheet">
-<link href="/app/eclipse/scene.css?v=1" rel="stylesheet">
-<link href="/app/lunar/theme.css?v=3" rel="stylesheet">
-<link href="/app/access.css?v=1" rel="stylesheet">
-<link href="/app/home.css?v=4" rel="stylesheet">
+<link data-entry-style media="print" href="style.css?v=57" rel="stylesheet">
+<link data-entry-style media="print" href="/app/eclipse/theme.css?v=3" rel="stylesheet">
+<link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
+<link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
+<link data-entry-style media="print" href="/app/access.css?v=1" rel="stylesheet">
+<link data-entry-style media="print" href="/app/home.css?v=4" rel="stylesheet">
 </head>
 <body>
+<div id="loader" class="cosmos">
+  <svg class="launch-mark" viewBox="0 0 220 156" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <path d="M20 34C27 116 86 117 80 128H140C134 117 193 116 200 34Z" fill="#092456"/>
+    <ellipse cx="110" cy="34" rx="90" ry="16" fill="#041630"/>
+    <path d="M110 107Q103 92 82 87Q68 83 66 66Q82 77 89 72Q104 66 110 56Q120 68 131 72Q141 77 154 66Q152 83 138 87Q118 92 110 107Z" fill="#fff0ce"/>
+    <path d="M110 97Q85 80 110 68Q135 80 110 97Z" fill="#092456"/>
+    <ellipse class="orbit" cx="110" cy="77" rx="109" ry="48" pathLength="100" stroke-dasharray="25 75" transform="rotate(24 110 77)"/>
+  </svg>
+  <div class="launch-copy">Choylashamiz
+    <div role="status" id="loader-msg">Yuklanmoqda…</div>
+    <a id="loader-retry" href="" class="boot-retry">Qayta urinish</a>
+    <noscript>JavaScript’ni yoqing.</noscript>
+  </div>
+</div>
+<script async src="/app/startup.js?v=1"></script>
 <svg width="0" height="0" class="sticker-symbols" aria-hidden="true" focusable="false">
   <symbol id="sticker-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18"/></g></symbol>
   <symbol id="sticker-add" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
@@ -24,16 +58,6 @@
   <symbol id="sticker-profile" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></g></symbol>
   <symbol id="sticker-done" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></g></symbol>
 </svg>
-
-<!-- Global Loading Screen with Uzbek Piyola Emblem -->
-<div id="loader" role="status" aria-live="polite">
-  <div class="loader-emblem-wrap">
-    <div class="loader-ring"></div>
-    <img src="piyola-3d.png" alt="Choylashamiz piyolasi" class="loader-piyola">
-  </div>
-  <div class="loader-brand-title">Choylashamiz</div>
-  <div id="loader-msg" class="hint">Ish maydoni tayyorlanmoqda...</div>
-</div>
 
 <!-- Public product tour. Only shown for an anonymous browser visit. -->
 <main id="home-view" class="home" hidden aria-label="Choylashamiz bosh sahifasi">
@@ -959,10 +983,5 @@
   <div id="custom-modal-view" style="display:none"></div>
 </div>
 
-<script defer src="games.js?v=14"></script>
-<script defer src="/app/browser-session.js?v=1"></script>
-<script defer src="/app/auth-flow.js?v=4"></script>
-<script defer src="app.js?v=65"></script>
-<script defer src="ui-bind.js?v=63"></script>
 </body>
 </html>
