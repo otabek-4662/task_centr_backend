@@ -47,16 +47,13 @@ public class ReportService {
         List<BoardColumn> columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
 
         String todoColumnId = null;
-        String inProgressColumnId = null;
         Set<String> doneColumnIds = new HashSet<>();
 
         for (BoardColumn col : columns) {
-            if (Boolean.TRUE.equals(col.getIsDefault())) {
-                if (col.getOrder() == 1) todoColumnId = col.getId();
-                else if (col.getOrder() == 2) inProgressColumnId = col.getId();
-            }
             if (Boolean.TRUE.equals(col.getIsDone())) {
                 doneColumnIds.add(col.getId());
+            } else if (todoColumnId == null) {
+                todoColumnId = col.getId();
             }
         }
 
@@ -74,7 +71,7 @@ public class ReportService {
             String colId = proj.getColumnId();
             if (doneColumnIds.contains(colId)) doneTasks += count;
             else if (colId.equals(todoColumnId)) todoTasks += count;
-            else if (colId.equals(inProgressColumnId)) inProgressTasks += count;
+            else inProgressTasks += count;
         }
 
         List<UserWorkloadProjection> workloadProjections = taskRepository.getWorkspaceWorkloadStats(workspaceId);

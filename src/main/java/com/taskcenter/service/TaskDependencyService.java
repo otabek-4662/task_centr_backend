@@ -173,8 +173,9 @@ public class TaskDependencyService {
             throw new BadRequestException("Bog'liq vazifa ayni ishchi maydonda bo'lishi kerak");
         }
 
-        // Check if inverse dependency already exists (prevent 1-hop circular dependency)
-        if (taskDependencyRepository.findByTaskIdAndDependsOnTaskId(blocker.getId(), task.getId()).isPresent()) {
+        // Serialize concurrent writers before testing the entire reachable graph.
+        authorizationService.lockForMutation(task.getWorkspaceId());
+        if (taskDependencyRepository.reaches(blocker.getId(), task.getId())) {
             throw new BadRequestException("Aylanma bog'liqlik (Circular dependency) yaratish taqiqlanadi");
         }
 

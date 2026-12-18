@@ -226,4 +226,9 @@ public class WorkspaceAuthorizationService {
     public boolean isOwnerOrAdmin(String workspaceId, String userId) {
         return isOwnerOrAdmin(requireWorkspace(workspaceId), userId);
     }
+
+    void lockForMutation(String workspaceId) {
+        workspaceRepository.lockForMutation(workspaceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workspace topilmadi"));
+    }
 }

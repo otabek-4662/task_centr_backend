@@ -5,14 +5,14 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface AttachmentRepository extends JpaRepository<Attachment, String> {
 
     @EntityGraph(attributePaths = {"uploader"})
-    List<Attachment> findByTaskIdOrderByCreatedAtDesc(String taskId);
+    org.springframework.data.domain.Slice<Attachment> findByTaskIdOrderByCreatedAtDescIdDesc(
+            String taskId, org.springframework.data.domain.Pageable page);
 
     @EntityGraph(attributePaths = {"uploader"})
     Optional<Attachment> findWithUploaderById(String id);

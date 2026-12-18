@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class AttachmentService {
@@ -38,7 +37,7 @@ public class AttachmentService {
     @Transactional
     public AttachmentDto uploadAttachment(String taskId, MultipartFile file, User currentUser) {
         Task task = getTask(taskId);
-        authorizationService.checkAccess(task.getWorkspaceId(), currentUser);
+        authorizationService.checkCanEdit(task.getWorkspaceId(), currentUser);
 
         String storagePath = fileStorageService.storeFile(file, "tasks/" + taskId);
 
@@ -61,10 +60,15 @@ public class AttachmentService {
         Task task = getTask(taskId);
         authorizationService.checkAccess(task.getWorkspaceId(), currentUser);
 
-        return attachmentRepository.findByTaskIdOrderByCreatedAtDesc(taskId)
-                .stream()
-                .map(AttachmentDto::fromEntity)
-                .collect(Collectors.toList());
+        // Keep the legacy list response, reading bounded slices in deterministic order.
+        List<AttachmentDto> files = new java.util.ArrayList<>();
+        org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 50);
+        while (true) {
+            var batch = attachmentRepository.findByTaskIdOrderByCreatedAtDescIdDesc(taskId, page);
+            batch.forEach(file -> files.add(AttachmentDto.fromEntity(file)));
+            if (!batch.hasNext()) return files;
+            page = batch.nextPageable();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +93,7 @@ public class AttachmentService {
 
         Task task = getTask(attachment.getTaskId());
 
+        authorizationService.checkCanEdit(task.getWorkspaceId(), currentUser);
         boolean isUploader = attachment.getUploaderId().equals(currentUser.getId());
         boolean isOwnerOrAdmin = authorizationService.isOwnerOrAdmin(task.getWorkspaceId(), currentUser.getId());
 

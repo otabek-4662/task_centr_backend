@@ -203,7 +203,7 @@
     const headers = {'Accept-Language': t('uz','en')};
     if (body) headers['Content-Type'] = 'application/json';
     if (auth) {
-      let bearer = state.scoped || (landing ? read('tc_token') : token);
+      let bearer = state.scoped || (landing ? await browserSession.resume() : token);
       if (!landing && !state.scoped && bearer && isTokenExpiredOrNear(bearer)) {
         bearer = await refreshAuthToken();
       }
@@ -263,7 +263,7 @@
     show(['VERIFY_DEVICE','SET_PASSWORD'].includes(purpose) ? 'method' : 'start');
   }
 
-  function accept(result) {
+  async function accept(result) {
     if (result.nextAction === 'VERIFY_DEVICE' && validId(result.flowId) && result.channels?.length) {
       start('VERIFY_DEVICE',{flowId:result.flowId,channels:result.channels});
     } else if (result.nextAction === 'VERIFY_CHANNEL' && result.verificationToken) {
@@ -275,8 +275,11 @@
       if (result.nextAction) throw new Error('AUTH');
       const session = result.session || result;
       if (!session.token || !session.refreshToken) throw new Error('AUTH');
-      localStorage.setItem('tc_token',session.token);
-      localStorage.setItem('tc_refresh_token',session.refreshToken);
+      const access = await browserSession.save(session);
+      if (window.onAdminSession) {
+        dialog.close();
+        return window.onAdminSession(access);
+      }
       success(false,true);
     }
   }
@@ -363,7 +366,7 @@
     const {purpose,flowId,method} = state;
     const proof = method === 'CODE' ? value('code') : state.proof;
     if (method === 'CODE' && !/^\d{6}$/.test(proof)) return notice(t('6 xonali kodni kiriting.','Enter a 6-digit code.'));
-    if (landing && purpose === 'LINK' && !state.scoped && !read('tc_token')) {
+    if (landing && purpose === 'LINK' && !state.scoped && !browserSession.available()) {
       if (window.BroadcastChannel) {
         relay?.close();
         relay = new BroadcastChannel('auth-'+flowId);
@@ -389,8 +392,7 @@
     if (result?.token || result?.session || result?.nextAction) return accept(result);
     if (['LOGIN','REGISTER','RESET_PASSWORD','VERIFY_DEVICE'].includes(purpose)) throw new Error('AUTH');
     if (purpose === 'CHANGE_GMAIL') {
-      localStorage.removeItem('tc_token');
-      localStorage.removeItem('tc_refresh_token');
+      await browserSession.logout();
     }
     success(Boolean(state.scoped) || purpose === 'CHANGE_GMAIL',true);
   }
@@ -405,7 +407,7 @@
     }
     const result = await request(path,payload);
     if (purpose === 'RESET_PASSWORD') return success(true,true);
-    accept(result);
+    await accept(result);
   }
 
   async function list(page = 0) {

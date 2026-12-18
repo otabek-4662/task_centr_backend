@@ -323,4 +323,17 @@ class ChatServiceTest {
         assertThat(results.getContent()).hasSize(1);
         assertThat(results.getContent().get(0).getContent()).contains("Salom");
     }
+
+    @Test
+    void cannotQuoteDirectMessageInPublicChat() {
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(sender));
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(ChatMessage.builder()
+                .id("private").senderId("user-1").recipientId("user-2")
+                .type(com.taskcenter.model.ChatMessageType.DIRECT).build()));
+        var request = new SendPublicMessageRequest("text", null, "private");
+        assertThatThrownBy(() -> chatService.sendPublicMessage("user-1", request))
+                .isInstanceOf(com.taskcenter.exception.BadRequestException.class);
+        verify(chatMessageRepository, never()).save(any());
+        verifyNoInteractions(messagingTemplate);
+    }
 }

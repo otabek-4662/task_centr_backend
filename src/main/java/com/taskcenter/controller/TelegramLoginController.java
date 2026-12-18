@@ -55,7 +55,15 @@ public class TelegramLoginController {
     public ResponseEntity<Void> callback(@RequestParam(required = false) String code,
                                          @RequestParam(required = false) String state,
                                          @CookieValue(name = COOKIE, required = false) String browserState) {
-        var flow = login.browser(oidc.exchange(code, state, browserState));
+        TelegramLoginService.TelegramLoginResult flow;
+        try {
+            flow = login.browser(oidc.exchange(code, state, browserState));
+        } catch (org.springframework.web.server.ResponseStatusException failure) {
+            if (failure.getStatusCode().value() != 401) throw failure;
+            return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/app/#telegramRetry"))
+                    .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
+                    .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString()).build();
+        }
         return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/app/#telegramLogin"))
                 .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
                 .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString(),

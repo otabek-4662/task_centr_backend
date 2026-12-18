@@ -5,6 +5,7 @@ import com.taskcenter.service.AuthSessionService;
 import java.util.UUID;
 import com.taskcenter.model.PlatformSetting.Key;
 import com.taskcenter.repository.UserRepository;
+import com.taskcenter.repository.WorkspaceRepository;
 import com.taskcenter.service.PlatformControlService;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
@@ -27,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
 
+    private final WorkspaceRepository workspaces;
     private final UserRepository userRepository;
     private final AuthSessionService sessions;
     private final PlatformControlService controls;
@@ -35,7 +37,9 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
     private record Account(String id, long authEpoch, Instant legacyAccessExpiresAt, UUID authSession) {}
 
     @org.springframework.beans.factory.annotation.Autowired
-    public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls, AuthSessionService sessions) {
+    public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls, AuthSessionService sessions,
+                                  WorkspaceRepository workspaces) {
+        this.workspaces = workspaces;
         this.userRepository = userRepository;
         this.sessions = sessions;
         this.controls = controls;
@@ -80,6 +84,13 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
             accountBySession.remove(sessionId, account);
             return null;
         }
-        return user.needsVerifiedChannelForSession(account.legacyAccessExpiresAt()) ? null : message;
+        if (user.needsVerifiedChannelForSession(account.legacyAccessExpiresAt())) return null;
+        String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
+        if (destination == null) return null;
+        if (destination.startsWith("/topic/workspace/")) {
+            String workspaceId = WebSocketAuthInterceptor.extractWorkspaceId(destination);
+            if (workspaceId == null || !workspaces.canReceive(workspaceId, account.id())) return null;
+        }
+        return message;
     }
 }

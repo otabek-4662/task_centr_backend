@@ -148,7 +148,7 @@ class SprintServiceTest {
         when(sprintRepository.findById("sprint1")).thenReturn(Optional.of(testSprint));
 
         BoardColumn colTodo = BoardColumn.builder().id("col-todo").title("To Do").order(1).build();
-        BoardColumn colDone = BoardColumn.builder().id("col-done").title("Done").order(2).build();
+        BoardColumn colDone = BoardColumn.builder().id("col-done").title("Done").isDone(true).order(2).build();
         when(columnRepository.findByWorkspaceIdOrderByOrderAsc("ws1")).thenReturn(List.of(colTodo, colDone));
 
         Task taskDone = Task.builder().id("t1").title("Task 1").sprintId("sprint1").columnId("col-done").build();
@@ -219,5 +219,29 @@ class SprintServiceTest {
         assertThat(backlog.getTotalStoryPoints()).isEqualTo(5);
         assertThat(backlog.getTasks()).hasSize(1);
         assertThat(backlog.getTasks().get(0).getTitle()).isEqualTo("Backlog task");
+    }
+
+    @Test
+    void completionCannotTargetTheSameSprint() {
+        testSprint.setStatus(SprintStatus.ACTIVE);
+        when(sprintRepository.findById("sprint1")).thenReturn(Optional.of(testSprint));
+        var request = new com.taskcenter.dto.CompleteSprintRequest();
+        request.setMoveToSprintId("sprint1");
+        assertThatThrownBy(() -> sprintService.completeSprint("ws1", "sprint1", request, user))
+                .isInstanceOf(com.taskcenter.exception.BadRequestException.class);
+        assertThat(testSprint.getStatus()).isEqualTo(SprintStatus.ACTIVE);
+    }
+
+    @Test
+    void lastColumnWithoutDoneFlagReturnsToBacklog() {
+        testSprint.setStatus(SprintStatus.ACTIVE);
+        when(sprintRepository.findById("sprint1")).thenReturn(Optional.of(testSprint));
+        when(columnRepository.findByWorkspaceIdOrderByOrderAsc("ws1"))
+                .thenReturn(List.of(BoardColumn.builder().id("last").title("Done").isDone(false).build()));
+        var task = Task.builder().id("t1").sprintId("sprint1").columnId("last").build();
+        when(taskRepository.findBySprintId("sprint1")).thenReturn(List.of(task));
+        when(sprintRepository.save(any(Sprint.class))).thenAnswer(inv -> inv.getArgument(0));
+        sprintService.completeSprint("ws1", "sprint1", null, user);
+        assertThat(task.getSprintId()).isNull();
     }
 }

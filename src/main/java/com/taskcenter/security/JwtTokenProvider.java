@@ -131,4 +131,15 @@ public class JwtTokenProvider {
         }
     }
 
+
+    /** Shorten an existing signed access token, preserving the original privilege and expiry ceiling. */
+    public String browserAccess(String access) {
+        var claims = readClaims(access);
+        if (!"access".equals(claims.get("scope")) || claims.get("sid") == null) {
+            throw new MalformedJwtException("Session token required");
+        }
+        long expiry = Math.min(System.currentTimeMillis() + 900_000L, claims.getExpiration().getTime());
+        return Jwts.builder().setClaims(claims).setExpiration(new Date(expiry))
+                .signWith(getSigningKey(), SignatureAlgorithm.HS256).compact();
+    }
 }

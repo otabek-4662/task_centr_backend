@@ -562,11 +562,60 @@ class RegistrationVerificationPostgresTest extends AuthPostgresTest {
 
     private Message<byte[]> outboundMessage(SimpMessageType type) {
         var headers = SimpMessageHeaderAccessor.create(type);
+        if (type == SimpMessageType.MESSAGE) headers.setDestination("/topic/public-chat");
         headers.setSessionId("stage5-session");
         return frame(headers);
     }
 
     private Message<byte[]> frame(SimpMessageHeaderAccessor headers) {
         return MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders());
+    }
+
+    @Autowired ChatFiles chatFiles;
+    @Autowired ChatService chat;
+
+    @Test
+    void attachmentIsClaimedOnceAndOnlyReadableInsideTheConversation() throws Exception {
+        var first = data(submit(V1 + "/register", credentials("file-owner", PASSWORD), null)
+                .andExpect(status().isCreated()));
+        String sender = first.at("/user/id").asText();
+        String receiver = data(submit(V1 + "/register", credentials("file-reader", PASSWORD), null)
+                .andExpect(status().isCreated())).at("/user/id").asText();
+        String url = "/api/files/chat-attachments/test.pdf";
+        db.update("INSERT INTO chat_uploads(file_url,owner_id,file_type,file_size) VALUES (?,?,?,?)",
+                url, sender, "application/pdf", 10);
+        var file = com.taskcenter.dto.FileUploadResponse.builder().fileUrl(url).fileType("text/html").build();
+        var input = new com.taskcenter.dto.SendDirectMessageRequest(receiver, "file", java.util.List.of(file), null);
+        org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.ResourceNotFoundException.class,
+                () -> chatFiles.requireRead("test.pdf", receiver));
+        chat.sendDirectMessage(sender, input);
+        chatFiles.requireRead("test.pdf", receiver);
+        chatFiles.requireRead("test.pdf", sender);
+        assertThat(db.queryForObject("SELECT file_type FROM message_attachments WHERE file_url=?", String.class, url))
+                .isEqualTo("application/pdf");
+        org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.ResourceNotFoundException.class,
+                () -> chatFiles.requireRead("test.pdf", "unrelated"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.BadRequestException.class,
+                () -> chat.sendDirectMessage(sender, input));
+    }
+
+    @Test
+    void browserSessionCannotBeResumedAfterLogout() throws Exception {
+        var session = data(submit(V1 + "/register", credentials("cookie-user", PASSWORD), null)
+                .andExpect(status().isCreated()));
+        var bind = mvc.perform(post("https://localhost/api/auth/browser/bind").secure(true)
+                .with(r -> { r.setServerPort(443); return r; }).header("Origin", "https://localhost")
+                .header("X-TC-Browser", "1").contentType(APPLICATION_JSON)
+                .content(mapper.writeValueAsBytes(Map.of("token",session.get("token").asText(),
+                        "refreshToken",session.get("refreshToken").asText()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.refreshToken").doesNotExist());
+        var cookie = bind.andReturn().getResponse().getCookie("tc_refresh");
+        assertThat(cookie).isNotNull();
+        String bearer = "Bearer " + data(bind).get("token").asText();
+        mvc.perform(get("/api/me").header("Authorization", bearer)).andExpect(status().isOk());
+        mvc.perform(post("https://localhost/api/auth/browser/logout").secure(true)
+                .with(r -> { r.setServerPort(443); return r; }).header("Origin", "https://localhost")
+                .header("X-TC-Browser", "1").cookie(cookie)).andExpect(status().isOk());
+        mvc.perform(get("/api/me").header("Authorization", bearer)).andExpect(status().isUnauthorized());
     }
 }

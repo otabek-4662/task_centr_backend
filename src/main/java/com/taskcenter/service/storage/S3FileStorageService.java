@@ -99,7 +99,7 @@ public class S3FileStorageService implements FileStorageService {
     public FileUploadResponse storeFileWithThumbnail(MultipartFile file, String subDirectory) {
         String storedKey = storeFile(file, subDirectory);
         String contentType = file.getContentType() != null ? file.getContentType() : "application/octet-stream";
-        String fileUrl = !publicUrl.isEmpty() ? (publicUrl + "/" + storedKey) : ("/api/files/" + storedKey);
+        String fileUrl = !"chat-attachments".equals(subDirectory) && !publicUrl.isEmpty() ? (publicUrl + "/" + storedKey) : ("/api/files/" + storedKey);
 
         FileUploadResponse response = FileUploadResponse.builder()
                 .fileUrl(fileUrl)
@@ -121,7 +121,7 @@ public class S3FileStorageService implements FileStorageService {
                         : "thumb_" + storedKey;
 
                 putObject(thumbKey, thumbBytes, contentType);
-                response.setThumbnailUrl(!publicUrl.isEmpty() ? (publicUrl + "/" + thumbKey) : ("/api/files/" + thumbKey));
+                response.setThumbnailUrl(!"chat-attachments".equals(subDirectory) && !publicUrl.isEmpty() ? (publicUrl + "/" + thumbKey) : ("/api/files/" + thumbKey));
             } catch (Exception ignored) {
             }
         }

@@ -217,6 +217,9 @@ public class SprintService {
         String targetSprintId = null;
         String targetSprintName = "Backlog";
         if (req != null && req.getMoveToSprintId() != null && !req.getMoveToSprintId().isBlank()) {
+            if (sprint.getId().equals(req.getMoveToSprintId())) {
+                throw new BadRequestException("Boshqa sprintni tanlang");
+            }
             Sprint targetSprint = sprintRepository.findById(req.getMoveToSprintId())
                     .orElseThrow(() -> new ResourceNotFoundException("Ko'chiriladigan sprint topilmadi: " + req.getMoveToSprintId()));
             if (!sprint.getWorkspaceId().equals(targetSprint.getWorkspaceId())) {
@@ -240,10 +243,6 @@ public class SprintService {
                 .filter(c -> Boolean.TRUE.equals(c.getIsDone()))
                 .map(BoardColumn::getId)
                 .collect(Collectors.toSet());
-
-        if (doneColumnIds.isEmpty() && !columns.isEmpty()) {
-            doneColumnIds.add(columns.get(columns.size() - 1).getId());
-        }
 
         List<Task> tasks = taskRepository.findBySprintId(sprintId);
         List<Task> tasksToMove = new ArrayList<>();

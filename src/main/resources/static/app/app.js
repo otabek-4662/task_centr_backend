@@ -213,11 +213,7 @@ function storageSet(key, val) {
 
 // ===== Global State =====
 let token = null;
-let refreshToken = null;
-try {
-  token = localStorage.getItem('tc_token') || null;
-  refreshToken = localStorage.getItem('tc_refresh_token') || null;
-} catch (e) {}
+let sessionEpoch = 0;
 
 function isTokenExpiredOrNear(tokenStr) {
   if (!tokenStr) return true;
@@ -267,7 +263,6 @@ if (!initialTaskId && tg.initDataUnsafe?.start_param?.startsWith('task_')) {
 const urlToken = urlParams.get('token') || urlParams.get('jwt');
 if (urlToken) {
   token = urlToken;
-  try { localStorage.setItem('tc_token', token); } catch (e) {}
   try {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('token');
@@ -276,7 +271,9 @@ if (urlToken) {
   } catch (e) {}
 }
 
+let toastTimer, errorTimer;
 function showToast(msg) {
+  clearTimeout(toastTimer);
   let t = document.getElementById('toast');
   if (!t) {
     t = document.createElement('div');
@@ -286,7 +283,7 @@ function showToast(msg) {
   }
   t.textContent = msg;
   t.style.opacity = '1';
-  setTimeout(() => { t.style.opacity = '0'; }, 2400);
+  toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2400);
 }
 
 function showErrorNotification(msg) {
@@ -301,7 +298,8 @@ function showErrorNotification(msg) {
   t.textContent = msg;
   t.style.top = '18px';
   t.style.opacity = '1';
-  setTimeout(() => {
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => {
     t.style.opacity = '0';
     t.style.top = '-50px';
   }, 4000);
@@ -344,45 +342,16 @@ function formatLastSeen(isoStr) {
 }
 
 // ===== Token Refresh & API Client =====
-let refreshPromise = null;
-
 async function refreshAuthToken() {
-  if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
-    if (refreshToken) {
-      try {
-        const res = await fetch(API + '/api/auth/refresh', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const newAccess = data?.data?.accessToken || data?.accessToken;
-          const newRefresh = data?.data?.refreshToken || data?.refreshToken;
-          if (newAccess) {
-            token = newAccess;
-            if (newRefresh) refreshToken = newRefresh;
-            try {
-              localStorage.setItem('tc_token', token);
-              if (newRefresh) localStorage.setItem('tc_refresh_token', refreshToken);
-            } catch (e) {}
-            return token;
-          }
-        }
-      } catch (err) {
-        console.warn('Refresh token error:', err);
-      }
-    }
-
-    throw new Error('AUTH_FATAL');
-  })().finally(() => {
-    refreshPromise = null;
-  });
-  return refreshPromise;
+  const epoch = sessionEpoch;
+  const access = await browserSession.resume();
+  if (epoch !== sessionEpoch) throw new Error('AUTH');
+  token = access;
+  return token;
 }
 
 async function api(path, opts = {}, retry = true) {
+  const epoch = sessionEpoch;
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), 50000);
   try {
@@ -398,6 +367,7 @@ async function api(path, opts = {}, retry = true) {
       headers
     });
     clearTimeout(id);
+    if (epoch !== sessionEpoch) throw new Error('AUTH');
 
     if (res.status === 401) {
       if (retry && !path.includes('/auth/telegram') && !path.includes('/auth/refresh') && !path.includes('/auth/login')) {
@@ -428,6 +398,7 @@ async function api(path, opts = {}, retry = true) {
       }
       showErrorNotification(errMsg);
       const err = new Error(errMsg);
+      err.status = res.status;
       err.isHandled = true;
       throw err;
     }
@@ -469,12 +440,11 @@ const endpoints = {
 
 const telegramAuth = '/api/v2/auth/telegram';
 
-function storeTelegramSession(session) {
-  if (!session?.token || !session.refreshToken) throw new Error('AUTH');
-  token = session.token;
-  refreshToken = session.refreshToken;
-  localStorage.setItem('tc_token', token);
-  localStorage.setItem('tc_refresh_token', refreshToken);
+async function storeSession(session) {
+  const epoch = ++sessionEpoch;
+  const access = await browserSession.save(session);
+  if (epoch !== sessionEpoch) throw new Error('AUTH');
+  token = access;
 }
 
 function telegramSession(result) {
@@ -492,16 +462,19 @@ async function miniAppLogin() {
 }
 
 async function initCore() {
+  if (!token && browserSession.available() && location.hash !== '#telegramLogin') {
+    try { await refreshAuthToken(); } catch (e) { if (!isTma) throw e; }
+  }
   if (location.hash === '#telegramLogin') {
     history.replaceState(null, '', location.pathname + location.search);
     const result = await api(telegramAuth + '/options', {}, false);
-    storeTelegramSession(telegramSession(result.data));
+    await storeSession(telegramSession(result.data));
   } else if (isTma && (!token || isTokenExpiredOrNear(token))) {
     try {
       if (!token) throw new Error('AUTH');
       await refreshAuthToken();
     } catch {
-      storeTelegramSession(await miniAppLogin());
+      await storeSession(await miniAppLogin());
     }
   }
 
@@ -535,7 +508,7 @@ function updateSidebarUser() {
   const initials = getInitials(displayName);
   if (av) av.textContent = initials;
   if (nm) nm.textContent = displayName;
-  const devRole = localStorage.getItem('tc_dev_role') || (currentUser.statusNickname ? ('🏆 ' + currentUser.statusNickname) : ('@' + (currentUser.name || 'user')));
+  const devRole = (currentUser.statusNickname ? ('🏆 ' + currentUser.statusNickname) : ('@' + (currentUser.name || 'user')));
   if (rl) rl.textContent = devRole;
 
   const greetEl = document.getElementById('hero-greeting-badge');
@@ -543,7 +516,7 @@ function updateSidebarUser() {
   const rankEl = document.getElementById('hero-rank-pill');
   if (rankEl) rankEl.textContent = '🏆 ' + (currentUser.statusNickname || "O'zimizdan");
 
-  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN' || (localStorage.getItem('tc_dev_role') || '').includes('SuperAdmin');
+  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
   const adminNav = document.getElementById('nav-item-admin');
   const adminMobileNav = document.getElementById('mobile-tab-admin');
   const headerAdminBtn = document.getElementById('header-admin-btn');
@@ -552,9 +525,53 @@ function updateSidebarUser() {
   if (headerAdminBtn) headerAdminBtn.style.display = isAdmin ? 'inline-flex' : 'none';
 }
 
+const reads = new Map();
+function latestRead(area) {
+  const id = Symbol(area);
+  reads.set(area, id);
+  const epoch = sessionEpoch;
+  return () => reads.get(area) === id && epoch === sessionEpoch;
+}
+
+function pageButtons(container, page, total, load) {
+  if (!(total > 1)) return;
+  const nav = document.createElement('nav');
+  nav.className = 'detail-actions';
+  nav.setAttribute('aria-label', 'Sahifalar');
+  for (const delta of [-1, 1]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-chip-action';
+    button.textContent = delta < 0 ? 'Oldingi' : 'Keyingi';
+    button.disabled = page + delta < 0 || page + delta >= total;
+    button.onclick = () => load(page + delta);
+    if (delta > 0) nav.append(document.createTextNode((page + 1) + ' / ' + total));
+    nav.append(button);
+  }
+  container.append(nav);
+}
+
+function guardAction(button, action) {
+  return async () => {
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try { await action(); }
+    catch (e) { if (!e.isHandled) showErrorNotification(e.message); }
+    finally { button.disabled = false; }
+  };
+}
+
 async function loadWorkspacesList(preferredWsId = null) {
-  const wssRes = await api(endpoints.workspaces + '?size=100');
-  allWorkspaces = wssRes?.data?.content || wssRes?.data || [];
+  const current = latestRead('workspaces');
+  const rows = new Map();
+  for (let page = 0; ; page++) {
+    const {data} = await api(endpoints.workspaces + '?size=100&sort=createdAt,desc&sort=id,asc&page=' + page);
+    if (!current()) return;
+    const batch = data?.content || data || [];
+    batch.forEach(ws => rows.set(ws.id, ws));
+    if (!batch.length || !(page + 1 < data.totalPages)) break;
+  }
+  allWorkspaces = [...rows.values()];
 
   const selMobile = document.getElementById('ws');
   const selDesktop = document.getElementById('ws-desktop');
@@ -587,10 +604,9 @@ async function loadWorkspacesList(preferredWsId = null) {
     });
   });
 
-  if (selMobile) selMobile.onchange = (e) => selectWorkspace(e.target.value);
-  if (selDesktop) selDesktop.onchange = (e) => selectWorkspace(e.target.value);
 
   storageGet('last_ws_id', async (err, val) => {
+    if (!current()) return;
     let targetWsId = preferredWsId || (allWorkspaces[0] && allWorkspaces[0].id);
     if (initialTaskId) {
       try {
@@ -604,15 +620,18 @@ async function loadWorkspacesList(preferredWsId = null) {
       targetWsId = val;
     }
 
+    if (!current()) return;
     if (targetWsId) {
       if (selMobile) selMobile.value = targetWsId;
       if (selDesktop) selDesktop.value = targetWsId;
       if (statsSel) statsSel.value = targetWsId;
       storageGet('sort_prefs', (errS, valS) => {
+        if (!current()) return;
         if (valS) {
           try { sortPrefs = JSON.parse(valS); } catch (e) {}
         }
         loadBoard(targetWsId).then(() => {
+          if (!current() || targetWsId !== currentWsId) return;
           if (initialTaskId) {
             openSheet('view', initialTaskId);
             initialTaskId = null;
@@ -627,6 +646,8 @@ async function loadWorkspacesList(preferredWsId = null) {
 
 function selectWorkspace(wsId) {
   if (!wsId) return;
+  reads.delete('workspaces');
+  if (wsId !== currentWsId && currentTaskId) closeSheet();
   const selMobile = document.getElementById('ws');
   const selDesktop = document.getElementById('ws-desktop');
   const statsSel = document.getElementById('stats-ws');
@@ -634,10 +655,11 @@ function selectWorkspace(wsId) {
   if (selDesktop) selDesktop.value = wsId;
   if (statsSel) statsSel.value = wsId;
   selectedSprintFilter = '';
-  loadBoard(wsId);
+  const loaded = loadBoard(wsId);
   if (currentTab === 'sprints') loadSprintsTab();
   if (currentTab === 'stats') loadStats();
   if (currentTab === 'workspace') loadWorkspaceSettingsTab();
+  return loaded;
 }
 window.selectWorkspace = selectWorkspace;
 window.loadBoard = loadBoard;
@@ -728,7 +750,7 @@ function showHome() {
   home.classList.toggle('home-still', readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1');
   home.hidden = false;
   updateHomeStory();
-  if (!homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=1';
+  if (!homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=2';
   else homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-show'}, location.origin);
 }
 
@@ -750,7 +772,10 @@ function openHomeAuth(mode, trigger) {
 window.addEventListener('message', event => {
   if (event.origin !== location.origin || event.source !== homeCinema.contentWindow || home.hidden) return;
   if (event.data?.type === 'choylashamiz-home-ready') {
-    homeCinema.hidden = false;
+    const transferFocus = home.contains(document.activeElement);
+    homeCinema.inert = false;
+    homeCinema.classList.add('painted');
+    if (transferFocus) homeCinema.focus({preventScroll:true});
     return;
   }
   if (event.data?.type !== 'choylashamiz-home-auth') return;
@@ -767,7 +792,7 @@ window.addEventListener('popstate', event => {
   } else if (!homeBack.hidden && entry.style.display !== 'none') {
     showHome();
     const fallback = home.querySelector('[data-mode="login"]');
-    (homeTrigger === homeCinema ? fallback : homeTrigger || fallback).focus({preventScroll:true});
+    (homeCinema.inert ? homeTrigger || fallback : homeCinema).focus({preventScroll:true});
   }
 });
 
@@ -786,6 +811,20 @@ async function init() {
   // Only public navigation hints cross sites. The challenge and cookies start here.
   const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login'],['#register','login']]).get(location.hash);
   const callback = location.hash === '#telegramLogin';
+  if (location.hash === '#logoutFailed') {
+    history.replaceState(null, '', location.pathname);
+    clearColdStartTimers();
+    showAuthScreen();
+    loginError.textContent = 'Server sessiyasi yopilgani tasdiqlanmadi. Ulangach boshqa qurilmadan sessiyani tugating.';
+    return;
+  }
+  if (location.hash === '#telegramRetry') {
+    history.replaceState(null, '', location.pathname + location.search);
+    clearColdStartTimers();
+    showAuthScreen();
+    loginError.textContent = 'Telegram tasdig‘i tugamadi. Telegram orqali qayta kiring.';
+    return;
+  }
   if (step) {
     clearColdStartTimers();
     const register = location.hash === '#register-gmail' || location.hash === '#register';
@@ -796,7 +835,7 @@ async function init() {
     return;
   }
   // Never intercept a session, a Mini App launch or a targeted link.
-  if (!token && !refreshToken && !isTma && !initialTaskId && !location.hash
+  if (!token && !browserSession.available() && !isTma && !initialTaskId && !location.hash
       && !['invite','inviteToken','tgWebAppStartParam'].some(key => urlParams.has(key))) {
     if (history.state?.tcEntry) openHomeAuth(history.state.tcEntry);
     else showHome();
@@ -927,7 +966,7 @@ window.loginInTelegram = async function () {
   entryBusy(true);
   loginError.textContent = '';
   try {
-    storeTelegramSession(await miniAppLogin());
+    await storeSession(await miniAppLogin());
     location.reload();
   } catch {
     if (!authFlow.open()) loginError.textContent = 'Telegram orqali kirib bo‘lmadi. Qayta urinib ko‘ring.';
@@ -965,11 +1004,11 @@ window.handleLogin = async function () {
     const result = await authFlow.request(register ? 'register' : 'login', payload);
     if (result?.nextAction) {
       if (!['VERIFY_DEVICE','VERIFY_CHANNEL'].includes(result.nextAction)) throw new Error('AUTH');
-      authFlow.accept(result);
+      await authFlow.accept(result);
       loginPassword.value = '';
       return;
     }
-    storeTelegramSession(result?.session || result);
+    await storeSession(result?.session || result);
     loginPassword.value = '';
     opening = true;
     if (isTma) {
@@ -1009,48 +1048,26 @@ window.handleLogin = async function () {
 };
 
 // ===== Board & Workspace Data Loading =====
-function updateBoardCache() {
-  if (!currentWsId) return;
-  try {
-    localStorage.setItem('tc_cache_board_' + currentWsId, JSON.stringify({
-      colsData,
-      workspaceMembers,
-      workspaceLabels,
-      workspaceDirections,
-      workspaceSprints,
-      tasksData
-    }));
-  } catch (e) {}
+function clearBoardData() {
+  colsData = [];
+  tasksData = [];
+  workspaceMembers = [];
+  workspaceLabels = [];
+  workspaceDirections = [];
+  workspaceSprints = [];
+  document.getElementById('board-container')?.replaceChildren();
 }
 
 async function loadBoard(wsId) {
   if (!wsId) return;
   const version = ++boardLoadVersion;
+  const previous = currentWsId;
   currentWsId = wsId;
   storageSet('last_ws_id', wsId);
   subscribeWsWorkspace(wsId);
 
-  let hasCache = false;
-  try {
-    const raw = localStorage.getItem('tc_cache_board_' + wsId);
-    if (raw) {
-      const cached = JSON.parse(raw);
-      if (cached && Array.isArray(cached.colsData) && cached.colsData.length > 0) {
-        colsData = cached.colsData || [];
-        workspaceMembers = cached.workspaceMembers || [];
-        workspaceLabels = cached.workspaceLabels || [];
-        workspaceDirections = cached.workspaceDirections || [];
-        workspaceSprints = cached.workspaceSprints || [];
-        tasksData = cached.tasksData || [];
-        populateBoardToolbarSelects();
-        renderFormPickers();
-        renderBoard();
-        hasCache = true;
-      }
-    }
-  } catch (err) {}
-
-  if (!hasCache) {
+  if (previous !== wsId || !colsData.length) {
+    clearBoardData();
     const container = document.getElementById('board-container');
     if (container) {
       container.innerHTML = Array(3).fill(0).map(() => `
@@ -1083,7 +1100,6 @@ async function loadBoard(wsId) {
     workspaceDirections = dirsRes?.data || [];
     workspaceSprints = sprintsRes?.data || [];
 
-    updateBoardCache();
 
     populateBoardToolbarSelects();
     renderFormPickers();
@@ -1092,9 +1108,10 @@ async function loadBoard(wsId) {
     if (currentFilter === 'archived') loadArchivedCards();
   } catch (e) {
     if (version !== boardLoadVersion || wsId !== currentWsId) return;
-    if (!hasCache) {
+    if (e.status === 403 || e.status === 404 || e.message === 'AUTH' || !colsData.length) {
+      clearBoardData();
       const container = document.getElementById('board-container');
-      if (container) container.innerHTML = `<div class="empty-placeholder">Doskani yuklashda xatolik: ${e.message}</div>`;
+      if (container) container.innerHTML = `<div class="empty-placeholder">Doskani yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
     }
     hideLoader();
   }
@@ -1245,7 +1262,7 @@ function updateHeroLiveStats() {
 
   const activeTasks = tasksData.filter(t => !t.isArchived);
   const total = activeTasks.length;
-  const doneColIds = new Set(colsData.filter(c => c.isDone || /bajarildi|tugadi|done|ko'z tegmasin/i.test(c.title || '')).map(c => c.id));
+  const doneColIds = new Set(colsData.filter(c => c.isDone === true).map(c => c.id));
   const doneCount = activeTasks.filter(t => doneColIds.has(t.columnId)).length;
   const inProgCount = Math.max(0, total - doneCount);
   const overdueCount = activeTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
@@ -1259,15 +1276,6 @@ function updateHeroLiveStats() {
   if (elDone) elDone.textContent = `${doneCount} (${pct}%)`;
   if (elAct) elAct.textContent = inProgCount;
   if (elOvr) elOvr.textContent = overdueCount;
-
-  const miniTot = document.getElementById('mini-kpi-total');
-  const miniDone = document.getElementById('mini-kpi-done');
-  const miniAct = document.getElementById('mini-kpi-active');
-  const miniOvr = document.getElementById('mini-kpi-overdue');
-  if (miniTot) miniTot.textContent = total;
-  if (miniDone) miniDone.textContent = `${pct}%`;
-  if (miniAct) miniAct.textContent = inProgCount;
-  if (miniOvr) miniOvr.textContent = overdueCount;
 
   const mdTot = document.getElementById('md-total');
   const mdDone = document.getElementById('md-done');
@@ -1326,7 +1334,7 @@ window.interactWithPiyola = function () {
 
   const activeTasks = (tasksData || []).filter(t => !t.isArchived);
   const total = activeTasks.length;
-  const doneColIds = new Set((colsData || []).filter(c => c.isDone || /bajarildi|tugadi|done|ko'z tegmasin/i.test(c.title || '')).map(c => c.id));
+  const doneColIds = new Set((colsData || []).filter(c => c.isDone === true).map(c => c.id));
   const doneCount = activeTasks.filter(t => doneColIds.has(t.columnId)).length;
   const overdueCount = activeTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
@@ -1459,8 +1467,11 @@ function renderBoard() {
         delayOnTouchOnly: true,
         ghostClass: 'sortable-ghost',
         dragClass: 'sortable-drag',
-        onStart: () => haptic('impact', 'medium'),
-        onEnd: (ev) => {
+        onStart: () => {
+          draggingWorkspace = currentWsId;
+          haptic('impact', 'medium');
+        },
+        onEnd: async (ev) => {
           const taskId = ev.item.dataset.id;
           const newColId = ev.to.dataset.col;
           if (taskId && newColId) {
@@ -1469,13 +1480,18 @@ function renderBoard() {
             const prevTask = idx > 0 ? tasksData.find(t => t.id === cards[idx - 1].dataset.id) : null;
             const nextTask = idx < cards.length - 1 ? tasksData.find(t => t.id === cards[idx + 1].dataset.id) : null;
             const targetCol = colsData.find(c => c.id === newColId);
-            if (targetCol && (targetCol.isDone || /bajaril|done|tugadi/i.test(targetCol.title))) {
+            if (targetCol?.isDone) {
               haptic('notification', 'success');
             } else {
               haptic('impact', 'medium');
             }
-            moveTask(taskId, newColId, prevTask?.lexoRank || null, nextTask?.lexoRank || null);
+            if (draggingWorkspace === currentWsId) {
+              await moveTask(taskId, newColId, prevTask?.lexoRank || null, nextTask?.lexoRank || null);
+            }
           }
+          draggingWorkspace = null;
+          if (pendingBoardSync === currentWsId && currentWsId) queueBoardSync();
+          else pendingBoardSync = null;
         }
       });
     }
@@ -1897,10 +1913,9 @@ async function moveTask(taskId, targetColId, prevRank = null, nextRank = null) {
     const currentTask = tasksData.find(t => t.id === taskId);
     if (currentTask && res?.data) Object.assign(currentTask, res.data);
     renderBoard();
-    updateBoardCache();
     const col = colsData.find(c => c.id === targetColId);
-    if (col && (col.isDone || /bajarildi|tugadi|done|ko'z tegmasin/i.test(col.title))) {
-      if (col.isDone) document.querySelector(`#board-container [data-id="${CSS.escape(taskId)}"]`)?.classList.add('ec-completed');
+    if (col?.isDone) {
+      document.querySelector(`#board-container [data-id="${CSS.escape(taskId)}"]`)?.classList.add('ec-completed');
       celebrate();
     } else {
       showToast("Holat yangilandi");
@@ -1955,7 +1970,6 @@ async function quickAddTask(inputEl, colId) {
     if (workspaceId !== currentWsId) return;
     if (res?.data) {
       if (!tasksData.some(task => task.id === res.data.id)) tasksData.push(res.data);
-      updateBoardCache();
     }
     inputEl.value = '';
     renderBoard();
@@ -2309,7 +2323,6 @@ window.saveTask = async function () {
     }
     closeSheet();
     renderBoard();
-    updateBoardCache();
     if (currentTab === 'sprints') loadSprintsTab();
     if (currentTab === 'mytasks') loadMyTasks();
   } catch (e) {
@@ -2330,7 +2343,6 @@ window.deleteTask = async function () {
       showToast("Vazifa o'chirildi");
       closeSheet();
       renderBoard();
-      updateBoardCache();
     } catch (e) {}
   });
 };
@@ -2408,15 +2420,18 @@ async function loadChecklists(taskId) {
 window.addChecklist = async function () {
   const input = document.getElementById('checklist-input');
   const title = input.value.trim();
-  if (!title || !currentTaskId) return;
+  if (input.disabled || !title || !currentTaskId) return;
+  const taskId = currentTaskId;
   input.disabled = true;
   try {
     await api(`/api/tasks/${currentTaskId}/checklists`, {
       method: 'POST',
       body: JSON.stringify({ title })
     });
-    input.value = '';
-    loadChecklists(currentTaskId);
+    if (currentTaskId === taskId) {
+      input.value = '';
+      loadChecklists(taskId);
+    }
   } catch (e) {}
   input.disabled = false;
 };
@@ -2785,16 +2800,19 @@ window.toggleGamesMenu = function (forcedState) {
 })();
 
 // ===== TAB 2: SPRINTS & BACKLOG =====
-window.loadSprintsTab = async function () {
+window.loadSprintsTab = async function (page = 0) {
   if (!currentWsId) return;
+  const wsId = currentWsId;
+  const current = latestRead('sprints');
   const container = document.getElementById('sprints-container');
   container.innerHTML = '<div class="skeleton card" style="height:100px;margin-bottom:12px;"></div>';
 
   try {
     const [sprintsRes, backlogRes] = await Promise.all([
-      api(endpoints.sprints(currentWsId)),
-      api(endpoints.backlog(currentWsId))
+      api(endpoints.sprints(wsId)),
+      api(endpoints.backlog(wsId) + '&page=' + page)
     ]);
+    if (!current() || currentWsId !== wsId) return;
     workspaceSprints = sprintsRes?.data || [];
     const backlogData = backlogRes?.data || {};
     const backlogTasks = backlogData.tasks?.content || backlogData.tasks || [];
@@ -2835,27 +2853,31 @@ window.loadSprintsTab = async function () {
           const btnStart = document.createElement('button');
           btnStart.className = 'btn-chip-action primary';
           btnStart.textContent = '▶ Sprintni boshlash';
-          btnStart.onclick = async () => {
-            await api(`/api/workspaces/${currentWsId}/sprints/${s.id}/start`, { method: 'POST' });
+          btnStart.onclick = guardAction(btnStart, async () => {
+            if (wsId !== currentWsId) return;
+            await api(`/api/workspaces/${wsId}/sprints/${s.id}/start`, { method: 'POST' });
             showToast('Sprint boshlandi!');
-            loadSprintsTab();
+            if (wsId !== currentWsId) return;
+            loadSprintsTab(page);
             loadBoard(currentWsId);
-          };
+          });
           acts.appendChild(btnStart);
         }
         if (s.status === 'ACTIVE') {
           const btnComp = document.createElement('button');
           btnComp.className = 'btn-chip-action primary';
           btnComp.textContent = '✓ Sprintni yakunlash';
-          btnComp.onclick = async () => {
-            await api(`/api/workspaces/${currentWsId}/sprints/${s.id}/complete`, {
+          btnComp.onclick = guardAction(btnComp, async () => {
+            if (wsId !== currentWsId) return;
+            await api(`/api/workspaces/${wsId}/sprints/${s.id}/complete`, {
               method: 'POST',
               body: JSON.stringify({})
             });
             showToast('Sprint yakunlandi!');
-            loadSprintsTab();
+            if (wsId !== currentWsId) return;
+            loadSprintsTab(page);
             loadBoard(currentWsId);
-          };
+          });
           acts.appendChild(btnComp);
         }
 
@@ -2877,10 +2899,13 @@ window.loadSprintsTab = async function () {
         btnDel.textContent = "O'chirish";
         btnDel.onclick = () => {
           tgConfirm("Sprintni o'chirasizmi? (Vazifalar backlogga qaytadi)", async (ok) => {
-            if (!ok) return;
-            await api(`/api/workspaces/${currentWsId}/sprints/${s.id}`, { method: 'DELETE' });
-            loadSprintsTab();
-            loadBoard(currentWsId);
+            if (!ok || wsId !== currentWsId) return;
+            await guardAction(btnDel, async () => {
+              await api(`/api/workspaces/${wsId}/sprints/${s.id}`, { method: 'DELETE' });
+              if (wsId !== currentWsId) return;
+              loadSprintsTab(page);
+              loadBoard(wsId);
+            })();
           });
         };
         acts.appendChild(btnDel);
@@ -2894,7 +2919,7 @@ window.loadSprintsTab = async function () {
     backlogCard.className = 'section-card';
     backlogCard.innerHTML = `
       <div class="section-card-header">
-        <div class="section-card-title">📦 Backlog (${backlogTasks.length} ta vazifa)</div>
+        <div class="section-card-title">📦 Backlog (${backlogData.totalTasks ?? backlogTasks.length} ta vazifa)</div>
         <button type="button" class="btn-chip-action primary" id="btn-backlog-new">+ Backlogga vazifa</button>
       </div>
       <div class="backlog-list"></div>
@@ -2930,24 +2955,28 @@ window.loadSprintsTab = async function () {
             opt.textContent = sp.name;
             sel.appendChild(opt);
           });
-          sel.onchange = async () => {
+          sel.onchange = guardAction(sel, async () => {
+            if (wsId !== currentWsId) return;
             if (!sel.value) return;
-            await api(`/api/workspaces/${currentWsId}/sprints/${sel.value}/tasks`, {
+            await api(`/api/workspaces/${wsId}/sprints/${sel.value}/tasks`, {
               method: 'POST',
               body: JSON.stringify({ taskIds: [t.id] })
             });
             showToast("Vazifa sprintga qo'shildi");
-            loadSprintsTab();
+            if (wsId !== currentWsId) return;
+            loadSprintsTab(page);
             loadBoard(currentWsId);
-          };
+          });
           row.querySelector('.b-move').appendChild(sel);
         }
         bList.appendChild(row);
       });
     }
+    pageButtons(backlogCard, page, backlogData.totalPages, loadSprintsTab);
     container.appendChild(backlogCard);
   } catch (e) {
-    container.innerHTML = `<div class="empty-placeholder">Sprintlarni yuklashda xatolik: ${e.message}</div>`;
+    if (!current() || currentWsId !== wsId) return;
+    container.innerHTML = `<div class="empty-placeholder">Sprintlarni yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -2977,7 +3006,10 @@ window.openSprintModal = function () {
         <button type="button" class="btn-action btn-primary" id="sp-save">Yaratish</button>
       </div>
     `;
-    body.querySelector('#sp-save').onclick = async () => {
+    const save = body.querySelector('#sp-save');
+    const wsId = currentWsId;
+    save.onclick = guardAction(save, async () => {
+      if (currentWsId !== wsId) return;
       const name = body.querySelector('#sp-name').value.trim();
       const goal = body.querySelector('#sp-goal').value.trim();
       const startDate = body.querySelector('#sp-start').value || null;
@@ -2988,22 +3020,25 @@ window.openSprintModal = function () {
           method: 'POST',
           body: JSON.stringify({ name, goal, startDate, endDate })
         });
+        if (currentWsId !== wsId) return;
         closeSheet();
         showToast("Sprint yaratildi");
         loadSprintsTab();
         loadBoard(currentWsId);
       } catch (e) {}
-    };
+    });
   });
 };
 
 // ===== TAB 3: MY TASKS =====
-window.loadMyTasks = async function () {
+window.loadMyTasks = async function (page = 0) {
+  const current = latestRead('mytasks');
   const container = document.getElementById('mytasks-container');
   container.innerHTML = '<div class="skeleton card" style="height:65px;margin-bottom:10px;"></div>';
 
   try {
-    const res = await api('/api/users/me/tasks?size=100');
+    const res = await api('/api/users/me/tasks?size=100&sort=createdAt,desc&sort=id,asc&page=' + page);
+    if (!current()) return;
     const tasks = res?.data?.content || res?.data || [];
 
     const myTasks = tasks.map(t => {
@@ -3011,6 +3046,7 @@ window.loadMyTasks = async function () {
       return { ...t, wsTitle: ws ? (ws.title || ws.name) : "Loyiha" };
     });
 
+    if (!myTasks.length && page > 0) return loadMyTasks(page - 1);
     if (!myTasks.length) {
       container.innerHTML = `<div class="empty-placeholder"><div style="font-size:36px;margin-bottom:10px;">☕</div>Sizga biriktirilgan faol vazifalar yo'q.</div>`;
       return;
@@ -3045,10 +3081,10 @@ window.loadMyTasks = async function () {
         wsChip.style = 'font-size:11px;color:var(--hint-color);margin-bottom:4px;font-weight:600;';
         wsChip.textContent = '📁 ' + t.wsTitle;
         card.insertBefore(wsChip, card.firstChild);
-        card.onclick = () => {
+        card.onclick = async () => {
           if (currentWsId !== t.workspaceId) {
-            selectWorkspace(t.workspaceId);
-            setTimeout(() => openSheet('view', t.id), 350);
+            await selectWorkspace(t.workspaceId);
+            if (currentWsId === t.workspaceId && current()) openSheet('view', t.id);
           } else {
             openSheet('view', t.id);
           }
@@ -3063,13 +3099,28 @@ window.loadMyTasks = async function () {
     renderGroup(groups.thisWeek, "Shu haftada", "🟡");
     renderGroup(groups.later, "Keyinroq", "🟢");
     renderGroup(groups.noDate, "Muddatsiz vazifalar", "⚪");
+    pageButtons(container, page, res.data?.totalPages, loadMyTasks);
   } catch (e) {
-    container.innerHTML = `<div class="empty-placeholder">Xatolik: ${e.message}</div>`;
+    if (!current()) return;
+    container.innerHTML = `<div class="empty-placeholder">Xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
 // ===== TAB 4: REAL-TIME TEAM CHAT =====
+function chatScope() {
+  return chatChannel + ':' + (activeChatPartner?.id || '');
+}
+
+function resetChat() {
+  reads.delete('messages');
+  cancelChatReply();
+  document.getElementById('chat-messages-box')?.replaceChildren();
+  const input = document.getElementById('chat-msg-input');
+  if (input) input.value = '';
+}
+
 window.switchChatChannel = function (channel) {
+  if (channel !== chatChannel) resetChat();
   chatChannel = channel === 'direct' ? 'direct' : 'public';
   document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.channel === chatChannel);
@@ -3111,6 +3162,7 @@ window.openAddContactModal = function () {
 };
 
 window.loadChatTab = async function () {
+  const current = latestRead('chat');
   const usersListEl = document.getElementById('chat-users-list');
   const msgBox = document.getElementById('chat-messages-box');
   const addContactBtn = document.getElementById('btn-add-contact');
@@ -3138,6 +3190,7 @@ window.loadChatTab = async function () {
       api('/api/contacts').catch(() => ({ data: [] })),
       api('/api/chat/conversations').catch(() => ({ data: [] }))
     ]);
+    if (!current() || chatChannel !== 'direct') return;
     const contacts = contactsRes?.data || [];
     const convs = convsRes?.data || [];
     const unreadMap = {};
@@ -3195,6 +3248,7 @@ window.loadChatTab = async function () {
       };
 
       item.onclick = () => {
+        if (activeChatPartner?.id !== u.id) resetChat();
         activeChatPartner = u;
         chatChannel = 'direct';
         document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
@@ -3203,7 +3257,6 @@ window.loadChatTab = async function () {
         document.getElementById('chat-room-title').textContent = u.fullName || u.name;
         document.getElementById('chat-room-subtitle').textContent = '@' + u.name + (u.online ? ' • Online' : (' • ' + formatLastSeen(u.lastSeenAt)));
         api(`/api/chat/direct/${u.id}/read-all`, { method: 'POST' }).catch(() => {});
-        loadChatMessages();
         loadChatTab();
       };
       usersListEl.appendChild(item);
@@ -3237,7 +3290,9 @@ function formatChatMessageContent(raw) {
   return escaped;
 }
 
-async function loadChatMessages() {
+async function loadChatMessages(page = 0) {
+  const current = latestRead('messages');
+  const scope = chatScope();
   const msgBox = document.getElementById('chat-messages-box');
   if (!msgBox) return;
 
@@ -3250,16 +3305,30 @@ async function loadChatMessages() {
     const url = chatChannel === 'public'
       ? '/api/chat/public?size=40'
       : `/api/chat/direct/${activeChatPartner.id}?size=40`;
-    const res = await api(url);
+    const res = await api(url + '&page=' + page);
+    if (!current() || scope !== chatScope()) return;
     const messages = (res?.data?.content || res?.data || []).slice().reverse();
-
-    msgBox.innerHTML = '';
+    const height = msgBox.scrollHeight;
+    const older = document.createDocumentFragment();
+    if (!page) msgBox.replaceChildren();
+    msgBox.querySelector('[data-older]')?.remove();
+    if (page + 1 < res.data?.totalPages) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn-chip-action';
+      more.dataset.older = 'true';
+      more.textContent = 'Avvalgi xabarlar';
+      more.onclick = guardAction(more, () => loadChatMessages(page + 1));
+      older.append(more);
+    }
+    if (page && !messages.length) return;
     if (!messages.length) {
       msgBox.innerHTML = `<div class="empty-placeholder">Hali xabarlar yo'q. Birinchi bo'lib yozing!</div>`;
       return;
     }
 
     messages.forEach(m => {
+      if (page && msgBox.querySelector('[data-message-id="' + CSS.escape(m.id) + '"]')) return;
       const isMine = m.senderId === currentUserId;
       const bubble = document.createElement('div');
       bubble.className = 'chat-bubble' + (isMine ? ' mine' : '');
@@ -3324,10 +3393,15 @@ async function loadChatMessages() {
         rBar.appendChild(delBtn);
       }
 
-      msgBox.appendChild(bubble);
+      bubble.dataset.messageId = m.id;
+      older.append(bubble);
     });
-    msgBox.scrollTop = msgBox.scrollHeight;
-  } catch (e) {}
+    msgBox.prepend(older);
+    msgBox.scrollTop = page ? msgBox.scrollHeight - height : msgBox.scrollHeight;
+  } catch (e) {
+    if (!current() || scope !== chatScope()) return;
+    if (e.status === 403 || e.status === 404) resetChat();
+  }
 }
 
 window.cancelChatReply = function () {
@@ -3339,7 +3413,8 @@ window.cancelChatReply = function () {
 window.sendChatMessage = async function () {
   const inp = document.getElementById('chat-msg-input');
   const content = inp.value.trim();
-  if (!content) return;
+  if (inp.disabled || !content) return;
+  const scope = chatScope();
   if (chatChannel === 'direct' && !activeChatPartner) {
     return tgAlert("Avval suhbatdoshni tanlang");
   }
@@ -3356,16 +3431,21 @@ window.sendChatMessage = async function () {
         body: JSON.stringify({ recipientId: activeChatPartner.id, content, replyToId: chatReplyToId })
       });
     }
+    if (scope !== chatScope()) return;
     inp.value = '';
     cancelChatReply();
     await loadChatMessages();
-  } catch (e) {}
-  inp.disabled = false;
-  inp.focus();
+  } catch (e) {
+    if (!e.isHandled) showErrorNotification(e.message);
+  } finally {
+    inp.disabled = false;
+    if (scope === chatScope() && currentTab === 'chat') inp.focus();
+  }
 };
 
 // ===== TAB 5: ANALYTICS, VELOCITY & CSV EXPORT =====
 window.loadStats = async function () {
+  const current = latestRead('stats');
   const wsId = document.getElementById('stats-ws')?.value || currentWsId;
   if (!wsId) return;
   const container = document.getElementById('stats-container');
@@ -3379,17 +3459,18 @@ window.loadStats = async function () {
       api(`/api/workspaces/${wsId}/activities?size=8`).catch(() => null)
     ]);
 
+    if (!current() || wsId !== (document.getElementById('stats-ws')?.value || currentWsId)) return;
     const cols = colsRes?.data || [];
     let allTasks = [];
     cols.forEach(c => { if (c.tasks) allTasks.push(...c.tasks.filter(t => !t.isArchived)); });
 
     const rep = reportRes?.data;
     const total = rep ? rep.totalTasks : allTasks.length;
-    const doneColIds = new Set(cols.filter(c => c.isDone || /bajarildi|tugadi|done|ko'z tegmasin/i.test(c.title || '')).map(c => c.id));
-    const firstColId = cols[0] ? cols[0].id : null;
+    const doneColIds = new Set(cols.filter(c => c.isDone === true).map(c => c.id));
+    const firstColId = cols.find(c => !c.isDone)?.id;
 
     const completed = rep ? rep.doneTasks : allTasks.filter(t => doneColIds.has(t.columnId)).length;
-    const notStarted = allTasks.filter(t => firstColId && t.columnId === firstColId && !doneColIds.has(t.columnId)).length;
+    const notStarted = rep?.todoTasks ?? allTasks.filter(t => firstColId && t.columnId === firstColId && !doneColIds.has(t.columnId)).length;
     const inProgress = Math.max(0, total - completed - notStarted);
     const overdue = allTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
     const pct = rep ? Math.round(rep.completionPercentage || 0) : (total ? Math.round((completed / total) * 100) : 0);
@@ -3591,6 +3672,7 @@ window.loadStats = async function () {
       container.appendChild(actSec);
     }
   } catch (e) {
+    if (!current()) return;
     container.innerHTML = `<div class="empty-placeholder">Hisobotni yuklashda xatolik yuz berdi</div>`;
   }
 };
@@ -4197,7 +4279,7 @@ window.loadWorkspaceSettingsTab = async function () {
     };
     container.appendChild(calGroupCard);
   } catch (e) {
-    container.innerHTML = `<div class="empty-placeholder">Yuklashda xatolik: ${e.message}</div>`;
+    container.innerHTML = `<div class="empty-placeholder">Yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -4215,7 +4297,6 @@ window.renderProfileTab = async function () {
   const displayName = escapeHtmlText(currentUser?.fullName || currentUser?.name || 'Foydalanuvchi');
   const username = escapeHtmlText(currentUser?.name || 'user');
   const initials = getInitials(displayName);
-  const currentDevRole = localStorage.getItem('tc_dev_role') || (currentUser?.role === 'SUPER_ADMIN' ? '🛡 SuperAdmin' : (currentUser?.name?.toLowerCase().includes('xusan') ? '🎨 Frontend Developer' : '⚙️ Backend & DB Architect'));
   const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
   const isAnimDisabled = localStorage.getItem('tc_anim_disabled') === '1';
   const isGamesEnabled = gamesMenuEnabled();
@@ -4240,14 +4321,6 @@ window.renderProfileTab = async function () {
         <div style="min-width:0;flex:1;">
           <h3 style="margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${displayName}</h3>
           <div class="hint" style="font-size:13px;">@${username} ${authFlow.number(currentUser?.accountNumber)}</div>
-        </div>
-      </div>
-      <div>
-        <label class="sidebar-label" style="margin-bottom:6px;display:block;">Dasturchi / Arxitektor Roli</label>
-        <div class="dev-role-selector">
-          <button type="button" class="dev-role-pill ${currentDevRole.includes('Backend') ? 'active' : ''}" data-action="set-dev-role" data-role="⚙️ Backend & DB Architect">⚙️ Backend & DB Architect (Bekmurod)</button>
-          <button type="button" class="dev-role-pill ${currentDevRole.includes('Frontend') ? 'active' : ''}" data-action="set-dev-role" data-role="🎨 Frontend Developer">🎨 Frontend Developer (Xusanboy)</button>
-          <button type="button" class="dev-role-pill ${currentDevRole.includes('SuperAdmin') ? 'active' : ''}" data-action="set-dev-role" data-role="🛡 SuperAdmin">🛡 SuperAdmin</button>
         </div>
       </div>
       <div class="form-row">
@@ -4378,15 +4451,6 @@ window.renderProfileTab = async function () {
   if (currentTab === 'profile' && currentUser?.credentialsConfigured === false) authFlow.remind();
 };
 
-window.setDevRole = function (role) {
-  if (!role) return;
-  try { localStorage.setItem('tc_dev_role', role); } catch (e) {}
-  updateSidebarUser();
-  if (currentTab === 'profile') renderProfileTab();
-  showToast(`Rol o‘rnatildi: ${role}`);
-  haptic('impact', 'light');
-};
-
 window.saveProfileData = async function () {
   const fullEl = document.getElementById('prof-fullname-input');
   const nameEl = document.getElementById('prof-name-input');
@@ -4411,7 +4475,7 @@ window.changeTelegramAccount = async function (add, button) {
     const session = add ? (await api(telegramAuth + '/accounts', {
       method: 'POST', body: JSON.stringify({ initData: tg.initData })
     }, false)).data : await miniAppLogin();
-    storeTelegramSession(session);
+    await storeSession(session);
     location.reload();
   } catch (error) {
     if (error.message !== 'AUTH' && !error.isHandled) showErrorNotification(error.message);
@@ -4453,15 +4517,7 @@ window.toggleTeaAnimationPreference = function () {
 };
 
 window.clearLocalCache = function () {
-  const token = localStorage.getItem('tc_token');
-  const ws = localStorage.getItem('tc_ws');
-  const theme = localStorage.getItem('tc_theme');
-  const role = localStorage.getItem('tc_dev_role');
-  localStorage.clear();
-  if (token) localStorage.setItem('tc_token', token);
-  if (ws) localStorage.setItem('tc_ws', ws);
-  if (theme) localStorage.setItem('tc_theme', theme);
-  if (role) localStorage.setItem('tc_dev_role', role);
+  browserSession.purge();
   showToast("🧹 Lokal kesh tozalandi!");
   haptic('notification', 'success');
   setTimeout(() => location.reload(), 400);
@@ -4653,6 +4709,23 @@ function fallbackCopy(text) {
 
 // ===== Real-Time WebSocket Client (STOMP 1.2) =====
 let ws = null;
+let stompReady = false;
+let wasConnected = false;
+let draggingWorkspace = null;
+let pendingBoardSync = null;
+let syncTimer;
+function queueBoardSync() {
+  if (!token || !currentWsId) return;
+  pendingBoardSync = currentWsId;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    if (draggingWorkspace || !pendingBoardSync) return;
+    const id = pendingBoardSync;
+    pendingBoardSync = null;
+    if (token && currentWsId === id) loadBoard(id);
+  }, 100);
+}
+
 let wsSubscribedWsId = null;
 let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
@@ -4663,6 +4736,9 @@ let wsAuthFailed = false;
 
 function disconnectWebSocket() {
   wsIntentionallyClosed = true;
+  stompReady = false;
+  wsSubscribedWsId = pendingBoardSync = null;
+  clearTimeout(syncTimer);
   stopWsHeartbeat();
   if (wsReconnectTimer) {
     clearTimeout(wsReconnectTimer);
@@ -4684,11 +4760,11 @@ window.openChangePasswordModal = function () {
   openCustomModal("Parolni o'zgartirish", (body) => {
     body.innerHTML = `
       <div class="form-group">
-        <label>Eski maxfiy parol (mavjud bo'lsa)</label>
+        <label>Joriy parol</label>
         <input type="password" id="cp-old-pass" placeholder="••••••••" autocomplete="current-password">
       </div>
       <div class="form-group">
-        <label>Yangi maxfiy parol (kamida 6 ta belgi) *</label>
+        <label>Yangi parol (kamida 8 ta belgi, bosh harf va raqam) *</label>
         <input type="password" id="cp-new-pass" placeholder="••••••••" autocomplete="new-password">
       </div>
       <div class="form-group">
@@ -4705,8 +4781,9 @@ window.openChangePasswordModal = function () {
       const newPassword = body.querySelector('#cp-new-pass').value.trim();
       const confirmPassword = body.querySelector('#cp-confirm-pass').value.trim();
 
-      if (!newPassword || newPassword.length < 6) {
-        return tgAlert("Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak");
+      if (!oldPassword) return tgAlert('Joriy parolni kiriting.');
+      if (!authFlow.validNewPassword(newPassword)) {
+        return tgAlert('Kamida 8 ta belgi, bosh harf va raqam kiriting. Chegara 72 bayt.');
       }
       if (newPassword !== confirmPassword) {
         return tgAlert("Yangi parollar bir-biriga mos kelmadi");
@@ -4715,7 +4792,7 @@ window.openChangePasswordModal = function () {
       try {
         await api('/api/users/me/change-password', {
           method: 'POST',
-          body: JSON.stringify({ oldPassword: oldPassword || 'nopass', newPassword })
+          body: JSON.stringify({ oldPassword, newPassword })
         });
         closeSheet();
         showToast("Maxfiy parol muvaffaqiyatli yangilandi!");
@@ -4724,16 +4801,22 @@ window.openChangePasswordModal = function () {
   });
 };
 
-window.logout = function () {
+window.logout = async function () {
+  if (!token) return;
+  ++sessionEpoch;
+  ++boardLoadVersion;
   disconnectWebSocket();
-  try {
-    localStorage.removeItem('tc_token');
-    localStorage.removeItem('tc_refresh_token');
-  } catch (e) {}
   token = null;
-  refreshToken = null;
+  currentUser = currentUserId = currentWsId = null;
+  clearBoardData();
   closeSheet();
-  showAuthScreen();
+  document.getElementById('app-shell').hidden = true;
+  let next = '#login';
+  try { await browserSession.logout(); }
+  catch { next = '#logoutFailed'; }
+  // A fragment change alone retains the signed-in DOM and event handlers.
+  history.replaceState(null, '', '/app/' + next);
+  location.reload();
 };
 
 function updateLiveIndicator(status) {
@@ -4760,19 +4843,30 @@ function initWebSocket() {
 
   try {
     updateLiveIndicator('connecting');
-    ws = new WebSocket(wsUrl);
+    const socket = new WebSocket(wsUrl);
+    ws = socket;
 
     ws.onopen = () => {
-      wsReconnectAttempts = 0;
+      if (ws !== socket) return;
       const connectFrame = `CONNECT\naccept-version:1.2,1.1,1.0\nheart-beat:10000,10000\nAuthorization:Bearer ${token}\n\n\0`;
       ws.send(connectFrame);
     };
 
     ws.onmessage = (event) => {
+      if (ws !== socket) return;
       const data = event.data;
       if (typeof data !== 'string') return;
 
       if (data.startsWith('CONNECTED')) {
+        if (stompReady) return;
+        stompReady = true;
+        wsReconnectAttempts = 0;
+        if (wasConnected) {
+          queueBoardSync();
+          if (currentTab === 'chat') loadChatMessages();
+          refreshNotificationsBadge();
+        }
+        wasConnected = true;
         updateLiveIndicator('connected');
         startWsHeartbeat();
         if (currentWsId) subscribeWsWorkspace(currentWsId);
@@ -4799,13 +4893,16 @@ function initWebSocket() {
     };
 
     ws.onclose = () => {
+      if (ws !== socket) return;
       stopWsHeartbeat();
+      stompReady = false;
       wsSubscribedWsId = null;
       updateLiveIndicator('disconnected');
       if (!wsIntentionallyClosed) scheduleWsReconnect(wsAuthFailed);
     };
 
     ws.onerror = () => {
+      if (ws !== socket) return;
       try { ws.close(); } catch (e) {}
     };
   } catch (e) {
@@ -4847,7 +4944,7 @@ function scheduleWsReconnect(forcedDueToAuth = false) {
 }
 
 function subscribeWsWorkspace(wsId) {
-  if (!ws || ws.readyState !== WebSocket.OPEN || !wsId) return;
+  if (!stompReady || !ws || ws.readyState !== WebSocket.OPEN || !wsId || wsSubscribedWsId === wsId) return;
   if (wsSubscribedWsId && wsSubscribedWsId !== wsId) {
     ws.send(`UNSUBSCRIBE\nid:sub-ws-${wsSubscribedWsId}\n\n\0`);
   }
@@ -4867,8 +4964,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   if (!ev || !ev.type) return;
   if (ev.workspaceId && currentWsId && ev.workspaceId !== currentWsId) return;
 
-  const isDragging = document.querySelector('.sortable-ghost') !== null;
-  if (isDragging) return;
+  if (draggingWorkspace || document.querySelector('.sortable-ghost')) return queueBoardSync();
 
   const type = ev.type;
   const data = ev.data;
@@ -4928,9 +5024,9 @@ function handleRealTimeEvent(ev, rawFrame = '') {
     }
   } catch (e) {}
 
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return;
-  }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const motionOff = () => reduced.matches || document.documentElement.classList.contains('no-animations')
+    || document.documentElement.dataset.eclipseMotion === 'off';
 
   function bindStageParallax(viewportId, sceneId) {
     const vp = document.getElementById(viewportId);
@@ -4951,15 +5047,25 @@ function handleRealTimeEvent(ev, rawFrame = '') {
     let currentGlintX = 50;
     let currentGlintY = 50;
 
-    let isHovered = false;
     let rafId = null;
+    function stopIfReduced() {
+      if (!motionOff()) return false;
+      cancelAnimationFrame(rafId);
+      rafId = null;
+      for (const key of ['rx','ry','sx','sy','glint-x','glint-y']) sc.style.removeProperty('--' + key);
+      return true;
+    }
+    reduced.addEventListener('change', stopIfReduced);
+    new MutationObserver(stopIfReduced).observe(document.documentElement, {
+      attributes:true, attributeFilter:['class','data-eclipse-motion']
+    });
 
     function lerp(start, end, factor) {
       return start + (end - start) * factor;
     }
 
     function animate() {
-      if (!sc || !sc.style) { rafId = null; return; }
+      if (stopIfReduced()) return;
       currentRx = lerp(currentRx, targetRx, 0.12);
       currentRy = lerp(currentRy, targetRy, 0.12);
       currentSx = lerp(currentSx, targetSx, 0.12);
@@ -4975,7 +5081,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
       sc.style.setProperty('--glint-y', currentGlintY.toFixed(1) + '%');
 
       const diff = Math.abs(targetRx - currentRx) + Math.abs(targetRy - currentRy);
-      if (diff > 0.01 || isHovered) {
+      if (diff > 0.01 || Math.abs(targetSx - currentSx) + Math.abs(targetSy - currentSy) > 0.01) {
         rafId = requestAnimationFrame(animate);
       } else {
         rafId = null;
@@ -4983,12 +5089,13 @@ function handleRealTimeEvent(ev, rawFrame = '') {
     }
 
     function scheduleFrame() {
-      if (!rafId) {
+      if (!motionOff() && !rafId) {
         rafId = requestAnimationFrame(animate);
       }
     }
 
     function updateTargetFromClient(clientX, clientY) {
+      if (motionOff()) return;
       const rect = vp.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const nx = ((clientX - rect.left) / rect.width) - 0.5;
@@ -5005,7 +5112,6 @@ function handleRealTimeEvent(ev, rawFrame = '') {
     }
 
     function resetTarget() {
-      isHovered = false;
       targetRx = 6;
       targetRy = -8;
       targetSx = 0;
@@ -5015,19 +5121,18 @@ function handleRealTimeEvent(ev, rawFrame = '') {
       scheduleFrame();
     }
 
-    vp.addEventListener('pointerenter', () => { isHovered = true; scheduleFrame(); }, { passive: true });
     vp.addEventListener('pointermove', (e) => {
-      isHovered = true;
       updateTargetFromClient(e.clientX, e.clientY);
     }, { passive: true });
     vp.addEventListener('pointerleave', resetTarget, { passive: true });
     vp.addEventListener('touchmove', (e) => {
       if (e.touches && e.touches[0]) {
-        isHovered = true;
         updateTargetFromClient(e.touches[0].clientX, e.touches[0].clientY);
       }
     }, { passive: true });
-    vp.addEventListener('touchend', resetTarget, { passive: true });
+    for (const event of ['touchend','touchcancel','pointercancel']) {
+      vp.addEventListener(event, resetTarget, { passive: true });
+    }
   }
 
   bindStageParallax('hero-3d-viewport', 'hero-3d-scene');
@@ -5081,7 +5186,7 @@ window.loadAdminDashboard = async function () {
       </div>
     `;
   } catch (e) {
-    kpiWrap.innerHTML = `<div class="hint">Ko'rsatkichlarni yuklashda xatolik: ${e.message}</div>`;
+    kpiWrap.innerHTML = `<div class="hint">Ko'rsatkichlarni yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 
   switchAdminSubtab(currentAdminSubtab);
@@ -5155,7 +5260,7 @@ window.loadAdminUsers = async function (search = '') {
       listEl.appendChild(item);
     });
   } catch (e) {
-    listEl.innerHTML = `<div class="hint">Foydalanuvchilarni yuklashda xatolik: ${e.message}</div>`;
+    listEl.innerHTML = `<div class="hint">Foydalanuvchilarni yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -5230,7 +5335,7 @@ window.loadAdminWorkspaces = async function (search = '') {
       listEl.appendChild(item);
     });
   } catch (e) {
-    listEl.innerHTML = `<div class="hint">Ish maydonlarini yuklashda xatolik: ${e.message}</div>`;
+    listEl.innerHTML = `<div class="hint">Ish maydonlarini yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -5303,7 +5408,7 @@ window.loadAdminAuditLogs = async function () {
       listEl.appendChild(row);
     });
   } catch (e) {
-    listEl.innerHTML = `<div class="hint">Audit jurnali yuklanmadi: ${e.message}</div>`;
+    listEl.innerHTML = `<div class="hint">Audit jurnali yuklanmadi: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -5377,7 +5482,7 @@ window.sendAdminBroadcast = async function () {
     haptic('notification', 'success');
     textEl.value = '';
   } catch (e) {
-    statusEl.innerHTML = `<div style="color:var(--danger);font-size:13px;">❌ Yuborishda xatolik: ${e.message}</div>`;
+    statusEl.innerHTML = `<div style="color:var(--danger);font-size:13px;">❌ Yuborishda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 
@@ -5406,7 +5511,7 @@ window.loadAdminJobs = async function () {
       listEl.appendChild(item);
     });
   } catch (e) {
-    listEl.innerHTML = `<div class="hint">Xizmatlarni yuklashda xatolik: ${e.message}</div>`;
+    listEl.innerHTML = `<div class="hint">Xizmatlarni yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
   }
 };
 

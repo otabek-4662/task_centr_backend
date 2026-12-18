@@ -53,6 +53,7 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public ColumnDto createColumn(String workspaceId, ColumnCreateRequest request, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
 
         Integer order = request.getOrder();
         if (order == null || order <= 0) {
@@ -92,6 +93,7 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public ColumnDto updateColumn(String workspaceId, String id, ColumnCreateRequest request, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
 
         BoardColumn column = getColumnAndValidateWorkspace(id, workspaceId);
 
@@ -127,6 +129,7 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public ColumnDto patchColumn(String workspaceId, String id, ColumnPatchRequest request, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
 
         BoardColumn column = getColumnAndValidateWorkspace(id, workspaceId);
 
@@ -162,14 +165,25 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public List<ColumnDto> reorderColumns(String workspaceId, List<ColumnReorderItem> items, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
+        // Legacy PATCH allows sparse positions. Validate the final order including untouched columns.
+        if (items == null || items.isEmpty()) throw invalidOrder();
+        var updates = new java.util.HashMap<String, Integer>();
+        for (var item : items) {
+            if (item == null || item.getId() == null || item.getId().isBlank() || item.getOrder() == null
+                    || item.getOrder() < 0 || updates.put(item.getId(), item.getOrder()) != null) throw invalidOrder();
+        }
+        var positions = new java.util.HashSet<Integer>();
+        for (var column : columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId)) {
+            Integer order = updates.getOrDefault(column.getId(), column.getOrder());
+            if (!positions.add(order)) throw invalidOrder();
+        }
 
         List<ColumnDto> result = new ArrayList<>();
         for (ColumnReorderItem item : items) {
             BoardColumn column = getColumnAndValidateWorkspace(item.getId(), workspaceId);
 
-            if (item.getOrder() != null) {
-                column.setOrder(item.getOrder());
-            }
+            column.setOrder(item.getOrder());
             result.add(ColumnDto.fromEntity(columnRepository.save(column)));
         }
         
@@ -186,6 +200,8 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public List<ColumnDto> reorderColumnsByIds(String workspaceId, List<String> columnIds, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
+        validatePermutation(workspaceId, columnIds);
 
         List<ColumnDto> result = new ArrayList<>();
         for (int i = 0; i < columnIds.size(); i++) {
@@ -209,6 +225,7 @@ public class ColumnService {
     @CacheEvict(value = "columns", key = "#workspaceId")
     public void deleteColumn(String workspaceId, String id, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
+        authorizationService.lockForMutation(workspaceId);
 
         BoardColumn column = getColumnAndValidateWorkspace(id, workspaceId);
 
@@ -224,5 +241,17 @@ public class ColumnService {
                 .workspaceId(workspaceId)
                 .data(java.util.Map.of("id", id))
                 .build());
+    }
+
+    private void validatePermutation(String workspaceId, List<String> ids) {
+        if (ids == null || ids.isEmpty()) throw invalidOrder();
+        var columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
+        var supplied = new java.util.HashSet<>(ids);
+        if (columns.size() != ids.size() || ids.size() != supplied.size()
+                || columns.stream().anyMatch(column -> !supplied.contains(column.getId()))) throw invalidOrder();
+    }
+
+    private com.taskcenter.exception.BadRequestException invalidOrder() {
+        return new com.taskcenter.exception.BadRequestException("Ustunlar yoki ularning tartibi noto‘g‘ri");
     }
 }

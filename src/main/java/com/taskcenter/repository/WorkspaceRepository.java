@@ -28,4 +28,15 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, String> {
            "LOWER(w.title) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
            "LOWER(w.keyPrefix) LIKE LOWER(CONCAT('%', :search, '%'))")
     Page<Workspace> searchWorkspaces(@Param("search") String search, Pageable pageable);
+
+    @Query("""
+           SELECT count(w) > 0 FROM Workspace w WHERE w.id = :id AND
+           (w.ownerId = :userId OR EXISTS (SELECT 1 FROM WorkspaceMember m
+            WHERE m.workspaceId = w.id AND m.userId = :userId))
+           """)
+    boolean canReceive(@Param("id") String id, @Param("userId") String userId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w from Workspace w where w.id = :id")
+    Optional<Workspace> lockForMutation(@Param("id") String id);
 }

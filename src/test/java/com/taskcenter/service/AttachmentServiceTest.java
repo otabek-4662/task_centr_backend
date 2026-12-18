@@ -99,7 +99,8 @@ class AttachmentServiceTest {
 
         when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));        org.mockito.Mockito.lenient().when(taskRepository.findWorkspaceIdById(taskId)).thenReturn(Optional.ofNullable("ws1"));
         org.mockito.Mockito.lenient().when(authorizationService.checkAccess(workspaceId, uploader)).thenReturn(new com.taskcenter.model.Workspace());
-        when(attachmentRepository.findByTaskIdOrderByCreatedAtDesc(taskId)).thenReturn(List.of(attachment));
+        when(attachmentRepository.findByTaskIdOrderByCreatedAtDescIdDesc(taskId, org.springframework.data.domain.PageRequest.of(0, 50)))
+                .thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of(attachment)));
 
         List<AttachmentDto> result = attachmentService.getAttachments(taskId, uploader);
 
@@ -131,5 +132,16 @@ class AttachmentServiceTest {
         assertThatThrownBy(() -> attachmentService.deleteAttachment("att-1", stranger))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessageContaining("Ushbu biriktirilgan faylni o'chirish uchun ruxsat yo'q");
+    }
+
+    @Test
+    void uploaderLosingWriteAccessCannotDelete() {
+        when(attachmentRepository.findById("att-1")).thenReturn(Optional.of(attachment));
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));
+        when(authorizationService.checkCanEdit(workspaceId, uploader))
+                .thenThrow(new com.taskcenter.exception.ForbiddenException("viewer"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.ForbiddenException.class,
+                () -> attachmentService.deleteAttachment("att-1", uploader));
+        org.mockito.Mockito.verifyNoInteractions(fileStorageService);
     }
 }

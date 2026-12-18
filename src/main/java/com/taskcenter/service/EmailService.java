@@ -110,7 +110,7 @@ public class EmailService {
         if (fromEmail != null && !fromEmail.isBlank()) {
             String trimmed = fromEmail.trim();
             if (trimmed.toLowerCase().endsWith("@gmail.com")) {
-                return "no-reply@taskcenter.uz";
+                return null;
             }
             return trimmed;
         }
@@ -180,18 +180,18 @@ public class EmailService {
             headers.set("api-key", brevoApiKey);
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
-            restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email", entity, String.class);
+            sendConfirmed(entity);
 
             log.info("Taklifnoma emaili to'g'ridan-to'g'ri muvaffaqiyatli jo'natildi -> To: {}", InvitationTokenUtil.maskEmail(toEmail));
             return new EmailDeliveryResult(com.taskcenter.model.EmailDeliveryStatus.SENT, null);
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             String responseBody = e.getResponseBodyAsString();
-            String errorMsg = extractBrevoErrorMessage(e.getStatusCode().value(), responseBody, senderEmail);
+            String errorMsg = extractBrevoErrorMessage(e.getStatusCode().value(), responseBody);
             log.error("Brevo API HTTP xatolik qaytardi: {}", errorMsg);
             return new EmailDeliveryResult(com.taskcenter.model.EmailDeliveryStatus.FAILED, errorMsg);
         } catch (Exception e) {
-            log.error("Taklifnoma emailini jo'natishda xatolik: {}", e.getMessage());
-            return new EmailDeliveryResult(com.taskcenter.model.EmailDeliveryStatus.FAILED, e.getMessage());
+            log.warn("Invitation delivery not confirmed");
+            return new EmailDeliveryResult(com.taskcenter.model.EmailDeliveryStatus.FAILED, "Email yuborilgani tasdiqlanmadi");
         }
     }
 
@@ -229,22 +229,22 @@ public class EmailService {
             headers.set("api-key", brevoApiKey);
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
-            restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email", entity, String.class);
+            sendConfirmed(entity);
 
             log.info("Test email muvaffaqiyatli jo'natildi -> To: {}", InvitationTokenUtil.maskEmail(toEmail));
             return new com.taskcenter.dto.TestEmailResponse(true, "SENT", "Test email " + toEmail + " manziliga muvaffaqiyatli yuborildi");
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             String responseBody = e.getResponseBodyAsString();
-            String errorMsg = extractBrevoErrorMessage(e.getStatusCode().value(), responseBody, senderEmail);
+            String errorMsg = extractBrevoErrorMessage(e.getStatusCode().value(), responseBody);
             log.error("Test email yuborishda Brevo HTTP xatolik: {}", errorMsg);
             return new com.taskcenter.dto.TestEmailResponse(false, "FAILED", errorMsg);
         } catch (Exception e) {
-            log.error("Test email yuborishda xatolik: {}", e.getMessage());
-            return new com.taskcenter.dto.TestEmailResponse(false, "FAILED", "Xatolik: " + e.getMessage());
+            log.warn("Test email delivery not confirmed");
+            return new com.taskcenter.dto.TestEmailResponse(false, "FAILED", "Email yuborilgani tasdiqlanmadi");
         }
     }
 
-    private String extractBrevoErrorMessage(int statusCode, String responseBody, String senderEmail) {
+    private String extractBrevoErrorMessage(int statusCode, String responseBody) {
         String detail = "";
         try {
             if (responseBody != null && !responseBody.isBlank()) {
@@ -261,9 +261,9 @@ public class EmailService {
 
         String lower = detail.toLowerCase();
         if (lower.contains("sender") || lower.contains("not verified") || lower.contains("unauthorized sender") || lower.contains("domain")) {
-            return "Brevo jo'natuvchi xatosi: '" + senderEmail + "' manzili yoki domeni Brevo hisobida tasdiqlanmagan (Sender not verified). HTTP " + statusCode + ": " + detail;
+            return "Brevo jo‘natuvchi manzili va domen tasdig‘ini tekshiring. HTTP " + statusCode;
         }
-        return "Brevo xatolik: HTTP " + statusCode + (detail.isBlank() ? "" : " — " + detail);
+        return "Brevo HTTP " + statusCode;
     }
 
     public void sendInvitationEmail(String invitationId, String toEmail, String workspaceTitle, String senderName, String workspaceRole, String invitationToken) {
@@ -412,9 +412,9 @@ public class EmailService {
         }
 
         if (brevoApiKey == null || brevoApiKey.isBlank()) {
-            log.warn("BREVO_API_KEY yo'qligi sababli xat yuborilmadi. Job SENT deb belgilandi -> Job ID: {}", job.getId());
-            job.setStatus(EmailJobStatus.SENT);
-            job.setSentAt(LocalDateTime.now());
+            log.warn("BREVO_API_KEY yo'qligi sababli xat yuborilmadi. Job ID: {}", job.getId());
+            job.setStatus(EmailJobStatus.FAILED);
+            job.setSentAt(null);
             job.setLastError("SKIPPED: Brevo API key not configured");
             saveJobInTransaction(job);
             updateInvitationDeliveryStatus(invitationId, com.taskcenter.model.EmailDeliveryStatus.SKIPPED, "SKIPPED: Brevo API key not configured");
@@ -430,10 +430,10 @@ public class EmailService {
 
         // 2. Tashqi Brevo HTTP API chaqiruvini tranzaksiyadan tashqarida bajarish
         try {
-            if (fromEmail == null || fromEmail.isBlank()) {
-                throw new IllegalStateException("Email jo'natuvchi manzili sozlanmagan (spring.mail.username / MAIL_USERNAME mavjud emas)");
+            String senderEmail = resolveSenderEmail();
+            if (senderEmail == null) {
+                throw new IllegalStateException("Email jo'natuvchi manzili sozlanmagan (BREVO_SENDER_EMAIL)");
             }
-            String senderEmail = resolveSenderEmail() != null ? resolveSenderEmail() : fromEmail.trim();
             String senderName = resolveSenderName();
 
             Map<String, Object> data = objectMapper.readValue(job.getTemplateData(), new TypeReference<>() {});
@@ -454,6 +454,7 @@ public class EmailService {
             to.put("email", job.getToEmail().trim());
             requestBody.put("to", List.of(to));
 
+            if (job.getId() != null) requestBody.put("headers", Map.of("idempotencyKey", job.getId()));
             requestBody.put("subject", job.getSubject());
             requestBody.put("htmlContent", htmlContent);
 
@@ -463,7 +464,7 @@ public class EmailService {
             headers.set("api-key", brevoApiKey);
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
-            restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email", entity, String.class);
+            sendConfirmed(entity);
 
             // 3. Muvaffaqiyatli yakunni qisqa tranzaksiyada saqlash
             job.setStatus(EmailJobStatus.SENT);
@@ -473,15 +474,23 @@ public class EmailService {
             updateInvitationDeliveryStatus(invitationId, com.taskcenter.model.EmailDeliveryStatus.SENT, null);
             log.info("Email muvaffaqiyatli jo'natildi -> Job ID: {}, To: {}", job.getId(), InvitationTokenUtil.maskEmail(job.getToEmail()));
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
-            String responseBody = e.getResponseBodyAsString();
-            log.error("Brevo API HTTP xatolik qaytardi (Job ID: {}): HTTP {} - {}", job.getId(), e.getStatusCode(), responseBody);
-            String err = "HTTP " + e.getStatusCode() + ": " + responseBody;
+            String err = "HTTP " + e.getStatusCode().value();
+            log.warn("Brevo delivery failed: jobId={}, status={}", job.getId(), e.getStatusCode());
             job.setLastError(err);
             handleJobFailureAndSave(job, invitationId, err);
         } catch (Exception e) {
-            log.error("Email yuborishda xatolik yuz berdi (Job ID: {}): {}", job.getId(), e.getMessage());
-            job.setLastError(e.getMessage());
-            handleJobFailureAndSave(job, invitationId, e.getMessage());
+            String reason = resolveSenderEmail() == null ? "Email jo‘natuvchi sozlanmagan" : "EMAIL_DELIVERY_FAILED";
+            log.warn("Email delivery failed: jobId={}, reason={}", job.getId(), reason);
+            job.setLastError(reason);
+            handleJobFailureAndSave(job, invitationId, reason);
+        }
+    }
+
+    private void sendConfirmed(HttpEntity<Map<String, Object>> entity) throws java.io.IOException {
+        var response = restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email", entity, String.class);
+        var id = response.getBody() == null ? null : objectMapper.readTree(response.getBody()).path("messageId");
+        if (!response.getStatusCode().is2xxSuccessful() || id == null || !id.isTextual() || id.asText().isBlank()) {
+            throw new IllegalStateException("Brevo qabulni tasdiqlamadi");
         }
     }
 
@@ -498,21 +507,34 @@ public class EmailService {
                 error = "GMAIL_BREVO_NOT_CONFIGURED";
             } else {
                 Map<String, Object> body = Map.of(
+                        "headers", Map.of("idempotencyKey", job.getId() != null ? job.getId() : java.util.UUID.randomUUID().toString()),
                         "sender", Map.of("name", "Choylashamiz", "email", resolveSenderEmail()),
                         "to", List.of(Map.of("email", job.getToEmail())),
                         "subject", message.subject(), "htmlContent", message.html());
                 HttpHeaders headers = new HttpHeaders();
                 headers.setContentType(MediaType.APPLICATION_JSON);
                 headers.set("api-key", brevoApiKey);
-                var response = restTemplate.postForEntity("https://api.brevo.com/v3/smtp/email",
-                        new HttpEntity<>(body, headers), String.class);
-                var messageId = objectMapper.readTree(response.getBody()).path("messageId");
-                sent = response.getStatusCode().is2xxSuccessful() && messageId.isTextual()
-                        && !messageId.asText().isBlank();
-                if (!sent) error = "GMAIL_BREVO_UNCONFIRMED";
+                sendConfirmed(new HttpEntity<>(body, headers));
+                sent = true;
             }
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             error = "GMAIL_BREVO_HTTP_" + e.getStatusCode().value();
+            if ((e.getStatusCode().value() == 429 || e.getStatusCode().is5xxServerError())
+                    && job.getAttempts() < job.getMaxAttempts()) {
+                var now = LocalDateTime.now();
+                long delay = retryDelay(e.getResponseHeaders(), job.getAttempts());
+                if (delay < 300) {
+                    if (transactionTemplate == null) {
+                        job.setStatus(EmailJobStatus.PENDING);
+                        job.setLastError(error);
+                        job.setNextAttemptAt(now.plusSeconds(delay));
+                        emailJobRepository.save(job);
+                    } else {
+                        emailJobRepository.retryChallenge(job.getId(), job.getAttempts(), error, now, now.plusSeconds(delay));
+                    }
+                    return;
+                }
+            }
         } catch (Exception e) {
             // Exception bodies can contain verification secrets or recipient addresses.
             error = "GMAIL_DELIVERY_FAILED";
@@ -553,7 +575,7 @@ public class EmailService {
         if (transactionTemplate != null) {
             Boolean result = transactionTemplate.execute(status -> {
                 int updated = emailJobRepository.claimJobAtomic(
-                        job.getId(), EmailJobStatus.PENDING, EmailJobStatus.PROCESSING, LocalDateTime.now());
+                        job.getId(), EmailJobStatus.PENDING, job.getAttempts(), EmailJobStatus.PROCESSING, LocalDateTime.now());
                 if (updated > 0) {
                     job.setStatus(EmailJobStatus.PROCESSING);
                     job.setAttempts(job.getAttempts() + 1);
@@ -614,6 +636,22 @@ public class EmailService {
             transactionTemplate.executeWithoutResult(status -> emailJobRepository.save(job));
         } else {
             emailJobRepository.save(job);
+        }
+    }
+
+    static long retryDelay(HttpHeaders headers, int attempt) {
+        long delay = attempt == 1 ? 10 : 30;
+        String retry = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+        if (retry == null) return delay;
+        try {
+            return Math.max(delay, Long.parseLong(retry.trim()));
+        } catch (NumberFormatException ignored) {
+            try {
+                var time = java.time.ZonedDateTime.parse(retry, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+                return Math.max(delay, java.time.Duration.between(java.time.Instant.now(), time).getSeconds() + 1);
+            } catch (java.time.format.DateTimeParseException invalid) {
+                return delay;
+            }
         }
     }
 }

@@ -69,7 +69,7 @@ class EmailJobQueueTest {
     }
 
     @Test
-    void testProcessPendingJobs_WhenBrevoKeyMissing_MarksSentSkipped() {
+    void testProcessPendingJobs_WhenBrevoKeyMissing_NeverClaimsDelivery() {
         EmailJob job = EmailJob.builder()
                 .id("job-1")
                 .toEmail("user@example.com")
@@ -88,8 +88,8 @@ class EmailJobQueueTest {
 
         emailService.processPendingJobs();
 
-        assertEquals(EmailJobStatus.SENT, job.getStatus());
-        assertNotNull(job.getSentAt());
+        assertEquals(EmailJobStatus.FAILED, job.getStatus());
+        assertNull(job.getSentAt());
         assertTrue(job.getLastError().contains("SKIPPED"));
         verify(emailJobRepository).save(job);
     }
@@ -160,7 +160,7 @@ class EmailJobQueueTest {
                 .build();
 
         ReflectionTestUtils.setField(emailService, "brevoApiKey", "real-brevo-key-123");
-        ReflectionTestUtils.setField(emailService, "fromEmail", "notifications@company.com");
+        ReflectionTestUtils.setField(emailService, "brevoSenderEmail", "notifications@company.com");
 
         RestTemplate mockRestTemplate = mock(RestTemplate.class);
         ReflectionTestUtils.setField(emailService, "restTemplate", mockRestTemplate);
@@ -395,5 +395,43 @@ class EmailJobQueueTest {
         assertNotNull(job.getLastError());
         verify(mockRestTemplate, never()).postForEntity(anyString(), any(), any());
         verify(emailJobRepository).save(job);
+    }
+
+    @Test
+    void challengeBackoffRespectsRetryAfter() {
+        var headers = new org.springframework.http.HttpHeaders();
+        assertEquals(10L, EmailService.retryDelay(headers, 1));
+        headers.set("Retry-After", "70");
+        assertEquals(70L, EmailService.retryDelay(headers, 1));
+        headers.set("Retry-After", "invalid");
+        assertEquals(30L, EmailService.retryDelay(headers, 2));
+    }
+
+    @Test
+    void gmailRetriesTransientFailuresOnlyAndClearsTerminalProof() {
+        var delivery = mock(GmailChallengeDelivery.class);
+        var http = mock(RestTemplate.class);
+        ReflectionTestUtils.setField(emailService, "gmailChallengeDelivery", delivery);
+        ReflectionTestUtils.setField(emailService, "restTemplate", http);
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "test");
+        ReflectionTestUtils.setField(emailService, "brevoSenderEmail", "test@example.invalid");
+        var job = EmailJob.builder().id("retry").templateName(GmailChallengeService.TEMPLATE)
+                .toEmail("test@example.invalid").templateData("ciphertext").maxAttempts(3).build();
+        when(delivery.prepare(job)).thenReturn(new GmailChallengeDelivery.Message("subject","body"));
+        when(http.postForEntity(anyString(),any(HttpEntity.class),eq(String.class)))
+                .thenThrow(new org.springframework.web.client.HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS))
+                .thenThrow(new org.springframework.web.client.HttpServerErrorException(HttpStatus.SERVICE_UNAVAILABLE))
+                .thenThrow(new org.springframework.web.client.HttpClientErrorException(HttpStatus.BAD_REQUEST));
+        for (int i = 1; i <= 2; i++) {
+            emailService.processSingleJob(job);
+            assertEquals(EmailJobStatus.PENDING, job.getStatus());
+            assertEquals(i, job.getAttempts());
+            assertEquals("ciphertext", job.getTemplateData());
+            assertTrue(job.getNextAttemptAt().isAfter(LocalDateTime.now()));
+        }
+        emailService.processSingleJob(job);
+        assertEquals(EmailJobStatus.FAILED, job.getStatus());
+        assertEquals("{}", job.getTemplateData());
+        verify(delivery, times(3)).prepare(job);
     }
 }

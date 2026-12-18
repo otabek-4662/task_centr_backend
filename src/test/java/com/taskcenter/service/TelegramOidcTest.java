@@ -29,13 +29,21 @@ class TelegramOidcTest {
         when(builder.setReadTimeout(any())).thenReturn(builder);
         when(builder.build()).thenReturn(http);
         var server = MockRestServiceServer.bindTo(http).build();
+        var db = new org.springframework.jdbc.core.JdbcTemplate(
+                new org.springframework.jdbc.datasource.DriverManagerDataSource("jdbc:h2:mem:pkce;DB_CLOSE_DELAY=-1"));
+        db.execute("CREATE TABLE telegram_auth_flows(id varchar(64) primary key, payload text, expires_at timestamp)");
+        var flows = new TelegramFlowStore(db, new com.fasterxml.jackson.databind.ObjectMapper());
         var oidc = new TelegramOidc(builder, "1234", "test-secret",
-                "https://app.example.test/api/v2/auth/telegram/callback");
+                "https://app.example.test/api/v2/auth/telegram/callback", flows);
 
         var auth = oidc.begin();
         assertTrue(auth.url().getQuery().contains("code_challenge_method=S256"));
         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), "other"));
 
+        // Simulate a deployment between /authorize and /callback.
+        var resumed = new TelegramOidc(builder, "1234", "test-secret",
+                "https://app.example.test/api/v2/auth/telegram/callback",
+                new TelegramFlowStore(db, new com.fasterxml.jackson.databind.ObjectMapper()));
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         var pair = generator.generateKeyPair();
@@ -55,7 +63,7 @@ class TelegramOidcTest {
                         {"keys":[{"kid":"test-key","kty":"RSA","alg":"RS256","n":"%s","e":"%s"}]}
                         """.formatted(encoder.encodeToString(key.getModulus().toByteArray()),
                         encoder.encodeToString(key.getPublicExponent().toByteArray())), MediaType.APPLICATION_JSON));
-        assertEquals(54321, oidc.exchange("test-code", auth.state(), auth.state()).id());
+        assertEquals(54321, resumed.exchange("test-code", auth.state(), auth.state()).id());
         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), auth.state()));
         server.verify();
     }

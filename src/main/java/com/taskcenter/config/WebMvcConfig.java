@@ -16,7 +16,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     static final List<String> ROOT_ASSET_PATHS = List.of(
             "/style.css", "/app.js", "/games.js", "/ui-bind.js",
-            "/auth-flow.js", "/auth-flow.css", "/verify.html",
+            "/browser-session.js", "/auth-flow.js", "/auth-flow.css", "/verify.html",
             "/home-cinema.html", "/home-cinema.css", "/home-cinema.js", "/home-vessel.js",
             "/home-serif-italic.woff2", "/home-cup.webp", "/home.css", "/home-night.webp", "/home-tea.webp",
             "/access.css", "/piyola.webp", "/piyola-sm.webp", "/manrope.woff2", "/serif.woff2",

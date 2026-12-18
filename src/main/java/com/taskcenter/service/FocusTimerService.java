@@ -53,7 +53,7 @@ public class FocusTimerService {
     public Optional<FocusTimerDto> getActiveTimer(User user) {
         if (user == null) return Optional.empty();
         return focusTimerRepository.findByUserIdAndIsActiveTrue(user.getId())
-                .map(this::toDto);
+                .map(timer -> toDto(timer, editableTask(timer, user)));
     }
 
     @Transactional
@@ -63,7 +63,7 @@ public class FocusTimerService {
         }
 
         // Deactivate any existing active timers for this user
-        focusTimerRepository.findByUserIdAndIsActiveTrue(user.getId()).ifPresent(active -> {
+        focusTimerRepository.findActiveForUpdate(user.getId()).ifPresent(active -> {
             active.setIsActive(false);
             active.setEndedAt(LocalDateTime.now(clock));
             focusTimerRepository.save(active);
@@ -73,7 +73,7 @@ public class FocusTimerService {
         if (taskId != null && !taskId.isBlank()) {
             task = taskRepository.findById(taskId)
                     .orElseThrow(() -> new ResourceNotFoundException("Task topilmadi: " + taskId));
-            authorizationService.checkAccess(task.getWorkspaceId(), user);
+            authorizationService.checkCanEdit(task.getWorkspaceId(), user);
         }
 
         int target = (targetMinutes != null && targetMinutes > 0) ? targetMinutes : 25;
@@ -98,7 +98,7 @@ public class FocusTimerService {
             throw new BadRequestException("Foydalanuvchi aniqlanmadi");
         }
 
-        FocusTimer timer = focusTimerRepository.findByUserIdAndIsActiveTrue(user.getId())
+        FocusTimer timer = focusTimerRepository.findActiveForUpdate(user.getId())
                 .orElseThrow(() -> new BadRequestException("Sizda faol Pomodoro taymeri mavjud emas"));
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -107,7 +107,8 @@ public class FocusTimerService {
 
         Task task = null;
         if (timer.getTaskId() != null) {
-            Optional<Task> taskOpt = taskRepository.findById(timer.getTaskId());
+            Optional<Task> taskOpt = Optional.ofNullable(editableTask(timer, user));
+            if (taskOpt.isEmpty()) hours = 0;
             if (taskOpt.isPresent()) {
                 task = taskOpt.get();
                 if (hours > 0.0) {
@@ -139,12 +140,14 @@ public class FocusTimerService {
         return toDto(saved, task);
     }
 
-    private FocusTimerDto toDto(FocusTimer timer) {
-        Task task = null;
-        if (timer.getTaskId() != null) {
-            task = taskRepository.findById(timer.getTaskId()).orElse(null);
+    private Task editableTask(FocusTimer timer, User user) {
+        if (timer.getTaskId() == null) return null;
+        try {
+            return taskRepository.findById(timer.getTaskId())
+                    .filter(task -> authorizationService.canEdit(task.getWorkspaceId(), user.getId())).orElse(null);
+        } catch (ResourceNotFoundException deleted) {
+            return null;
         }
-        return toDto(timer, task);
     }
 
     private FocusTimerDto toDto(FocusTimer timer, Task task) {
@@ -155,7 +158,7 @@ public class FocusTimerService {
 
         return FocusTimerDto.builder()
                 .id(timer.getId())
-                .taskId(timer.getTaskId())
+                .taskId(task == null ? null : task.getId())
                 .taskPublicId(task != null ? task.getPublicId() : null)
                 .taskTitle(task != null ? task.getTitle() : null)
                 .targetMinutes(timer.getTargetMinutes())

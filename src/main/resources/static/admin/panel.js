@@ -365,39 +365,42 @@ async function enterPanel(accessToken) {
 }
 
 const resume = document.querySelector('#resume');
-function siteSession() {
-  try { return localStorage.getItem('tc_token'); }
-  catch (_) { return null; }
-}
-resume.hidden = !siteSession();
+resume.hidden = !browserSession.available();
+window.onAdminSession = async access => {
+  try { await enterPanel(access); }
+  catch (error) { exit(); notice(error.message, true); }
+};
 resume.addEventListener('click', async () => {
   resume.disabled = true;
-  try {
-    const existing = siteSession();
-    if (!existing) throw new Error('Asosiy saytdagi sessiya topilmadi.');
-    await enterPanel(existing);
-  } catch (error) {
+  try { await enterPanel(await browserSession.resume()); }
+  catch {
     exit();
-    notice('Bu sessiya bilan admin panelga kirib boтАШlmadi. Administrator paroli bilan kiring.', true);
-  } finally {
-    resume.disabled = false;
-  }
+    notice('Bu sessiya bilan admin panelga kirib bo‘lmadi. Administrator paroli bilan kiring.', true);
+  } finally { resume.disabled = false; }
 });
 
 login.addEventListener('submit', async event => {
   event.preventDefault();
   const submit = login.querySelector('button');
+  if (submit.disabled || authFlow.open()) return;
   submit.disabled = true;
-  const credentials = Object.fromEntries(new FormData(login));
   try {
-    const result = await api('/api/auth/login', 'POST', credentials);
-    await enterPanel(result.token);
+    const result = await authFlow.request('login', Object.fromEntries(new FormData(login)));
+    login.reset();
+    if (result.nextAction === 'VERIFY_CHANNEL') {
+      location.assign('/app/#login');
+      return;
+    }
+    await authFlow.accept(result);
   } catch (error) {
     exit();
-    notice(error.message, true);
-  } finally {
-    submit.disabled = false;
-  }
+    notice(error.status === 401 ? 'Login yoki parol xato.' : authFlow.requestError(error), true);
+  } finally { submit.disabled = false; }
 });
-logout.addEventListener('click', () => { exit(); notice(''); });
+logout.addEventListener('click', async () => {
+  exit();
+  resume.hidden = true;
+  try { await browserSession.logout(); notice(''); }
+  catch { notice('Server sessiyasi yopilgani tasdiqlanmadi.', true); }
+});
 document.querySelectorAll('[data-view]').forEach(tab => tab.addEventListener('click', () => open(tab.dataset.view)));

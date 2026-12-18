@@ -25,10 +25,11 @@ public interface EmailJobRepository extends JpaRepository<EmailJob, String> {
 
     @Transactional
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE EmailJob j SET j.status = :newStatus, j.attempts = j.attempts + 1, j.updatedAt = :now WHERE j.id = :id AND j.status = :expectedStatus")
+    @Query("UPDATE EmailJob j SET j.status = :newStatus, j.attempts = j.attempts + 1, j.updatedAt = :now WHERE j.id = :id AND j.status = :expectedStatus AND j.attempts = :attempts AND j.nextAttemptAt <= :now")
     int claimJobAtomic(
             @Param("id") String id,
             @Param("expectedStatus") EmailJobStatus expectedStatus,
+            @Param("attempts") int attempts,
             @Param("newStatus") EmailJobStatus newStatus,
             @Param("now") LocalDateTime now
     );
@@ -64,4 +65,16 @@ public interface EmailJobRepository extends JpaRepository<EmailJob, String> {
             "AND j.status IN (com.taskcenter.model.EmailJobStatus.SENT, com.taskcenter.model.EmailJobStatus.FAILED) " +
             "AND j.templateData <> '{}'")
     int clearTerminalGmailPayloads();
+
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("""
+           UPDATE EmailJob j SET j.status=com.taskcenter.model.EmailJobStatus.PENDING,
+           j.nextAttemptAt=:next, j.lastError=:error, j.updatedAt=:now
+           WHERE j.id=:id AND j.attempts=:attempt AND j.attempts < j.maxAttempts
+             AND j.status=com.taskcenter.model.EmailJobStatus.PROCESSING
+           """)
+    int retryChallenge(@Param("id") String id, @Param("attempt") int attempt,
+                       @Param("error") String error, @Param("now") LocalDateTime now,
+                       @Param("next") LocalDateTime next);
 }

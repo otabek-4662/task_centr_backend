@@ -21,10 +21,9 @@ import java.util.Optional;
 
 public interface TaskRepository extends JpaRepository<Task, String> {
     List<Task> findByColumnIdOrderByLexoRankAsc(String columnId);
-    List<Task> findByWorkspaceIdOrderByLexoRankAsc(String workspaceId);
     List<Task> findByWorkspaceId(String workspaceId);
 
-    @EntityGraph(attributePaths = {"labels", "directions", "assignees", "checklistItems"})
+    @EntityGraph(attributePaths = "assignees")
     List<Task> findByParentIdOrderByLexoRankAsc(String parentId);
 
     @EntityGraph(attributePaths = "assignees")
@@ -48,33 +47,33 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     @Query("SELECT COUNT(t) FROM Task t JOIN BoardColumn c ON t.columnId = c.id WHERE c.isDone = false OR c.isDone IS NULL")
     long countOpenTasks();
 
-    @EntityGraph(attributePaths = {"labels", "directions", "assignees", "checklistItems", "watchers"})
+    @EntityGraph(attributePaths = "assignees")
     Optional<Task> findByPublicId(String publicId);
 
     boolean existsByPublicId(String publicId);
 
-    @EntityGraph(attributePaths = {"labels", "directions", "assignees", "checklistItems", "watchers"})
+    @EntityGraph(attributePaths = "assignees")
     @Query("SELECT t FROM Task t WHERE t.id = :id")
     Optional<Task> findByIdWithDetails(@Param("id") String id);
 
-    @EntityGraph(attributePaths = {"labels", "directions", "assignees", "checklistItems", "watchers"})
+    @EntityGraph(attributePaths = "assignees")
     @Query("SELECT t FROM Task t WHERE t.id = :id AND t.workspaceId = :workspaceId")
     Optional<Task> findByIdAndWorkspaceIdWithDetails(@Param("id") String id, @Param("workspaceId") String workspaceId);
 
     Optional<Task> findByIdAndWorkspaceId(String id, String workspaceId);
 
-    @EntityGraph(attributePaths = {"assignees", "watchers"})
+    @EntityGraph(attributePaths = "assignees")
     @Query("SELECT t FROM Task t WHERE t.id = :id")
     Optional<Task> findByIdWithAssigneesAndWatchers(@Param("id") String id);
 
     @Query("SELECT t.workspaceId FROM Task t WHERE t.id = :taskId")
     Optional<String> findWorkspaceIdById(@Param("taskId") String taskId);
 
-    @EntityGraph(attributePaths = {"labels", "assignees"})
-    @Query("SELECT DISTINCT t FROM Task t WHERE t.workspaceId = :workspaceId ORDER BY t.lexoRank ASC")
+    @EntityGraph(attributePaths = "assignees")
+    @Query("SELECT DISTINCT t FROM Task t WHERE t.workspaceId = :workspaceId ORDER BY t.lexoRank ASC, t.id ASC")
     List<Task> findByWorkspaceIdWithDetails(@Param("workspaceId") String workspaceId);
 
-    @EntityGraph(attributePaths = {"assignees"})
+    @EntityGraph(attributePaths = "assignees")
     @Query("SELECT DISTINCT t FROM Task t WHERE t.workspaceId = :workspaceId")
     List<Task> findByWorkspaceIdWithAssignees(@Param("workspaceId") String workspaceId);
 
@@ -141,19 +140,19 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     @Query("SELECT MAX(t.lexoRank) FROM Task t WHERE t.columnId = :columnId")
     String findMaxLexoRankByColumnId(@Param("columnId") String columnId);
 
-    @EntityGraph(attributePaths = {"labels", "assignees"})
+    @EntityGraph(attributePaths = "assignees")
     List<Task> findBySprintIdOrderByLexoRankAsc(String sprintId);
 
-    @EntityGraph(attributePaths = {"labels", "assignees"})
+    @EntityGraph(attributePaths = "assignees")
     List<Task> findBySprintId(String sprintId);
 
-    @Query("SELECT t.id FROM Task t WHERE t.workspaceId = :workspaceId AND t.sprintId IS NULL AND t.isArchived = false ORDER BY t.lexoRank ASC")
+    @Query("SELECT t.id FROM Task t WHERE t.workspaceId = :workspaceId AND t.sprintId IS NULL AND t.isArchived = false ORDER BY t.lexoRank ASC, t.id ASC")
     Page<String> findBacklogTaskIds(@Param("workspaceId") String workspaceId, Pageable pageable);
 
-    @Query("SELECT t FROM Task t WHERE t.workspaceId = :workspaceId AND t.sprintId IS NULL AND t.isArchived = false ORDER BY t.lexoRank ASC")
+    @Query("SELECT t FROM Task t WHERE t.workspaceId = :workspaceId AND t.sprintId IS NULL AND t.isArchived = false ORDER BY t.lexoRank ASC, t.id ASC")
     Page<Task> findBacklogTasks(@Param("workspaceId") String workspaceId, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"labels", "assignees"})
+    @EntityGraph(attributePaths = "assignees")
     List<Task> findByIdIn(List<String> ids);
 
     long countBySprintId(String sprintId);
@@ -172,7 +171,7 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     List<SprintStatsProjection> findSprintStatsByWorkspaceId(@Param("workspaceId") String workspaceId);
 
     @Query("SELECT t.columnId AS columnId, COUNT(t.id) AS taskCount " +
-           "FROM Task t WHERE t.workspaceId = :workspaceId " +
+           "FROM Task t WHERE t.workspaceId = :workspaceId AND (t.isArchived=false OR t.isArchived IS NULL) " +
            "GROUP BY t.columnId")
     List<ColumnTaskCountProjection> getWorkspaceTaskCountsByColumn(@Param("workspaceId") String workspaceId);
 

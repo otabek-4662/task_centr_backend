@@ -50,13 +50,14 @@
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 39 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 40 ta
 
 - `AdminController.java`
 - `AttachmentController.java`
 - `AuthController.java`
 - `AuthV1LegacyController.java`
 - `BoardController.java`
+- `BrowserSessionController.java`
 - `CalendarController.java`
 - `ChatController.java`
 - `ChatWebSocketController.java`
@@ -92,17 +93,20 @@
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 53 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 57 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
 - `AdminService.java`
+- `AfterCommit.java`
 - `AttachmentService.java`
+- `AuthMail.java`
 - `AuthService.java`
 - `AuthSessionService.java`
 - `BoardTasks.java`
 - `CacheInvalidationService.java`
 - `CalendarAndReportService.java`
+- `ChatFiles.java`
 - `ChatPresenceService.java`
 - `ChatService.java`
 - `ColumnService.java`
@@ -134,6 +138,7 @@
 - `TaskService.java`
 - `TelegramAccounts.java`
 - `TelegramBotService.java`
+- `TelegramFlowStore.java`
 - `TelegramLoginService.java`
 - `TelegramMessageEvent.java`
 - `TelegramNotificationService.java`
@@ -180,7 +185,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 67 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 68 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -249,3 +254,4 @@
 - `V70__trusted_devices_and_sessions.sql`
 - `V71__gmail_account_flows.sql`
 - `V72__account_retirement.sql`
+- `V73__private_uploads_and_auth_flows.sql`

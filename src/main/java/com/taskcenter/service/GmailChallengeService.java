@@ -98,7 +98,7 @@ public class GmailChallengeService {
         } else {
             jobs.save(EmailJob.builder().toEmail(key).subject(AuthMail.subject(method))
                     .templateName(TEMPLATE).templateData(id + ":" + crypto.encrypt(id, proof))
-                    .status(EmailJobStatus.PENDING).maxAttempts(1).build());
+                    .status(EmailJobStatus.PENDING).maxAttempts(3).build());
         }
         return new Result(Status.QUEUED, expires);
     }

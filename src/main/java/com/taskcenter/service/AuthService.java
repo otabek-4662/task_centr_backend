@@ -402,4 +402,18 @@ public class AuthService {
         refreshTokenRepository.deleteByUserId(user.getId());
         sessions.revokeAllAndForgetDevices(user);
     }
+
+    @Transactional
+    public String bindBrowser(String access, String refresh) {
+        if (!tokenProvider.validateToken(access)) throw new ForbiddenException("Sessiya yaroqsiz");
+        var stored = refreshTokenRepository.findByToken(refresh)
+                .orElseThrow(() -> new ForbiddenException("Sessiya yaroqsiz"));
+        if (Boolean.TRUE.equals(stored.getRevoked()) || !stored.getExpiryDate().isAfter(AppTime.nowUtc())
+                || stored.getSessionId() == null || !stored.getSessionId().equals(tokenProvider.sessionId(access))
+                || !stored.getUserId().equals(tokenProvider.getUserIdFromJWT(access))
+                || !sessions.isLive(stored.getUserId(), stored.getSessionId())) {
+            throw new ForbiddenException("Sessiya yaroqsiz");
+        }
+        return tokenProvider.browserAccess(access);
+    }
 }

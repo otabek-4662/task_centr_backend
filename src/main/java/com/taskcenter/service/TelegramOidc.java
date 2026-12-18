@@ -25,10 +25,10 @@ import java.util.Base64;
 
 @Service
 public class TelegramOidc {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TelegramOidc.class);
     private static final String ISSUER = "https://oauth.telegram.org";
     private static final SecureRandom RANDOM = new SecureRandom();
-    private final Cache<String, String> states = Caffeine.newBuilder().maximumSize(5000)
-            .expireAfterWrite(Duration.ofMinutes(5)).build();
+    private final TelegramFlowStore flows;
     private final Cache<String, Key> keys = Caffeine.newBuilder().maximumSize(16)
             .expireAfterWrite(Duration.ofMinutes(15)).build();
     private final RestTemplate http;
@@ -39,7 +39,8 @@ public class TelegramOidc {
     public TelegramOidc(RestTemplateBuilder builder,
                         @Value("${TELEGRAM_OIDC_CLIENT_ID:}") String clientId,
                         @Value("${TELEGRAM_OIDC_CLIENT_SECRET:}") String secret,
-                        @Value("${TELEGRAM_OIDC_CALLBACK_URL:}") String callback) {
+                        @Value("${TELEGRAM_OIDC_CALLBACK_URL:}") String callback, TelegramFlowStore flows) {
+        this.flows = flows;
         this.http = builder.setConnectTimeout(Duration.ofSeconds(4)).setReadTimeout(Duration.ofSeconds(5)).build();
         this.clientId = clientId;
         this.secret = secret;
@@ -52,7 +53,7 @@ public class TelegramOidc {
         requireConfiguration();
         String state = random();
         String verifier = random();
-        states.put(state, verifier);
+        flows.save("oidc:" + state, verifier);
         return new Authorization(UriComponentsBuilder.fromHttpUrl(ISSUER + "/auth")
                 .queryParam("client_id", clientId).queryParam("redirect_uri", "{callback}")
                 .queryParam("response_type", "code").queryParam("scope", "openid profile")
@@ -62,9 +63,15 @@ public class TelegramOidc {
 
     public TelegramProfile exchange(String code, String state, String browserState) {
         requireConfiguration();
-        if (state == null || !state.equals(browserState)) throw invalid();
-        String verifier = states.asMap().remove(state);
-        if (verifier == null || code == null || code.isBlank() || code.length() > 2048) throw invalid();
+        if (state == null || !state.equals(browserState)) {
+            log.warn("Telegram OIDC callback rejected: state mismatch");
+            throw invalid();
+        }
+        String verifier = flows.consumeVerifier(state);
+        if (verifier == null || code == null || code.isBlank() || code.length() > 2048) {
+            log.warn("Telegram OIDC callback rejected: {}", verifier == null ? "expired or used" : "invalid code");
+            throw invalid();
+        }
         try {
             var form = new LinkedMultiValueMap<String, String>();
             form.add("grant_type", "authorization_code");
@@ -77,7 +84,9 @@ public class TelegramOidc {
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
             JsonNode token = http.postForObject(ISSUER + "/token", new HttpEntity<>(form, headers), JsonNode.class);
             return verify(token.path("id_token").asText());
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            log.warn("Telegram OIDC exchange failed: {}", failure instanceof org.springframework.web.client.RestClientException
+                    ? "provider unavailable or rejected request" : "invalid provider response");
             throw invalid();
         }
     }

@@ -11,7 +11,8 @@ COPY src ./src
 COPY mvnw ./mvnw
 COPY .mvn ./.mvn
 RUN chmod +x mvnw
-RUN mvn package -DskipTests -B
+# Fast, isolated security checks also gate builds outside the CI-linked Blueprint.
+RUN mvn package -B -Dtest=BrowserSessionControllerTest,ChatServiceTest,WebSocketDeliveryGuardTest,TelegramOidcTest,AttachmentServiceTest,SprintServiceTest,EmailJobQueueTest,AuditRegressionTest
 
 # CDS (Class Data Sharing) uchun fat-jar ni ochamiz: CDS faqat oddiy jar lardan ishlaydi,
 # Spring Boot ning "jar ichida jar" formatidan emas. Klasslarimiz -> classes.jar, kutubxonalar -> lib/

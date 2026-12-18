@@ -13,7 +13,7 @@
 <link href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link href="/app/lunar/theme.css?v=3" rel="stylesheet">
 <link href="/app/access.css?v=1" rel="stylesheet">
-<link href="/app/home.css?v=3" rel="stylesheet">
+<link href="/app/home.css?v=4" rel="stylesheet">
 </head>
 <body>
 <svg width="0" height="0" class="sticker-symbols" aria-hidden="true" focusable="false">
@@ -37,7 +37,7 @@
 
 <!-- Public product tour. Only shown for an anonymous browser visit. -->
 <main id="home-view" class="home" hidden aria-label="Choylashamiz bosh sahifasi">
-  <iframe id="home-cinema" hidden title="Choylashamiz bilan tanishing"></iframe>
+  <iframe id="home-cinema" inert title="Choylashamiz bilan tanishing"></iframe>
   <header class="home-header">
     <div class="home-brand"><svg aria-hidden="true" width="40" height="32" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M24 34C20 26 3 34 2 13q7 6 10 2C9 2 20 8 24 1c4 7 15 1 12 14q3 4 10-2c-1 21-18 13-22 21Z"/><path d="M24 30c0-9-14-4-15-11 5 3 10-3 10 5-4-8 4-10 5-15 1 5 9 7 5 15 0-8 5-2 10-5-1 7-15 2-15 11Z" fill="currentColor" stroke="none"/></svg>Choylashamiz</div>
     <button type="button" data-action="home-auth" data-mode="login">Kirish <span aria-hidden="true">→</span></button>
@@ -960,8 +960,9 @@
 </div>
 
 <script defer src="games.js?v=14"></script>
-<script defer src="/app/auth-flow.js?v=3"></script>
-<script defer src="app.js?v=64"></script>
-<script defer src="ui-bind.js?v=62"></script>
+<script defer src="/app/browser-session.js?v=1"></script>
+<script defer src="/app/auth-flow.js?v=4"></script>
+<script defer src="app.js?v=65"></script>
+<script defer src="ui-bind.js?v=63"></script>
 </body>
 </html>

@@ -17,12 +17,13 @@ import java.util.Optional;
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
 
     @EntityGraph(attributePaths = {"sender", "replyTo"})
-    Page<ChatMessage> findByTypeOrderByCreatedAtDesc(ChatMessageType type, Pageable pageable);
+    @Query("select m from ChatMessage m where m.type = :type order by m.createdAt desc, m.id desc")
+    Page<ChatMessage> findByTypeOrderByCreatedAtDesc(@Param("type") ChatMessageType type, Pageable pageable);
 
     @EntityGraph(attributePaths = {"sender", "recipient", "replyTo"})
     @Query("SELECT m FROM ChatMessage m WHERE m.type = :type AND " +
            "((m.senderId = :user1 AND m.recipientId = :user2) OR (m.senderId = :user2 AND m.recipientId = :user1)) " +
-           "ORDER BY m.createdAt DESC")
+           "ORDER BY m.createdAt DESC, m.id DESC")
     Page<ChatMessage> findDirectMessages(
             @Param("user1") String user1,
             @Param("user2") String user2,
@@ -36,7 +37,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @EntityGraph(attributePaths = {"sender", "replyTo"})
     @Query("SELECT m FROM ChatMessage m WHERE m.type = :type AND " +
            "LOWER(m.content) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "ORDER BY m.createdAt DESC")
+           "ORDER BY m.createdAt DESC, m.id DESC")
     Page<ChatMessage> searchPublicMessages(
             @Param("query") String query,
             @Param("type") ChatMessageType type,
@@ -47,7 +48,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @Query("SELECT m FROM ChatMessage m WHERE m.type = :type AND " +
            "((m.senderId = :user1 AND m.recipientId = :user2) OR (m.senderId = :user2 AND m.recipientId = :user1)) " +
            "AND LOWER(m.content) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "ORDER BY m.createdAt DESC")
+           "ORDER BY m.createdAt DESC, m.id DESC")
     Page<ChatMessage> searchDirectMessages(
             @Param("user1") String user1,
             @Param("user2") String user2,
@@ -60,7 +61,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @Query("SELECT m FROM ChatMessage m WHERE " +
            "(m.type = 'PUBLIC' OR (m.type = 'DIRECT' AND (m.senderId = :userId OR m.recipientId = :userId))) " +
            "AND LOWER(m.content) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "ORDER BY m.createdAt DESC")
+           "ORDER BY m.createdAt DESC, m.id DESC")
     Page<ChatMessage> searchAllMessages(
             @Param("userId") String userId,
             @Param("query") String query,
@@ -85,7 +86,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @EntityGraph(attributePaths = {"sender", "recipient", "replyTo"})
     @Query("SELECT m FROM ChatMessage m WHERE m.type = 'DIRECT' " +
            "AND (m.senderId = :userId OR m.recipientId = :userId) " +
-           "ORDER BY m.createdAt DESC")
+           "ORDER BY m.createdAt DESC, m.id DESC")
     List<ChatMessage> findAllDirectMessagesForUser(@Param("userId") String userId);
 
     // DM da o'qilmagan xabarlarni hisoblash

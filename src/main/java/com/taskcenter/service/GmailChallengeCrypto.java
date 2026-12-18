@@ -78,4 +78,13 @@ public class GmailChallengeCrypto {
             throw new IllegalStateException("Gmail challenge decryption unavailable");
         }
     }
+
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationStartedEvent.class)
+    public void checkConfiguration(org.springframework.boot.context.event.ApplicationStartedEvent event) {
+        var env = event.getApplicationContext().getEnvironment();
+        if (!configuredKey.isBlank() || env.matchesProfiles("prod", "production")
+                || env.getProperty("RENDER", Boolean.class, false)) {
+            hash(UUID.randomUUID(), "startup");
+        }
+    }
 }

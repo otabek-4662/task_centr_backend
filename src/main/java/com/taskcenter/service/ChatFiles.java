@@ -1,0 +1,78 @@
+package com.taskcenter.service;
+
+import com.taskcenter.dto.FileUploadResponse;
+import com.taskcenter.exception.BadRequestException;
+import com.taskcenter.exception.ResourceNotFoundException;
+import com.taskcenter.model.ChatMessage;
+import com.taskcenter.model.MessageAttachment;
+import com.taskcenter.service.storage.FileStorageService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class ChatFiles {
+    private static final String PREFIX = "/api/files/chat-attachments/";
+    private final JdbcTemplate db;
+    private final FileStorageService storage;
+
+    @Transactional
+    public FileUploadResponse upload(MultipartFile file, String owner) {
+        String name = file.getOriginalFilename();
+        if (file.getContentType() != null && file.getContentType().length() > 100) throw invalid();
+        if (name == null || name.isBlank() || name.length() > 180 || name.matches("(?s).*[\\\\/\\p{Cntrl}?#%].*")
+                || name.toLowerCase(java.util.Locale.ROOT).endsWith(".svg")) throw invalid();
+        var saved = storage.storeFileWithThumbnail(file, "chat-attachments");
+        if (!saved.getFileUrl().startsWith(PREFIX)) throw invalid();
+        db.update("""
+                INSERT INTO chat_uploads(file_url, thumbnail_url, owner_id, file_type, file_size)
+                VALUES (?,?,?,?,?)
+                """, saved.getFileUrl(), saved.getThumbnailUrl(), owner, saved.getFileType(), file.getSize());
+        return saved;
+    }
+
+    Set<MessageAttachment> claim(String owner, ChatMessage message, List<FileUploadResponse> inputs) {
+        Set<MessageAttachment> result = new HashSet<>();
+        for (var input : inputs) {
+            if (input == null || input.getFileUrl() == null) throw invalid();
+            String url = input.getFileUrl();
+            if (db.update("""
+                    UPDATE chat_uploads SET claimed=true
+                    WHERE file_url=? AND owner_id=? AND claimed=false
+                    """, url, owner) != 1) throw invalid();
+            result.add(db.queryForObject("""
+                    SELECT thumbnail_url, file_type, file_size FROM chat_uploads WHERE file_url=?
+                    """, (rs, row) -> MessageAttachment.builder().message(message).fileUrl(url)
+                    .thumbnailUrl(rs.getString(1)).fileType(rs.getString(2)).fileSize(rs.getLong(3)).build(), url));
+        }
+        return result;
+    }
+
+    public void requireRead(String fileName, String userId) {
+        String url = PREFIX + fileName;
+        // An unattached upload belongs only to its uploader. A deleted message grants no access.
+        Boolean allowed = db.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM chat_uploads u
+                  LEFT JOIN message_attachments a ON a.file_url=u.file_url AND a.deleted_at IS NULL
+                  LEFT JOIN chat_messages m ON m.id=a.message_id AND m.deleted_at IS NULL
+                  WHERE (u.file_url=? OR u.thumbnail_url=?) AND (
+                    (u.claimed=false AND u.owner_id=?) OR
+                    (u.claimed=true AND m.sender_id=u.owner_id AND
+                      (m.type='PUBLIC' OR (m.type='DIRECT' AND (m.sender_id=? OR m.recipient_id=?)))))
+                )
+                """, Boolean.class, url, url, userId, userId, userId);
+        if (!Boolean.TRUE.equals(allowed)) throw new ResourceNotFoundException("Fayl topilmadi");
+    }
+
+    private static BadRequestException invalid() {
+        return new BadRequestException("Chat fayli yaroqsiz yoki avval biriktirilgan");
+    }
+}

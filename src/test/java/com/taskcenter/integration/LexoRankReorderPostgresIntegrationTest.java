@@ -274,4 +274,25 @@ class LexoRankReorderPostgresIntegrationTest {
         assertEquals(List.of("LX-D1", "LX-A", "LX-D2"),
                 doneTasks.stream().map(Task::getPublicId).toList());
     }
+
+    @Autowired private com.taskcenter.service.TaskDependencyService dependencies;
+    @Autowired private com.taskcenter.service.ColumnService columns;
+
+    @Test
+    void rejectsLongDependencyCycleAndIncompleteColumnOrders() {
+        var a = createTask("first", "DEP-1", "0000001100", colTodo.getId());
+        var b = createTask("second", "DEP-2", "0000001200", colTodo.getId());
+        var c = createTask("third", "DEP-3", "0000001300", colTodo.getId());
+        dependencies.addDependency(a.getId(), b.getId(), testUser);
+        dependencies.addDependency(b.getId(), c.getId(), testUser);
+        org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.BadRequestException.class,
+                () -> dependencies.addDependency(c.getId(), a.getId(), testUser));
+        for (var invalid : List.of(List.of(colTodo.getId()), List.of(colTodo.getId(), colTodo.getId()))) {
+            org.junit.jupiter.api.Assertions.assertThrows(com.taskcenter.exception.BadRequestException.class,
+                    () -> columns.reorderColumnsByIds(testWorkspace.getId(), invalid, testUser));
+        }
+        var result = columns.reorderColumnsByIds(testWorkspace.getId(),
+                List.of(colDone.getId(), colTodo.getId()), testUser);
+        org.junit.jupiter.api.Assertions.assertEquals(colDone.getId(), result.get(0).getId());
+    }
 }

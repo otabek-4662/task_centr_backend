@@ -37,13 +37,16 @@ public class ChatService {
     private final NotificationRepository notificationRepository;
     private final com.taskcenter.repository.MessageReactionRepository reactionRepository;
 
-    public ChatService(ChatMessageRepository chatMessageRepository,
+    private final ChatFiles files;
+
+    public ChatService(ChatFiles files, ChatMessageRepository chatMessageRepository,
                        MessageReadStatusRepository readStatusRepository,
                        UserRepository userRepository,
                        SimpMessagingTemplate messagingTemplate,
                        ChatPresenceService presenceService,
                        NotificationRepository notificationRepository,
                        com.taskcenter.repository.MessageReactionRepository reactionRepository) {
+        this.files = files;
         this.chatMessageRepository = chatMessageRepository;
         this.readStatusRepository = readStatusRepository;
         this.userRepository = userRepository;
@@ -73,27 +76,21 @@ public class ChatService {
                 .build();
 
         if (req.getAttachments() != null && !req.getAttachments().isEmpty()) {
-            java.util.Set<com.taskcenter.model.MessageAttachment> atts = req.getAttachments().stream().map(a -> 
-                com.taskcenter.model.MessageAttachment.builder()
-                    .message(message)
-                    .fileUrl(a.getFileUrl())
-                    .fileType(a.getFileType())
-                    .fileSize(a.getFileSize())
-                    .thumbnailUrl(a.getThumbnailUrl())
-                    .build()
-            ).collect(Collectors.toSet());
-            message.setAttachments(atts);
+            message.setAttachments(files.claim(senderId, message, req.getAttachments()));
         }
 
         if (req.getReplyToId() != null && !req.getReplyToId().isBlank()) {
             ChatMessage replyTo = getMessage(req.getReplyToId());
+            if (!sameConversation(message, replyTo)) {
+                throw new BadRequestException("Javob shu suhbatdagi xabarga tegishli bo‘lishi kerak");
+            }
             message.setReplyTo(replyTo);
         }
 
         ChatMessage saved = chatMessageRepository.save(message);
         ChatMessageDto dto = toDto(saved);
 
-        messagingTemplate.convertAndSend("/topic/public-chat", dto);
+        publish("/topic/public-chat", dto);
 
         return dto;
     }
@@ -123,28 +120,22 @@ public class ChatService {
                 .build();
 
         if (req.getAttachments() != null && !req.getAttachments().isEmpty()) {
-            java.util.Set<com.taskcenter.model.MessageAttachment> atts = req.getAttachments().stream().map(a -> 
-                com.taskcenter.model.MessageAttachment.builder()
-                    .message(message)
-                    .fileUrl(a.getFileUrl())
-                    .fileType(a.getFileType())
-                    .fileSize(a.getFileSize())
-                    .thumbnailUrl(a.getThumbnailUrl())
-                    .build()
-            ).collect(Collectors.toSet());
-            message.setAttachments(atts);
+            message.setAttachments(files.claim(senderId, message, req.getAttachments()));
         }
 
         if (req.getReplyToId() != null && !req.getReplyToId().isBlank()) {
             ChatMessage replyTo = getMessage(req.getReplyToId());
+            if (!sameConversation(message, replyTo)) {
+                throw new BadRequestException("Javob shu suhbatdagi xabarga tegishli bo‘lishi kerak");
+            }
             message.setReplyTo(replyTo);
         }
 
         ChatMessage saved = chatMessageRepository.save(message);
         ChatMessageDto dto = toDto(saved);
 
-        messagingTemplate.convertAndSendToUser(recipient.getId(), "/queue/private-chat", dto);
-        messagingTemplate.convertAndSendToUser(sender.getId(), "/queue/private-chat", dto);
+        publishToUser(recipient.getId(), "/queue/private-chat", dto);
+        publishToUser(sender.getId(), "/queue/private-chat", dto);
 
         if (!presenceService.isOnline(recipient.getUsername())) {
             Notification notification = Notification.builder()
@@ -165,7 +156,7 @@ public class ChatService {
                     .referenceId(notification.getReferenceId())
                     .createdAt(notification.getCreatedAt())
                     .build();
-            messagingTemplate.convertAndSendToUser(recipient.getId(), "/queue/notifications", notifDto);
+            publishToUser(recipient.getId(), "/queue/notifications", notifDto);
         }
 
         return dto;
@@ -192,12 +183,12 @@ public class ChatService {
         ChatEvent<ChatMessageDto> event = ChatEvent.of("MESSAGE_EDITED", dto);
 
         if (message.getType() == ChatMessageType.PUBLIC) {
-            messagingTemplate.convertAndSend("/topic/public-chat-events", event);
+            publish("/topic/public-chat-events", event);
         } else {
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     message.getSenderId(), "/queue/chat-events", event);
             if (message.getRecipientId() != null) {
-                messagingTemplate.convertAndSendToUser(
+                publishToUser(
                         message.getRecipientId(), "/queue/chat-events", event);
             }
         }
@@ -221,12 +212,12 @@ public class ChatService {
         ChatEvent<Map<String, String>> event = ChatEvent.of("MESSAGE_DELETED", deletePayload);
 
         if (message.getType() == ChatMessageType.PUBLIC) {
-            messagingTemplate.convertAndSend("/topic/public-chat-events", event);
+            publish("/topic/public-chat-events", event);
         } else {
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     message.getSenderId(), "/queue/chat-events", event);
             if (message.getRecipientId() != null) {
-                messagingTemplate.convertAndSendToUser(
+                publishToUser(
                         message.getRecipientId(), "/queue/chat-events", event);
             }
         }
@@ -308,7 +299,7 @@ public class ChatService {
                     "messageId", messageId,
                     "readBy", userId
             );
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     sender.getId(), "/queue/chat-events",
                     ChatEvent.of("MESSAGE_READ", readPayload));
         }
@@ -325,7 +316,7 @@ public class ChatService {
                     "readBy", currentUserId,
                     "conversationWith", otherUserId
             );
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     otherUser.getId(), "/queue/chat-events",
                     ChatEvent.of("ALL_MESSAGES_READ", readPayload));
         }
@@ -466,10 +457,10 @@ public class ChatService {
         ChatEvent<Map<String, String>> event = ChatEvent.of("TYPING", payload);
 
         if (isPublic) {
-            messagingTemplate.convertAndSend("/topic/typing", event);
+            publish("/topic/typing", event);
         } else if (recipientId != null) {
             User recipient = getUser(recipientId);
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     recipient.getId(), "/queue/typing", event);
         }
     }
@@ -508,12 +499,12 @@ public class ChatService {
 
         ChatEvent<ChatMessageDto> event = ChatEvent.of("MESSAGE_REACTION", dto);
         if (updated.getType() == ChatMessageType.PUBLIC) {
-            messagingTemplate.convertAndSend("/topic/public-chat-events", event);
+            publish("/topic/public-chat-events", event);
         } else {
-            messagingTemplate.convertAndSendToUser(
+            publishToUser(
                     updated.getSenderId(), "/queue/chat-events", event);
             if (updated.getRecipientId() != null) {
-                messagingTemplate.convertAndSendToUser(
+                publishToUser(
                         updated.getRecipientId(), "/queue/chat-events", event);
             }
         }
@@ -536,7 +527,7 @@ public class ChatService {
                 "username", username,
                 "online", online
         );
-        messagingTemplate.convertAndSend("/topic/presence",
+        publish("/topic/presence",
                 ChatEvent.of("PRESENCE", payload));
     }
 
@@ -586,7 +577,7 @@ public class ChatService {
             collect.accept(message.getSenderId(), message.getSender());
             collect.accept(message.getRecipientId(), message.getRecipient());
             ChatMessage reply = message.getReplyTo();
-            if (reply != null) collect.accept(reply.getSenderId(), reply.getSender());
+            if (sameConversation(message, reply)) collect.accept(reply.getSenderId(), reply.getSender());
             if (message.getReactions() != null) {
                 message.getReactions().forEach(r -> collect.accept(r.getUserId(), r.getUser()));
             }
@@ -642,7 +633,7 @@ public class ChatService {
             ).collect(Collectors.toList()));
         }
 
-        if (message.getReplyTo() != null) {
+        if (sameConversation(message, message.getReplyTo())) {
             ChatMessage reply = message.getReplyTo();
             String replyContent = reply.getContent();
             if (replyContent != null && replyContent.length() > 100) {
@@ -656,5 +647,23 @@ public class ChatService {
         }
 
         return builder.build();
+    }
+
+    private void publish(String destination, Object payload) {
+        AfterCommit.publish(() -> messagingTemplate.convertAndSend(destination, payload));
+    }
+
+    private void publishToUser(String userId, String destination, Object payload) {
+        AfterCommit.publish(() -> messagingTemplate.convertAndSendToUser(userId, destination, payload));
+    }
+
+    static boolean sameConversation(ChatMessage message, ChatMessage reply) {
+        if (reply == null || reply.getDeletedAt() != null || message.getType() != reply.getType()) return false;
+        if (message.getType() == ChatMessageType.PUBLIC) return reply.getRecipientId() == null;
+        String from = message.getSenderId();
+        String to = message.getRecipientId();
+        return message.getType() == ChatMessageType.DIRECT && from != null && to != null
+                && ((from.equals(reply.getSenderId()) && to.equals(reply.getRecipientId()))
+                 || (from.equals(reply.getRecipientId()) && to.equals(reply.getSenderId())));
     }
 }

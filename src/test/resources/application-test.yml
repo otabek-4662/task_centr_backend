@@ -41,6 +41,10 @@ ratelimit:
     enabled: false
 
 app:
+  auth:
+    cleanup-cron: "-"
+    gmail:
+      secret: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   seed:
     enabled: true
 

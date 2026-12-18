@@ -69,9 +69,6 @@
       case 'open-task-by-key':
         call('openTaskByKey', el.dataset.taskKey);
         break;
-      case 'set-dev-role':
-        call('setDevRole', el.dataset.role);
-        break;
       case 'add-telegram-account':
       case 'switch-telegram-account':
         call('changeTelegramAccount', el.dataset.action === 'add-telegram-account', el);

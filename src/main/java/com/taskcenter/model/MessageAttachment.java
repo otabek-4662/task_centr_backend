@@ -22,11 +22,11 @@ public class MessageAttachment {
     @Id
     private String id;
 
-    @Column(name = "message_id")
+    @Column(name = "message_id", insertable = false, updatable = false)
     private String messageId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "message_id", insertable = false, updatable = false)
+    @JoinColumn(name = "message_id", nullable = false)
     private ChatMessage message;
 
     @Column(name = "file_url", nullable = false)

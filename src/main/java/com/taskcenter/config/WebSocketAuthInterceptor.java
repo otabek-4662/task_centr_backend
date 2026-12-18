@@ -152,7 +152,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
     }
 
-    private String extractWorkspaceId(String destination) {
+    static String extractWorkspaceId(String destination) {
         String remainder = null;
         if (destination.startsWith(WORKSPACE_TOPIC_PREFIX)) {
             remainder = destination.substring(WORKSPACE_TOPIC_PREFIX.length());

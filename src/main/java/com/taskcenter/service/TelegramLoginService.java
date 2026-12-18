@@ -1,8 +1,6 @@
 package com.taskcenter.service;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.taskcenter.dto.AuthResponse;
 import com.taskcenter.model.User;
 import com.taskcenter.security.TelegramProfile;
@@ -12,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,8 +23,7 @@ public class TelegramLoginService {
     private final AuthService auth;
     private final WorkspaceInvitationService invitations;
     private final org.springframework.transaction.support.TransactionTemplate transactions;
-    private final Cache<UUID, Choice> choices = Caffeine.newBuilder().maximumSize(5000)
-            .expireAfterWrite(Duration.ofMinutes(5)).build();
+    private final TelegramFlowStore flows;
 
     public record Account(String id, String name, Long accountNumber) {}
     private record Choice(long telegramId, List<Account> accounts, Instant expiresAt, boolean fromBrowser, boolean created) {}
@@ -59,21 +55,21 @@ public class TelegramLoginService {
         UUID flowId = UUID.randomUUID();
         var options = users.stream().map(u -> new Account(u.getId(), u.getName(), u.getAccountNumber())).toList();
         Instant expires = AppTime.instant().plusSeconds(300);
-        choices.put(flowId, new Choice(telegramId, options, expires, fromBrowser, created));
+        flows.save("choice:" + flowId, new Choice(telegramId, options, expires, fromBrowser, created));
         return new TelegramLoginResult(null, null, null, flowId, expires, "SELECT_ACCOUNT", options, null);
     }
 
     public AuthResponse legacy(TelegramProfile profile) {
         var result = start(profile, true);
         if (result.flowId() != null) {
-            choices.invalidate(result.flowId());
+            flows.remove("choice:" + result.flowId());
             throw new ResponseStatusException(CONFLICT, "Akkauntni /api/v2/auth/telegram/mini-app orqali tanlang");
         }
         return new AuthResponse(result.token(), result.refreshToken(), result.user());
     }
 
     public List<Account> options(UUID flowId) {
-        Choice choice = flowId == null ? null : choices.getIfPresent(flowId);
+        Choice choice = flowId == null ? null : flows.read("choice:" + flowId, Choice.class);
         if (choice == null || !choice.fromBrowser() || !choice.expiresAt().isAfter(AppTime.instant())) {
             throw new ResponseStatusException(UNAUTHORIZED, "Akkaunt tanlovi yaroqsiz");
         }
@@ -91,11 +87,11 @@ public class TelegramLoginService {
     }
 
     private AuthService.LoginResult selectAccount(UUID flowId, String userId, UUID browserFlow, boolean legacy) {
-        Choice choice = choices.getIfPresent(flowId);
+        Choice choice = flows.read("choice:" + flowId, Choice.class);
         if (choice == null || !choice.expiresAt().isAfter(AppTime.instant())
                 || (choice.fromBrowser() && !flowId.equals(browserFlow))
                 || choice.accounts().stream().noneMatch(a -> a.id().equals(userId))
-                || !choices.asMap().remove(flowId, choice)) {
+                || !flows.remove("choice:" + flowId)) {
             throw new ResponseStatusException(UNAUTHORIZED, "Akkaunt tanlovi yaroqsiz");
         }
         return auth.telegramLogin(accounts.owned(choice.telegramId(), userId), choice.created(), legacy);
