@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Choylashamiz — Milliy Ish Maydoni va Vazifalar Boshqaruvi</title>
 <meta name="theme-color" content="#010815">
-<link rel="preload" as="script" href="/app/startup.js?v=2" fetchpriority="high">
-<link rel="modulepreload" href="/app/cosmic-cup.js?v=2" media="(prefers-reduced-motion: no-preference)">
+<link rel="preload" as="script" href="/app/startup.js?v=3" fetchpriority="high">
+<link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
 <link rel="preload" as="script" href="/app/auth-flow.js?v=4" data-entry>
-<link rel="preload" as="script" href="/app/ui-bind.js?v=63" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=66" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=64" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=67" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -25,7 +25,8 @@
     transition:opacity .16s;
   }
   @supports(height:100dvh){#loader.cosmos{--unit:min(100vw,54dvh)}}
-  #loader.cosmos[hidden],#loader-retry[hidden],#loader[data-painted] .launch-scene{display:none}
+  #loader.cosmos[hidden],#loader-retry[hidden]{display:none}
+  #loader[data-painted] .launch-scene{visibility:hidden}
   .boot-retry{animation:offer-retry 0s 9s both}
   @keyframes offer-retry{from{visibility:hidden}to{visibility:visible}}
   #loader canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden}
@@ -69,6 +70,18 @@
     @keyframes launch-glint{from{opacity:.12}to{opacity:1}}
   }
   @media(prefers-reduced-motion:reduce){#loader.cosmos{transition:none}}
+  @media(orientation:landscape){
+    #loader.cosmos{--unit:min(46vw,75vh,850px)}
+    @supports(height:100dvh){#loader.cosmos{--unit:min(46vw,75dvh,850px)}}
+    #loader .launch-scene{left:72%;top:calc(50% + .2391 * var(--unit));transform:translate(-50%,-50%)}
+    #loader .launch-copy{left:7%;top:50%;width:40%;transform:translateY(-50%);font-size:min(5.65vw,11vh,105px)}
+  }
+  @media(orientation:portrait){
+    #loader.cosmos{--unit:min(91vw,42vh,482px)}
+    @supports(height:100dvh){#loader.cosmos{--unit:min(91vw,42dvh,482px)}}
+    #loader .launch-scene{top:calc(31.5% + .2391 * var(--unit));transform:translateY(-50%)}
+    #loader .launch-copy{top:calc(31.5% + .43 * var(--unit));font-size:calc(.134 * var(--unit))}
+  }
 </style>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link id="workspace-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -77,7 +90,7 @@
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/access.css?v=1" rel="stylesheet">
-<link data-entry-style media="print" href="/app/home.css?v=4" rel="stylesheet">
+<link data-entry-style media="print" href="/app/home.css?v=5" rel="stylesheet">
 </head>
 <body>
 <div id="loader" class="cosmos">
@@ -91,7 +104,7 @@
     <noscript>JavaScript’ni yoqing.</noscript>
   </div>
 </div>
-<script async src="/app/startup.js?v=2"></script>
+<script async src="/app/startup.js?v=3"></script>
 <svg width="0" height="0" class="sticker-symbols" aria-hidden="true" focusable="false">
   <symbol id="sticker-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18"/></g></symbol>
   <symbol id="sticker-add" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
@@ -101,82 +114,65 @@
   <symbol id="sticker-done" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></g></symbol>
 </svg>
 
-<!-- Public product tour. Only shown for an anonymous browser visit. -->
-<main id="home-view" class="home" hidden aria-label="Choylashamiz bosh sahifasi">
-  <iframe id="home-cinema" inert title="Choylashamiz bilan tanishing"></iframe>
-  <header class="home-header">
-    <div class="home-brand"><svg aria-hidden="true" width="40" height="32" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M24 34C20 26 3 34 2 13q7 6 10 2C9 2 20 8 24 1c4 7 15 1 12 14q3 4 10-2c-1 21-18 13-22 21Z"/><path d="M24 30c0-9-14-4-15-11 5 3 10-3 10 5-4-8 4-10 5-15 1 5 9 7 5 15 0-8 5-2 10-5-1 7-15 2-15 11Z" fill="currentColor" stroke="none"/></svg>Choylashamiz</div>
-    <button type="button" data-action="home-auth" data-mode="login">Kirish <span aria-hidden="true">→</span></button>
-  </header>
-  <div class="home-stage">
-    <div class="home-art" aria-hidden="true">
-      <div class="home-dawn">
-        <svg viewBox="128 0 384 210" focusable="false">
-          <defs>
-            <g id="home-cotton">
-              <path fill="#ffd391" d="M0 -13l9 7 -1 5 10 -4 -2 10 -10 4 -6 5 -6 -5 -10 -4 -2 -10 10 4 -1 -5Z"/>
-              <path fill="#f5f1d7" d="M0 -11l7 6 -2 8 -5 6 -5 -6 -2 -8Z"/>
-              <path fill="#c9f3f4" d="M-16 -3l9 5 5 8 -12 -6ZM16 -3l-9 5 -5 8 12 -6Z"/>
-              <path fill="#9ad3e2" d="M0 -7l4 4 -4 9 -4 -9Z"/>
-            </g>
-          </defs>
-          <g transform="translate(404 177) scale(1.32)">
-            <use href="#home-cotton" transform="translate(-35 -37) scale(.64)"/>
-            <use href="#home-cotton" transform="translate(0 -32)"/>
-            <use href="#home-cotton" transform="translate(35 -37) scale(.64)"/>
-          </g>
-          <g class="home-steam" stroke="#fff" fill="none" stroke-width="2.4">
-            <path d="M390 80v-5h3v-5h-4v-6h3"/>
-            <path d="M401 79v-6h4v-7h-5v-6h4v-6"/>
-            <path d="M414 80v-5h3v-5h-4v-6h3"/>
-          </g>
-        </svg>
+<!-- Public tour. Native controls remain usable even if the 3D module is unavailable. -->
+<main id="home-view" class="home" data-step="0" hidden aria-label="Choylashamiz bosh sahifasi" tabindex="0">
+  <div class="home-pin">
+    <div id="home-cinema" aria-hidden="true"></div>
+    <header class="home-header">
+      <button type="button" data-action="home-step" data-step="0" class="home-brand">
+        <svg viewBox="-20 -20 40 40" width="28" height="28" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 16C-4 6-18 11-19-7Q-12-1-10-4Q-9-9 0-17Q9-9 10-4Q12-1 19-7C18 11 4 6 0 16ZM0 10C7 1 9 4 8-2Q3 0 0-9Q-3 0-8-2C-9 4-7 1 0 10ZM0-3 3 1 0 5-3 1Z"/></svg>Choylashamiz
+      </button>
+      <button class="home-signin" type="button" data-action="home-auth" data-mode="login" aria-haspopup="dialog">Kirish <b aria-hidden="true" data-dir="diagonal"></b></button>
+    </header>
+    <div class="home-center">
+      <div class="home-illustration" aria-hidden="true"><div class="home-poster"></div></div>
+      <div class="home-copy">
+        <div class="home-label" aria-hidden="true"><span>✦</span><small>Jamoa uchun ish maydoni</small></div>
+        <div class="home-text" aria-live="polite" aria-atomic="true">
+          <h1><span>Bir piyola</span> <i>choy ustida.</i></h1>
+          <p>Jamoa bilan ishni rejalang,<br> taqsimlang va natijani kuzating.</p>
+        </div>
+        <div class="home-actions">
+          <button type="button" data-action="home-auth" data-mode="register" aria-haspopup="dialog" class="home-primary"><span>Ro‘yxatdan o‘tish</span><b aria-hidden="true" data-dir="right"></b></button>
+          <button type="button" data-action="home-step" data-step="1" class="home-secondary"><span>Qanday ishlaydi?</span> <b aria-hidden="true" data-dir="down"></b></button>
+        </div>
       </div>
     </div>
-    <div class="home-story" tabindex="0" role="region" aria-label="Vazifa bosqichlari">
-      <section>
-        <div class="home-copy">
-          <p class="home-label">Jamoa uchun ish maydoni</p>
-          <h1>Bir piyola<br>choy ustida<span>.</span></h1>
-          <p>Vazifalarni jamoangiz bilan taqsimlang, muddat belgilang va natijani brauzer yoki Telegram’da kuzating.</p>
-          <div class="home-actions">
-            <button type="button" data-action="home-auth" data-mode="register">Ro‘yxatdan o‘tish <span aria-hidden="true">→</span></button>
-            <button type="button" data-action="home-step" data-step="1">Qanday ishlaydi? <span aria-hidden="true">↓</span></button>
-          </div>
-        </div>
-      </section>
-      <section>
-        <div class="home-copy">
-          <p class="home-label">Reja</p>
-          <h2>Juma kungi<br>taqdimot<span>.</span></h2>
-          <p>Yig‘ilishda kelishib oldingiz. Doskada «Taqdimot tayyorlash» vazifasini oching, Dilnozani mas’ul qilib, muddatni payshanbaga belgilang.</p>
-        </div>
-      </section>
-      <section>
-        <div class="home-copy">
-          <p class="home-label">Jarayonda</p>
-          <h2>Fikrlar bir<br>joyda<span>.</span></h2>
-          <p>Dilnoza slaydlarni vazifaga biriktiradi. Hamkasbi Telegram Mini App’da faylni ochib, izohda yangi raqamlarni qoldiradi.</p>
-        </div>
-      </section>
-      <section>
-        <div class="home-copy">
-          <p class="home-label">Tayyor</p>
-          <h2>Slaydlar<br>tasdiqlandi<span>.</span></h2>
-          <p>Dilnoza vazifani «Tayyor» ustuniga o‘tkazadi. Juma kuni jamoa oxirgi faylni o‘sha vazifadan topadi.</p>
-          <div class="home-actions">
-            <button type="button" data-action="home-auth" data-mode="register">Ro‘yxatdan o‘tish <span aria-hidden="true">→</span></button>
-          </div>
-        </div>
-      </section>
-    </div>
+    <footer class="home-footer">
+      <nav class="home-track" aria-label="Tanishuv">
+        <button type="button" data-action="home-step" data-step="0" aria-current="step">Bosh sahifa</button>
+        <button type="button" data-action="home-step" data-step="1">Reja</button>
+        <button type="button" data-action="home-step" data-step="2">Jarayon</button>
+        <button type="button" data-action="home-step" data-step="3">Natija</button>
+      </nav>
+      <button type="button" class="home-pause" data-action="home-pause" aria-label="Animatsiyani to‘xtatish">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="currentColor" d="M12 11h2.6v10H12zm5.4 0H20v10h-2.6z"/>
+          <path fill="currentColor" d="M13 10l9 6-9 6z"/>
+        </svg>
+      </button>
+    </footer>
   </div>
-  <nav class="home-track" aria-label="Tanishuv">
-    <button type="button" data-action="home-step" data-step="0" aria-current="step">Bosh sahifa</button>
-    <span></span><button type="button" data-action="home-step" data-step="1">Reja</button>
-    <span></span><button type="button" data-action="home-step" data-step="2">Jarayonda</button>
-    <span></span><button type="button" data-action="home-step" data-step="3">Tayyor</button>
-  </nav>
+  <div class="home-pages" aria-hidden="true"><div></div><div></div><div></div><div></div></div>
+  <dialog class="home-methods" aria-labelledby="method-title" aria-describedby="method-hint">
+    <button type="button" class="method-close" aria-label="Yopish" data-action="home-close">
+      <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6 18 18M6 18 18 6"/></svg>
+    </button>
+    <div class="method-crest" aria-hidden="true"><svg viewBox="-20 -20 40 40" width="28" height="28" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 16C-4 6-18 11-19-7Q-12-1-10-4Q-9-9 0-17Q9-9 10-4Q12-1 19-7C18 11 4 6 0 16ZM0 10C7 1 9 4 8-2Q3 0 0-9Q-3 0-8-2C-9 4-7 1 0 10ZM0-3 3 1 0 5-3 1Z"/></svg></div>
+    <h2 id="method-title">Hisobga kirish</h2>
+    <p id="method-hint">Kirish usulini tanlang</p>
+    <button class="method-option" data-action="home-method" data-method="password" type="button" autofocus>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/>
+      </svg>Login va parol<b data-dir="right" aria-hidden="true"></b>
+    </button>
+    <button class="method-option" data-action="home-method" data-method="gmail" type="button">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linejoin="round"><path stroke="#3876d6" d="M3 20V6"/><path stroke="#268455" d="M21 20V6"/><path stroke="#db4036" d="m3 6 9 7 9-7"/><path stroke="#efa828" d="M21 6v4.5"/><path stroke="#b62924" d="M3 6v4.5"/></svg>Gmail orqali<b data-dir="right" aria-hidden="true"></b>
+    </button>
+    <a class="method-option" href="/api/v2/auth/telegram/authorize">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#229ED9"/><path fill="white" d="M5 11.6 18 6.3q1-.3.8 1l-2 10.1q-.3 1.1-1.4.4l-4.3-3.1q-.8-.6.1-1.4l4-3.8q.5-.7-.4-.2L9.4 13q-.6.5-1.5.3l-2.8-.9q-1-.4-.1-.8"/></svg>Telegram orqali<b data-dir="diagonal" aria-hidden="true"></b>
+    </a>
+  </dialog>
 </main>
 
 <!-- Public sign-in and registration -->

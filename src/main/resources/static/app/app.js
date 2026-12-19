@@ -667,110 +667,336 @@ function hideLoader() {
   window.cupLoader.finish();
 }
 
-// The story scrolls inside the public view. The workspace keeps its own scroll
-// and history (including the task sheet) when a session opens.
+// The public tour uses its own native scroll area. Workspace scroll, auth deep
+// links and task sheet history never drive the animation.
 const home = document.getElementById('home-view');
-const story = home.querySelector('.home-story');
-const chapters = [...story.querySelectorAll('section')];
-const stops = [...home.querySelectorAll('.home-track button')];
-const rails = home.querySelectorAll('.home-track span');
-const dawn = home.querySelector('.home-dawn');
-const flowers = dawn.querySelectorAll('use');
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let homeFrame = 0;
-let homeTrigger;
-const homeCinema = document.getElementById('home-cinema');
 const homeBack = document.querySelector('.entry-home');
-
-function updateHomeStory() {
-  homeFrame = 0;
-  if (home.hidden) return;
-  // Use actual chapter offsets, including wrapped copy and enlarged text.
-  const offsets = chapters.map(section => section.offsetTop);
-  const y = story.scrollTop;
-  let progress = 0;
-  for (let i = 1; i < offsets.length; i++) {
-    progress += Math.min(1, Math.max(0, (y - offsets[i - 1]) / (offsets[i] - offsets[i - 1])));
+let homeTrigger;
+const homeTour = (() => {
+  const host = home.querySelector('#home-cinema');
+  const art = home.querySelector('.home-illustration');
+  const poster = home.querySelector('.home-poster');
+  const chapters = [...home.querySelectorAll('.home-track button')];
+  const title = home.querySelector('.home-text h1');
+  const label = home.querySelector('.home-label span');
+  const description = home.querySelector('.home-text p');
+  const main = home.querySelector('.home-primary');
+  const alt = home.querySelector('.home-secondary');
+  const pause = home.querySelector('.home-pause');
+  const media = matchMedia('(prefers-reduced-motion: reduce)');
+  const slides = [
+    ['✦', 'Bir piyola', 'choy ustida.', 'Jamoa bilan ishni rejalang,', 'taqsimlang va natijani kuzating.'],
+    [
+      '01  /  REJA',
+      'Bir maqsad,',
+      'uch vazifa.',
+      'Juma kungi taqdimot uchun',
+      'har bir vazifaga mas’ul belgilang.',
+    ],
+    [
+      '02  /  JARAYON',
+      'Kim nima',
+      'qilyapti?',
+      'Reja va slaydlar tayyor. Madina',
+      'taqdimotga tayyorlanyapti.',
+    ],
+    [
+      '03  /  NATIJA',
+      'Taqdimot',
+      'tayyor.',
+      'Jamoa uchala vazifani ham bajardi.',
+      'Endi navbat sizning jamoangizga.',
+    ],
+  ];
+  let paused,
+    current = -1,
+    frame = 0,
+    last = 0,
+    progress = 0,
+    target = 0,
+    scene,
+    handoff,
+    anchor,
+    time = 0,
+    phase = 1,
+    loading = false;
+  const pointer = { x: 0, y: 0 };
+  const sceneVisible = () => !home.hidden && !document.hidden && !home.querySelector('dialog[open]');
+  function action(button, text, arrow, step) {
+    const moves = typeof step === 'number';
+    button.dataset.action = moves ? 'home-step' : 'home-auth';
+    if (moves) button.removeAttribute('aria-haspopup');
+    else button.setAttribute('aria-haspopup', 'dialog');
+    delete button.dataset.step;
+    delete button.dataset.mode;
+    button.dataset[moves ? 'step' : 'mode'] = step;
+    button.querySelector('span').textContent = text;
+    button.querySelector('b').dataset.dir = arrow;
   }
-  const active = Math.round(progress);
-  const still = reduceMotion.matches || home.classList.contains('home-still');
-  const sunrise = still ? Math.min(active, 1) : Math.min(1, Math.max(0, (progress - .2) / .6));
-  dawn.style.opacity = sunrise;
-  rails.forEach((rail, i) => {
-    rail.style.setProperty('--progress', Math.max(0, Math.min(1, progress - i)));
+  function chapter(index) {
+    if (index === current) return;
+    const [eyebrow, line1, line2, body1, body2] = slides[index];
+    home.dataset.step = String(index);
+    label.textContent = eyebrow;
+    title.querySelector('span').textContent = line1;
+    title.querySelector('i').textContent = line2;
+    description.replaceChildren(body1, document.createElement('br'), body2);
+    if (index === 0 || index === 3) {
+      action(main, 'Ro‘yxatdan o‘tish', 'right', 'register');
+      if (index === 0) action(alt, 'Qanday ishlaydi?', 'down', 1);
+      else action(alt, 'Boshidan', 'up', 0);
+    } else {
+      action(main, index === 1 ? 'Jarayonni ko‘rish' : 'Natijani ko‘rish', 'down', index + 1);
+      action(alt, 'Kirish', 'diagonal', 'login');
+    }
+    if (!paused && current !== -1) {
+      home.querySelector('.home-text').animate?.(
+        [
+          { opacity: 0.32, transform: 'translateY(5px)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 210, easing: 'ease-out' },
+      );
+    }
+    current = index;
+    chapters.forEach((button, i) => {
+      if (i === index) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    });
+  }
+  function queue() {
+    if (!frame && sceneVisible()) frame = requestAnimationFrame(tick);
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    pointer.x = pointer.y = 0;
+  }
+  function fallback() {
+    scene = null;
+    host.replaceChildren();
+    host.classList.remove('painted');
+    handoff = null;
+    poster.classList.add('complete');
+  }
+  function tick(now) {
+    frame = 0;
+    if (!sceneVisible()) return;
+    const elapsed = last ? now - last : 33;
+    if (elapsed < 32 && !paused) {
+      queue();
+      return;
+    }
+    const dt = Math.min(0.09, elapsed / 1000);
+    last = now;
+    const before = progress;
+    progress = paused ? Math.round(target) : progress + (target - progress) * (1 - Math.exp(-dt * 16));
+    if (Math.abs(progress - target) < 0.0005) progress = target;
+    chapter(Math.round(progress));
+    if (before !== progress || !chapters[0].style.length) {
+      chapters.forEach((button, i) => {
+        const fill = i === 3 ? Math.max(0, 1 - (3 - progress) * 3) : Math.min(1, Math.max(0, progress - i));
+        button.style.setProperty('--fill', fill);
+      });
+    }
+    // Finish the cup from the loader's real position even on a slow
+    // timeline download. Navigation never waits for the animation.
+    if (!paused) time += dt;
+    phase = paused || progress > 0.005 ? 1 : Math.min(1, phase + dt * 0.68);
+    try {
+      if (scene)
+        scene(time, phase, anchor, progress, paused ? 1 : 1 - Math.exp(-dt * 6), paused ? null : pointer);
+      else if (handoff?.draw) handoff.draw(time, phase, anchor);
+      else if (handoff) poster.style.setProperty('--mask-position', handoff.maskPosition(phase));
+      if (scene || handoff?.draw) host.classList.add('painted');
+    } catch {
+      fallback();
+    }
+    if (!paused && (scene || handoff?.draw || phase < 1 || progress !== target)) queue();
+  }
+  function readScroll() {
+    if (home.hidden) return;
+    const range = Math.max(1, home.scrollHeight - home.clientHeight);
+    target = Math.max(0, Math.min(3, (3 * home.scrollTop) / range));
+    queue();
+  }
+  function resize() {
+    if (home.hidden) return;
+    const bounds = art.getBoundingClientRect(),
+      root = host.getBoundingClientRect();
+    anchor = {
+      size: bounds.width,
+      x: bounds.left + bounds.width / 2 - root.left,
+      y: bounds.top + bounds.height / 2 - root.top,
+    };
+    readScroll();
+  }
+  function go(i) {
+    if (home.hidden || !chapters[i]) return;
+    home.scrollTo({
+      top: ((home.scrollHeight - home.clientHeight) * i) / 3,
+      behavior: paused ? 'instant' : 'smooth',
+    });
+  }
+  function setPause(value) {
+    paused = value;
+    if (paused) home.classList.remove('home-intro');
+    home.classList.toggle('home-still', paused);
+    pause.setAttribute('aria-label', paused ? 'Animatsiyani davom ettirish' : 'Animatsiyani to‘xtatish');
+    last = 0;
+    queue();
+  }
+  const preferredStill = () =>
+    media.matches || readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1';
+  media.addEventListener('change', () => setPause(preferredStill()));
+  document.addEventListener('visibilitychange', () => (sceneVisible() ? queue() : stop()));
+  home.addEventListener('scroll', readScroll, { passive: true });
+  home.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerType !== 'mouse' || paused || !scene || innerWidth < 920 || innerHeight > innerWidth)
+        return;
+      pointer.x = (2 * event.clientX) / innerWidth - 1;
+      pointer.y = (2 * event.clientY) / innerHeight - 1;
+    },
+    { passive: true },
+  );
+  home.addEventListener('pointerleave', () => {
+    pointer.x = pointer.y = 0;
   });
-  if (stops[active].hasAttribute('aria-current')) return;
-  home.toggleAttribute('data-day', active > 0);
-  stops.forEach((stop, i) => {
-    if (active === i) stop.setAttribute('aria-current', 'step');
-    else stop.removeAttribute('aria-current');
+  home.addEventListener('keydown', (event) => {
+    if (!sceneVisible() || event.altKey || event.metaKey || event.ctrlKey) return;
+    const destination = {
+      ArrowUp: current - 1,
+      ArrowDown: current + 1,
+      PageUp: current - 1,
+      PageDown: current + 1,
+      Home: 0,
+      End: 3,
+    }[event.key];
+    if (!Number.isInteger(destination)) return;
+    event.preventDefault();
+    go(Math.max(0, Math.min(3, destination)));
   });
-  flowers.forEach((flower, i) => flower.classList.toggle('lit', i < active));
-}
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(resize);
+    observer.observe(art);
+    observer.observe(host);
+  } else window.addEventListener('resize', resize);
 
-function queueHomeFrame() {
-  if (!home.hidden && !homeFrame) homeFrame = requestAnimationFrame(updateHomeStory);
-}
-
-story.addEventListener('scroll', queueHomeFrame, {passive:true});
-if (window.ResizeObserver) new ResizeObserver(queueHomeFrame).observe(story);
-else window.addEventListener('resize', queueHomeFrame);
-reduceMotion.addEventListener('change', queueHomeFrame);
+  async function mount() {
+    if (scene || loading) return;
+    loading = true;
+    try {
+      const { createScene } = await import('/app/home-orbit.js?v=1');
+      if (home.hidden) return;
+      scene = createScene(host, document.querySelector('#loader .launch-china'), handoff?.draw);
+      handoff = null;
+      queue();
+      document.fonts.ready.then(queue);
+    } catch {
+      fallback();
+    } finally {
+      loading = false;
+    }
+  }
+  function show() {
+    if (paused === undefined) {
+      setPause(preferredStill());
+      if (!paused) {
+        home.classList.add('home-intro');
+        setTimeout(() => home.classList.remove('home-intro'), 850);
+      }
+    }
+    if (!poster.children.length) {
+      const sky = document.querySelector('#loader .launch-sky').cloneNode(false);
+      const still = document.querySelector('#loader .launch-china').cloneNode(false);
+      still.removeAttribute('style');
+      poster.append(sky, still);
+    }
+    const transfer = window.cupLoader.take(host);
+    if (transfer) {
+      handoff = transfer;
+      time = transfer.time;
+      phase = transfer.phase;
+      poster.style.setProperty('--mask-position', transfer.maskPosition(phase));
+    }
+    resize();
+    mount();
+  }
+  function destroy() {
+    home.hidden = true;
+    stop();
+    fallback();
+  }
+  return { show, stop, queue, go, destroy, toggle: () => setPause(!paused) };
+})();
 
 function goHomeStep(index) {
-  if (home.hidden || !chapters[index]) return;
-  const still = reduceMotion.matches || home.classList.contains('home-still');
-  story.scrollTo({top: chapters[index].offsetTop, behavior: still ? 'instant' : 'smooth'});
+  homeTour.go(index);
 }
 
 function showHome() {
-  hideLoader();
   entry.style.display = 'none';
   loginForm.reset();
   setPasswordVisible(false);
   [loginName, loginPassword, invitation].forEach(clearEntryError);
   document.title = 'Choylashamiz — Jamoa uchun ish maydoni';
-  home.classList.toggle('home-still', readPreference('tc_anim_disabled') === '1' || readPreference('tc_auth_reduced') === '1');
   home.hidden = false;
-  updateHomeStory();
-  if (!homeCinema.hasAttribute('src')) {
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!home.hidden && !homeCinema.hasAttribute('src')) homeCinema.src = '/app/home-cinema.html?v=2';
-    }));
-  }
-  else homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-show'}, location.origin);
+  homeTour.show();
 }
+
+const homeMethods = home.querySelector('.home-methods');
+function showHomeMethods(mode, trigger) {
+  if (home.hidden || homeMethods.open || !['login', 'register'].includes(mode)) return;
+  if (!homeMethods.showModal) return openHomeAuth(mode, trigger);
+  homeTrigger = trigger;
+  homeMethods.dataset.mode = mode;
+  const register = mode === 'register';
+  homeMethods.querySelector('#method-title').textContent = register ? 'Ro‘yxatdan o‘tish' : 'Hisobga kirish';
+  homeMethods.querySelector('#method-hint').textContent = register
+    ? 'Ro‘yxatdan o‘tish usulini tanlang'
+    : 'Kirish usulini tanlang';
+  homeTour.stop();
+  homeMethods.showModal();
+}
+function selectHomeMethod(method) {
+  if (!homeMethods.open || !['password', 'gmail'].includes(method)) return;
+  homeMethods.close();
+  openHomeAuth(homeMethods.dataset.mode, homeTrigger);
+  if (method === 'gmail') authFlow.action('gmail');
+}
+homeMethods.addEventListener('close', () => {
+  if (home.hidden) return;
+  homeTrigger?.focus({ preventScroll: true });
+  homeTour.queue();
+});
+homeMethods.addEventListener('click', (event) => {
+  if (event.target !== homeMethods) return;
+  const bounds = homeMethods.getBoundingClientRect();
+  if (
+    event.clientX < bounds.left ||
+    event.clientX > bounds.right ||
+    event.clientY < bounds.top ||
+    event.clientY > bounds.bottom
+  )
+    homeMethods.close();
+});
 
 function openHomeAuth(mode, trigger) {
   if (mode !== 'login' && mode !== 'register') return showHome();
   if (trigger) {
     homeTrigger = trigger;
-    history.pushState({tcEntry:mode}, '');
+    history.pushState({ tcEntry: mode }, '');
   }
+  homeTour.stop();
   home.hidden = true;
-  homeCinema.contentWindow?.postMessage({type:'choylashamiz-home-hide'}, location.origin);
   homeBack.hidden = false;
   authMode = mode;
   showAuthScreen();
   entry.scrollTop = 0;
-  entryTitle.focus({preventScroll:true});
+  entryTitle.focus({ preventScroll: true });
 }
-
-window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== homeCinema.contentWindow || home.hidden) return;
-  if (event.data?.type === 'choylashamiz-home-ready') {
-    const transferFocus = home.contains(document.activeElement);
-    homeCinema.inert = false;
-    homeCinema.classList.add('painted');
-    if (transferFocus) homeCinema.focus({preventScroll:true});
-    return;
-  }
-  if (event.data?.type !== 'choylashamiz-home-auth') return;
-  const step = event.data.step;
-  if (!['login', 'register', 'gmail', 'register-gmail'].includes(step)) return;
-  openHomeAuth(step.startsWith('register') ? 'register' : 'login', homeCinema);
-  if (step.endsWith('gmail')) authFlow.action('gmail');
-});
 
 window.addEventListener('popstate', event => {
   if (token || isTma || loginBusy || authFlow.open()) return;
@@ -779,7 +1005,7 @@ window.addEventListener('popstate', event => {
   } else if (!homeBack.hidden && entry.style.display !== 'none') {
     showHome();
     const fallback = home.querySelector('[data-mode="login"]');
-    (homeCinema.inert ? homeTrigger || fallback : homeCinema).focus({preventScroll:true});
+    (homeTrigger || fallback).focus({preventScroll:true});
   }
 });
 
@@ -841,6 +1067,7 @@ function displayEntry(visible) {
   for (const id of ['app-shell', 'bottom-sheet']) document.getElementById(id).inert = visible;
   if (!visible) {
     if (history.state?.tcEntry) history.replaceState(null, '');
+    homeTour.destroy();
     homeBack.hidden = true;
     homeTrigger = null;
     document.getElementById('workspace-fonts').media = 'all';

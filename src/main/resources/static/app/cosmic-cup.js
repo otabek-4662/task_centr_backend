@@ -1,5 +1,5 @@
 'use strict';
-export function createCup(loader) {
+export function createCup(loader, porcelain = loader.querySelector('.launch-china')) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   loader.prepend(canvas);
@@ -353,17 +353,44 @@ void main(){
     c.fill();
     c.restore();
   }
-  function resize() {
+  // A faint celestial dial frames the wider composition. Cache it with the
+  // sky on resize so the tick marks cost nothing in the animation loop.
+  function dial(c) {
+    c.save();
+    c.translate(X, baseY);
+    c.lineWidth = Math.max(0.7, D * 0.0011);
+    for (const [radius, color] of [
+      [0.502, '#ffd79938'],
+      [0.531, '#81baff22'],
+    ]) {
+      c.strokeStyle = color;
+      c.beginPath();
+      c.arc(0, 0, D * radius, 0, tau);
+      c.stroke();
+    }
+    for (let i = 0; i < 144; i++) {
+      c.rotate(tau / 144);
+      const major = i % 12 === 0;
+      c.strokeStyle = major ? '#f6cf8aab' : '#b6d5ff45';
+      c.beginPath();
+      c.moveTo(0, D * 0.509);
+      c.lineTo(0, D * (major ? 0.531 : 0.515));
+      c.stroke();
+      if (i % 36 === 0) glint(c, 0, D * 0.531, D * 0.016);
+    }
+    c.restore();
+  }
+  function resize(anchor) {
     const rect = canvas.getBoundingClientRect(),
       ratio = Math.min(2, devicePixelRatio, Math.sqrt(1150000 / (rect.width * rect.height)));
     sky.width = canvas.width = w = Math.round(rect.width * ratio);
     sky.height = canvas.height = h = Math.round(rect.height * ratio);
-    D = Math.min(w, h * 0.54);
+    D = anchor ? anchor.size * ratio : Math.min(w, h * 0.54);
     R = D * 0.382;
     pot.width = Math.ceil((2 * R) / 0.83);
     pot.height = Math.ceil((2 * R) / 1.073);
-    X = w * 0.5;
-    baseY = h / 2 - 0.26 * D;
+    X = anchor ? anchor.x * ratio : w * 0.5;
+    baseY = anchor ? anchor.y * ratio : h / 2 - 0.26 * D;
     let c = sky.getContext('2d');
     c.fillStyle = '#010815';
     c.fillRect(0, 0, w, h);
@@ -398,6 +425,7 @@ void main(){
       c.fillRect(x, y, 0.3 + D * 0.00185 * s, 0.3 + D * 0.00185 * s);
     }
     c.globalAlpha = 1;
+    if (X > w * 0.6 && rect.width >= 920) dial(c);
   }
   function traceOrbit(t, front, shine) {
     let theta = (t * tau) / 4 + 2.74;
@@ -438,7 +466,7 @@ void main(){
   // The inline texture was rendered by this shader at the opening pose. Reuse
   // it with the same moving edge and projected particles when WebGL is unavailable.
   const openingPose = 1.55;
-  const porcelain = loader.querySelector('.launch-china');
+
   // Keep the glint on the ceramic, including the upper and lower rims.
   const glaze = layer();
   function paintPorcelain(edge, t) {
@@ -473,13 +501,13 @@ void main(){
     c.restore();
     ctx.drawImage(glaze, X - glaze.width / 2, Y - glaze.height / 2);
   }
-  function paint(t, f) {
+  function paint(t, f, scroll, dissolve, tilt) {
     const p = (t * tau) / 8;
 
     const pose = render ? p : (openingPose * tau) / 8;
     const edge = mix(-1.36, 1.36, f),
-      A = -0.23 * Math.sin(pose + 0.5) + 0.035,
-      B = 0.261 + 0.063 * Math.cos(pose + 0.4),
+      A = (render ? tilt?.x || 0 : 0) + dissolve * 1.44 - 0.23 * Math.sin(pose + 0.5) + 0.035,
+      B = (render ? tilt?.y || 0 : 0) + dissolve * 0.37 + 0.261 + 0.063 * Math.cos(pose + 0.4),
       C = 0.163 + 0.068 * Math.cos(pose - 0.95);
     const ca = Math.cos(A),
       sa = Math.sin(A),
@@ -500,12 +528,13 @@ void main(){
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.drawImage(sky, 0, 0);
+    const drift = X > w * 0.6 ? 0 : scroll * D * 0.05;
+    ctx.drawImage(sky, 0, -drift, w, h + drift);
     ctx.globalCompositeOperation = 'lighter';
     for (let [x, y, s, phase] of starList) {
       let m = 0.5 + 0.5 * Math.cos(phase + 2 * p);
       let size = (0.002 + 0.012 * s * s) * (0.22 + 0.78 * m);
-      if (y > 0.59 && y < 0.78) size *= 0.18;
+      if (X > w * 0.6 ? x < 0.48 && y > 0.18 && y < 0.8 : y > 0.59 && y < 0.78) size *= 0.18;
       glint(
         ctx,
         x * w + D * 0.006 * Math.sin(phase + p),
@@ -516,81 +545,130 @@ void main(){
     }
     glint(ctx, X + D * 0.226, baseY - D * 0.51, D * (0.014 + 0.01 * Math.cos(p * 2)), true);
     glint(ctx, X - D * 0.313, baseY - D * 0.322, D * (0.012 + 0.008 * Math.sin(p * 2)), false);
-    traceOrbit(t, false, 0.94);
-    glow(ctx, X, Y, D * 0.48, '26,102,247', 0.16);
-    ctx.globalCompositeOperation = 'source-over';
-    if (render) {
-      render(t, A, B, C, edge);
-      ctx.drawImage(pot, X - pot.width * 0.5, Y - pot.height * 0.5);
-    } else paintPorcelain(edge, t);
-    ctx.globalCompositeOperation = 'lighter';
-    let points = mesh.map(([x, y, z, r]) => [...project(x, y, z), r]);
-    for (let i = 0; i < points.length; i++) {
-      let [x, y, k, d, a] = points[i];
-      if (d < 0.04) continue;
-      let visibility =
-        smooth(edge - 0.12, edge + 0.09, k) * (0.27 + 0.73 * (1 - smooth(edge + 0.14, edge + 0.83, k)));
-      if (visibility < 0.02) continue;
-      ctx.globalAlpha = visibility;
-      for (let j of [i % 21 ? i - 1 : -1, i - 21, i % 21 ? i - 22 : -1]) {
-        if (j < 0) continue;
-        let [u, v, n, q] = points[j];
-        if (n < edge - 0.11 || q < 0.04) continue;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(u, v);
-        ctx.strokeStyle = a > 0.46 ? '#ffca77c7' : '#73b5ffa3';
-        ctx.lineWidth = D * 0.00145;
-        ctx.stroke();
+    traceOrbit(t, false, 0.94 * (1 - 0.55 * dissolve));
+    if (dissolve < 0.999) {
+      if (scroll < 1 && f > 0.6) steam(t, smooth(0.6, 1, f));
+      glow(ctx, X, Y, D * 0.48, '26,102,247', 0.16);
+      ctx.globalCompositeOperation = 'source-over';
+      if (render) {
+        render(t, A, B, C, edge);
+        ctx.drawImage(pot, X - pot.width * 0.5, Y - pot.height * 0.5);
+      } else paintPorcelain(edge, t);
+      ctx.globalCompositeOperation = 'lighter';
+      // A complete bowl needs no further mesh or particle projections at rest.
+      if (f < 0.999) {
+        let points = mesh.map(([x, y, z, r]) => [...project(x, y, z), r]);
+        for (let i = 0; i < points.length; i++) {
+          let [x, y, k, d, a] = points[i];
+          if (d < 0.04) continue;
+          let visibility =
+            smooth(edge - 0.12, edge + 0.09, k) * (0.27 + 0.73 * (1 - smooth(edge + 0.14, edge + 0.83, k)));
+          if (visibility < 0.02) continue;
+          ctx.globalAlpha = visibility;
+          for (let j of [i % 21 ? i - 1 : -1, i - 21, i % 21 ? i - 22 : -1]) {
+            if (j < 0) continue;
+            let [u, v, n, q] = points[j];
+            if (n < edge - 0.11 || q < 0.04) continue;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(u, v);
+            ctx.strokeStyle = a > 0.46 ? '#ffca77c7' : '#73b5ffa3';
+            ctx.lineWidth = D * 0.00145;
+            ctx.stroke();
+          }
+          glint(
+            ctx,
+            x,
+            y,
+            D * (0.0025 + 0.018 * a ** 5) * (0.86 + 0.25 * Math.sin(p * 4 + a * 113)),
+            a > 0.38,
+          );
+        }
+        ctx.globalAlpha = 1;
+        for (let [x, y, z, s, r, dx, dy, n, i] of sparks) {
+          let [u, v, k, q] = project(x, y, z);
+          const dist = k - edge + 0.19 * dx,
+            flight = smooth(-0.06, 0.87, dist);
+          if (dist < -0.225 || q < -0.03) continue;
+          let b = smooth(-0.225, -0.02, dist) * (1 - 0.61 * flight);
+          if (flight > 0.01) {
+            const angle = s * 18 + flight * 6 + p * 2;
+            const spread = 0.18 + 0.25 * s;
+            u +=
+              D * flight * (0.19 + 0.11 * Math.cos(angle) + dx * spread + 0.11 * Math.sin(flight * tau + p));
+            v -= D * flight * (0.12 + r * 0.37 + dy * spread + 0.042 * Math.sin(angle));
+          }
+          let sz = (0.00062 + 0.00245 * n * n) * D * (1 + 0.32 * Math.sin(2 * p + 13 * r));
+          ctx.globalAlpha = b * (0.41 + 0.47 * n);
+          ctx.fillStyle = rubies[i];
+          ctx.fillRect(u, v, sz, sz);
+          if (n > 0.972) glow(ctx, u, v, sz * 4, i <= 1 ? '255,154,38' : '66,136,255', 0.53);
+          if (n > 0.995) glint(ctx, u, v, sz * 4, i <= 2);
+        }
+        ctx.globalAlpha = 1;
       }
-      glint(ctx, x, y, D * (0.0025 + 0.018 * a ** 5) * (0.86 + 0.25 * Math.sin(p * 4 + a * 113)), a > 0.38);
-    }
-    ctx.globalAlpha = 1;
-    for (let [x, y, z, s, r, dx, dy, n, i] of sparks) {
-      let [u, v, k, q] = project(x, y, z);
-      const dist = k - edge + 0.19 * dx,
-        flight = smooth(-0.06, 0.87, dist);
-      if (dist < -0.225 || q < -0.03) continue;
-      let b = smooth(-0.225, -0.02, dist) * (1 - 0.61 * flight);
-      if (flight > 0.01) {
-        const angle = s * 18 + flight * 6 + p * 2;
-        const spread = 0.18 + 0.25 * s;
-        u += D * flight * (0.19 + 0.11 * Math.cos(angle) + dx * spread + 0.11 * Math.sin(flight * tau + p));
-        v -= D * flight * (0.12 + r * 0.37 + dy * spread + 0.042 * Math.sin(angle));
+      if (edge > -0.95) {
+        let a = 0.8 * Math.sin(2 * p);
+        const [x, y, k] = project(Math.sin(a), 0.55, Math.cos(a));
+        if (k < edge - 0.07) glint(ctx, x, y, D * (0.016 + 0.012 * Math.cos(4 * p)));
       }
-      let sz = (0.00062 + 0.00245 * n * n) * D * (1 + 0.32 * Math.sin(2 * p + 13 * r));
-      ctx.globalAlpha = b * (0.41 + 0.47 * n);
-      ctx.fillStyle = rubies[i];
-      ctx.fillRect(u, v, sz, sz);
-      if (n > 0.972) glow(ctx, u, v, sz * 4, i <= 1 ? '255,154,38' : '66,136,255', 0.53);
-      if (n > 0.995) glint(ctx, u, v, sz * 4, i <= 2);
     }
-    ctx.globalAlpha = 1;
-    if (edge > -0.95) {
-      let a = 0.8 * Math.sin(2 * p);
-      const [x, y, k] = project(Math.sin(a), 0.55, Math.cos(a));
-      if (k < edge - 0.07) glint(ctx, x, y, D * (0.016 + 0.012 * Math.cos(4 * p)));
-    }
-    traceOrbit(t, true, 0.99);
+    traceOrbit(t, true, 0.99 * (1 - 0.7 * dissolve));
     ctx.globalCompositeOperation = 'source-over';
   }
+
+  function steam(time, opacity) {
+    ctx.save();
+    for (let n = 0; n < 4; n++)
+      for (let i = 0; i < 54; i++) {
+        const a = (i / 54 + time * 0.155 + n * 0.013) % 1;
+        const x =
+          X +
+          D *
+            (0.067 * (n - 1.5) +
+              a *
+                (0.035 * Math.cos(a * 7 + time + n * 0.91) +
+                  0.045 * Math.sin(-time * 0.76 + a * 8 + n * 0.71)));
+        const y = Y - D * (0.164 + a * 0.247) + D * 0.02 * Math.sin(n);
+        const l = opacity * Math.sin(Math.PI * a);
+        glow(ctx, x, y, D * (0.023 + 0.042 * a), n === 1 ? '248,204,131' : '135,184,255', 0.024 * l);
+        if (i % 9 === 0) glint(ctx, x, y, D * 0.005 * l * (0.5 + 0.5 * Math.cos(i + time)), true);
+      }
+    ctx.restore();
+  }
+  const tools = { ctx, glow, glint, mix, smooth };
   let width,
     height,
+    lastAnchor,
     previousTime = 0,
     slowFrames = 0;
-  return (seconds, phase) => {
-    if (width !== loader.clientWidth || height !== loader.clientHeight) {
-      width = loader.clientWidth;
-      height = loader.clientHeight;
-      resize();
+  function draw(seconds, phase, anchor, scroll = 0, story, overlay, tilt) {
+    const host = canvas.parentElement;
+    if (!host || !host.clientWidth || !host.clientHeight) return;
+    if (width !== host.clientWidth || height !== host.clientHeight || lastAnchor !== anchor) {
+      width = host.clientWidth;
+      height = host.clientHeight;
+      lastAnchor = anchor;
+      resize(anchor);
     }
-    // A software WebGL context can exist but repeatedly miss the frame budget.
-    // Switch once per load, retaining the same phase, orbit and particle field.
-    if (render && previousTime && phase < 1) {
+    // On a slow GPU keep the particle motion but use the pre-rendered glaze.
+    if (render && previousTime) {
       slowFrames = seconds - previousTime > 0.075 ? slowFrames + 1 : 0;
       if (slowFrames >= 3 && porcelain.naturalWidth) render = null;
     }
     previousTime = seconds;
-    paint(seconds + openingPose, phase);
-  };
+    const dissolve = story?.cup || 0;
+    paint(openingPose + seconds * 0.545 + scroll * 1.45, phase * (1 - dissolve), scroll, dissolve, tilt);
+    if (scroll > 0 && overlay) {
+      const unit = D / (360 * 0.91);
+      ctx.save();
+      ctx.translate(X, baseY);
+      ctx.scale(unit, unit);
+      ctx.translate(-180, -245.7);
+      overlay(tools, seconds, story);
+      ctx.restore();
+    }
+  }
+  draw.canvas = canvas;
+  return draw;
 }

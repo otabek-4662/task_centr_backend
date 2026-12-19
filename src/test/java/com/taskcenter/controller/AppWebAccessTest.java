@@ -52,7 +52,9 @@ class AppWebAccessTest {
         assertThat(response.getHeaders().getContentType()).isNotNull();
         assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.TEXT_HTML)).isTrue();
         assertThat(response.getBody()).contains("Choylashamiz", "id=\"home-view\"", "id=\"login-view\"",
-                "data-action=\"home-auth\" data-mode=\"login\"", "data-action=\"home-auth\" data-mode=\"register\"");
+                "data-action=\"home-auth\" data-mode=\"login\"", "data-action=\"home-auth\" data-mode=\"register\"",
+                "data-action=\"home-pause\"", "data-method=\"password\"", "data-method=\"gmail\"",
+                "href=\"/api/v2/auth/telegram/authorize\"");
         assertThat(response.getHeaders().getFirst("Content-Security-Policy")).contains("frame-ancestors 'self'");
         assertThat(response.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -62,14 +64,17 @@ class AppWebAccessTest {
     @ValueSource(strings = {"/", "/app/"})
     void frontendAssetsSupportAnonymousGetAndHead(String prefix) {
         assertAsset(prefix + "style.css?v=46", "text/css");
-        assertAsset(prefix + "startup.js?v=1", "text/javascript", "application/javascript");
-        assertAsset(prefix + "cosmic-cup.js?v=1", "text/javascript", "application/javascript");
-        assertAsset(prefix + "app.js?v=47", "text/javascript", "application/javascript");
+        assertAsset(prefix + "startup.js?v=3", "text/javascript", "application/javascript");
+        assertAsset(prefix + "cosmic-cup.js?v=3", "text/javascript", "application/javascript");
+        assertAsset(prefix + "app.js?v=67", "text/javascript", "application/javascript");
         assertAsset(prefix + "games.js?v=4", "text/javascript", "application/javascript");
-        assertAsset(prefix + "ui-bind.js?v=54", "text/javascript", "application/javascript");
+        assertAsset(prefix + "ui-bind.js?v=64", "text/javascript", "application/javascript");
         assertAsset(prefix + "piyola-3d.png", "image/png");
         assertAsset(prefix + "choylashamiz-logo.png", "image/png");
-        assertAsset(prefix + "home.css?v=1", "text/css");
+        assertAsset(prefix + "home.css?v=5", "text/css");
+        assertAsset(prefix + "home-orbit.js?v=1", "text/javascript", "application/javascript");
+        assertAsset(prefix + "anime-timeline.js?v=1", "text/javascript", "application/javascript");
+        assertAsset(prefix + "home-serif-italic.woff2", "font/woff2");
         assertAsset(prefix + "home-night.webp", "image/webp");
         assertAsset(prefix + "home-tea.webp", "image/webp");
         assertAsset(prefix + "access.css?v=1", "text/css");
