@@ -1,6 +1,9 @@
 package com.taskcenter.service;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.taskcenter.security.TelegramProfile;
@@ -18,6 +21,9 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -25,12 +31,15 @@ import java.security.*;
 import java.security.spec.RSAPublicKeySpec;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.function.Supplier;
+import java.util.zip.GZIPInputStream;
 
 @Service
 public class TelegramOidc {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TelegramOidc.class);
     private static final String ISSUER = "https://oauth.telegram.org";
+    private static final int MAX_RESPONSE_BYTES = 64 * 1024;
+    private static final ObjectReader RESPONSE_JSON = new ObjectMapper().readerFor(JsonNode.class)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private static final SecureRandom RANDOM = new SecureRandom();
     private final TelegramFlowStore flows;
     private final Cache<String, Key> keys = Caffeine.newBuilder().maximumSize(16)
@@ -84,8 +93,7 @@ public class TelegramOidc {
             var headers = new HttpHeaders();
             headers.setBasicAuth(clientId, secret);
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-            JsonNode token = fetch("TOKEN", () -> http.postForObject(
-                    ISSUER + "/token", new HttpEntity<>(form, headers), JsonNode.class));
+            JsonNode token = fetch("TOKEN", "/token", HttpMethod.POST, new HttpEntity<>(form, headers));
             String idToken = token.path("id_token").textValue();
             if (idToken == null || idToken.isBlank()) throw rejected("TOKEN_MISSING_ID_TOKEN");
             return verify(idToken);
@@ -116,9 +124,11 @@ public class TelegramOidc {
         }
     }
 
-    private static JsonNode fetch(String endpoint, Supplier<JsonNode> request) {
+    private JsonNode fetch(String endpoint, String path, HttpMethod method, HttpEntity<?> request) {
         try {
-            JsonNode response = request.get();
+            JsonNode response = http.execute(ISSUER + path, method, http.httpEntityCallback(request, JsonNode.class),
+                    reply -> decodeResponse(endpoint, reply.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING),
+                            reply.getBody()));
             if (response == null || !response.isObject()) throw rejected(endpoint + "_INVALID_BODY");
             return response;
         } catch (RestClientResponseException error) {
@@ -128,6 +138,32 @@ public class TelegramOidc {
         } catch (RestClientException unreadable) {
             throw rejected(endpoint + "_UNREADABLE");
         }
+    }
+
+    // Telegram can send gzip even without Accept-Encoding. Keep decoding local
+    // to these two endpoints and limit both the wire and the expanded response.
+    private static JsonNode decodeResponse(String endpoint, String encoding, InputStream body) throws IOException {
+        byte[] bytes = readBounded(endpoint, body);
+        if ("gzip".equalsIgnoreCase(encoding)) {
+            try (var gzip = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+                bytes = readBounded(endpoint, gzip);
+            } catch (IOException malformed) {
+                throw rejected(endpoint + "_INVALID_GZIP");
+            }
+        } else if (encoding != null && !"identity".equalsIgnoreCase(encoding)) {
+            throw rejected(endpoint + "_UNSUPPORTED_ENCODING");
+        }
+        try {
+            return RESPONSE_JSON.readValue(bytes);
+        } catch (IOException malformed) {
+            throw rejected(endpoint + "_INVALID_JSON");
+        }
+    }
+
+    private static byte[] readBounded(String endpoint, InputStream input) throws IOException {
+        byte[] bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1);
+        if (bytes.length > MAX_RESPONSE_BYTES) throw rejected(endpoint + "_TOO_LARGE");
+        return bytes;
     }
 
     TelegramProfile verify(String token) {
@@ -162,7 +198,7 @@ public class TelegramOidc {
     }
 
     private Key readKey(String id) {
-        JsonNode jwks = fetch("JWKS", () -> http.getForObject(ISSUER + "/.well-known/jwks.json", JsonNode.class));
+        JsonNode jwks = fetch("JWKS", "/.well-known/jwks.json", HttpMethod.GET, HttpEntity.EMPTY);
         if (!jwks.path("keys").isArray()) throw rejected("JWKS_MISSING_KEYS");
         for (JsonNode key : jwks.path("keys")) {
             if (!id.equals(key.path("kid").asText()) || !"RSA".equals(key.path("kty").asText())

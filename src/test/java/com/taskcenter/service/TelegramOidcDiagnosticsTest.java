@@ -13,11 +13,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.response.DefaultResponseCreator;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPublicKey;
@@ -25,6 +31,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -93,14 +100,29 @@ class TelegramOidcDiagnosticsTest {
         rejected(output, "TOKEN_MISSING_ID_TOKEN");
     }
 
+    private static DefaultResponseCreator telegramJson(String json, boolean gzip) {
+        if (!gzip) return withSuccess(json, MediaType.APPLICATION_JSON);
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new GZIPOutputStream(bytes)) {
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        return withSuccess(bytes.toByteArray(), MediaType.APPLICATION_JSON).header(HttpHeaders.CONTENT_ENCODING, "gzip");
+    }
+
     private void returnToken(String aud, Object id, int lifetime) {
+        returnToken(aud, id, lifetime, false);
+    }
+
+    private void returnToken(String aud, Object id, int lifetime, boolean gzip) {
         Instant now = Instant.now();
         var jwt = Jwts.builder().setHeaderParam("kid", "private-key-id").setIssuer(ISSUER)
                 .setAudience(aud).setSubject("private-subject").setIssuedAt(Date.from(now.minusSeconds(180)))
                 .setExpiration(Date.from(now.plusSeconds(lifetime))).claim("id", id).claim("name", "private-name")
                 .signWith(pair.getPrivate(), SignatureAlgorithm.RS256).compact();
         server.expect(requestTo(ISSUER + "/token"))
-                .andRespond(withSuccess("{\"id_token\":\"" + jwt + "\"}", MediaType.APPLICATION_JSON));
+                .andRespond(telegramJson("{\"id_token\":\"" + jwt + "\"}", gzip));
     }
 
     @Test
@@ -120,10 +142,46 @@ class TelegramOidcDiagnosticsTest {
     }
 
     @Test
-    void validLargeTelegramIdStillReachesAccountChoice(CapturedOutput output) {
+    void brokenCompressedKeysDoNotStartAccountChoice(CapturedOutput output) {
         returnToken("1234", 8987654321L, 60);
         server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
-                .andRespond(withSuccess(jwks, MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(new byte[]{0x1f, (byte) 0x8b, 8}, MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.CONTENT_ENCODING, "gzip"));
+        rejected(output, "JWKS_INVALID_GZIP");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"identity,JWKS_INVALID_JSON", "br,JWKS_UNSUPPORTED_ENCODING"})
+    void unreadableKeysStayPrivate(String encoding, String reason, CapturedOutput output) {
+        returnToken("1234", 8987654321L, 60);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(withSuccess("private-body", MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.CONTENT_ENCODING, encoding));
+        rejected(output, reason);
+    }
+
+    @Test
+    void expandedKeyResponseIsBounded(CapturedOutput output) {
+        returnToken("1234", 8987654321L, 60);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(telegramJson(jwks + " ".repeat(65536), true));
+        rejected(output, "JWKS_TOO_LARGE");
+    }
+
+    @Test
+    void compressedResponseStillRequiresCorrectAudience(CapturedOutput output) {
+        returnToken("private-other-client", 8987654321L, 60, true);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(telegramJson(jwks, true));
+        rejected(output, "JWT_AUDIENCE");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void validLargeTelegramIdStillReachesAccountChoice(boolean tokenGzip, boolean keysGzip, CapturedOutput output) {
+        returnToken("1234", 8987654321L, 60, tokenGzip);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(telegramJson(jwks, keysGzip));
         UUID choice = UUID.randomUUID();
         var profile = new TelegramProfile(8987654321L, "private-name", null, null);
         when(login.browser(profile)).thenReturn(new TelegramLoginService.TelegramLoginResult(
