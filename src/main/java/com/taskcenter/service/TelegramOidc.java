@@ -11,6 +11,9 @@ import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -22,6 +25,7 @@ import java.security.*;
 import java.security.spec.RSAPublicKeySpec;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.function.Supplier;
 
 @Service
 public class TelegramOidc {
@@ -63,15 +67,13 @@ public class TelegramOidc {
 
     public TelegramProfile exchange(String code, String state, String browserState) {
         requireConfiguration();
-        if (state == null || !state.equals(browserState)) {
-            log.warn("Telegram OIDC callback rejected: state mismatch");
-            throw invalid();
-        }
+        if (state == null) throw rejected("STATE_MISSING");
+        if (browserState == null) throw rejected("STATE_COOKIE_MISSING");
+        if (!state.equals(browserState)) throw rejected("STATE_MISMATCH");
         String verifier = flows.consumeVerifier(state);
-        if (verifier == null || code == null || code.isBlank() || code.length() > 2048) {
-            log.warn("Telegram OIDC callback rejected: {}", verifier == null ? "expired or used" : "invalid code");
-            throw invalid();
-        }
+        if (verifier == null) throw rejected("STATE_EXPIRED_OR_USED");
+        if (code == null || code.isBlank()) throw rejected("CODE_MISSING");
+        if (code.length() > 2048) throw rejected("CODE_TOO_LONG");
         try {
             var form = new LinkedMultiValueMap<String, String>();
             form.add("grant_type", "authorization_code");
@@ -82,12 +84,49 @@ public class TelegramOidc {
             var headers = new HttpHeaders();
             headers.setBasicAuth(clientId, secret);
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-            JsonNode token = http.postForObject(ISSUER + "/token", new HttpEntity<>(form, headers), JsonNode.class);
-            return verify(token.path("id_token").asText());
+            JsonNode token = fetch("TOKEN", () -> http.postForObject(
+                    ISSUER + "/token", new HttpEntity<>(form, headers), JsonNode.class));
+            String idToken = token.path("id_token").textValue();
+            if (idToken == null || idToken.isBlank()) throw rejected("TOKEN_MISSING_ID_TOKEN");
+            return verify(idToken);
+        } catch (ResponseStatusException rejected) {
+            throw rejected;
+        } catch (ExpiredJwtException expired) {
+            throw rejected("JWT_EXPIRED");
+        } catch (PrematureJwtException premature) {
+            throw rejected("JWT_NOT_YET_VALID");
+        } catch (InvalidClaimException claim) {
+            if (Claims.ISSUER.equals(claim.getClaimName())) throw rejected("JWT_ISSUER");
+            if (Claims.AUDIENCE.equals(claim.getClaimName())) {
+                Object audience = claim.getClaims().get(Claims.AUDIENCE);
+                if (audience instanceof Number) throw rejected("JWT_AUDIENCE_NUMBER");
+                if (audience instanceof java.util.List<?>) throw rejected("JWT_AUDIENCE_LIST");
+                throw rejected(audience == null ? "JWT_AUDIENCE_MISSING" : "JWT_AUDIENCE");
+            }
+            throw rejected("JWT_CLAIM");
+        } catch (io.jsonwebtoken.security.SignatureException signature) {
+            throw rejected("JWT_SIGNATURE");
+        } catch (MalformedJwtException malformed) {
+            throw rejected("JWT_MALFORMED");
+        } catch (UnsupportedJwtException unsupported) {
+            throw rejected("JWT_UNSUPPORTED");
         } catch (RuntimeException failure) {
-            log.warn("Telegram OIDC exchange failed: {}", failure instanceof org.springframework.web.client.RestClientException
-                    ? "provider unavailable or rejected request" : "invalid provider response");
-            throw invalid();
+            // Only a local exception type. Parser messages may contain the entire JWT.
+            throw rejected("UNEXPECTED_" + failure.getClass().getSimpleName());
+        }
+    }
+
+    private static JsonNode fetch(String endpoint, Supplier<JsonNode> request) {
+        try {
+            JsonNode response = request.get();
+            if (response == null || !response.isObject()) throw rejected(endpoint + "_INVALID_BODY");
+            return response;
+        } catch (RestClientResponseException error) {
+            throw rejected(endpoint + "_HTTP_" + error.getStatusCode().value());
+        } catch (ResourceAccessException unavailable) {
+            throw rejected(endpoint + "_CONNECTION");
+        } catch (RestClientException unreadable) {
+            throw rejected(endpoint + "_UNREADABLE");
         }
     }
 
@@ -98,20 +137,33 @@ public class TelegramOidc {
                 .setSigningKeyResolver(new SigningKeyResolverAdapter() {
                     @Override public Key resolveSigningKey(JwsHeader header, Claims ignored) {
                         String id = header.getKeyId();
-                        if (!"RS256".equals(header.getAlgorithm()) || id == null || id.length() > 100) throw invalid();
+                        if (!"RS256".equals(header.getAlgorithm())) throw rejected("JWT_ALGORITHM");
+                        if (id == null || id.length() > 100) throw rejected("JWT_KEY_ID");
                         return keys.get(id, TelegramOidc.this::readKey);
                     }
                 }).build().parseClaimsJws(token).getBody();
-        if (claims.getSubject() == null || claims.getExpiration() == null || claims.getIssuedAt() == null
-                || claims.getIssuedAt().toInstant().isAfter(AppTime.instant().plusSeconds(30))) throw invalid();
+        if (claims.getSubject() == null) throw rejected("JWT_SUBJECT_MISSING");
+        if (claims.getExpiration() == null) throw rejected("JWT_EXPIRATION_MISSING");
+        if (claims.getIssuedAt() == null) throw rejected("JWT_ISSUED_AT_MISSING");
+        if (claims.getIssuedAt().toInstant().isAfter(AppTime.instant().plusSeconds(30))) {
+            throw rejected("JWT_ISSUED_IN_FUTURE");
+        }
         Object id = claims.get("id");
-        if (!(id instanceof Integer || id instanceof Long)) throw invalid();
-        return new TelegramProfile(((Number) id).longValue(), claims.get("name", String.class),
-                claims.get("preferred_username", String.class), claims.get("picture", String.class));
+        if (id == null) throw rejected("PROFILE_ID_MISSING");
+        if (id instanceof String) throw rejected("PROFILE_ID_TEXT");
+        if (!(id instanceof Integer || id instanceof Long)) throw rejected("PROFILE_ID_TYPE");
+        if (((Number) id).longValue() <= 0) throw rejected("PROFILE_ID_RANGE");
+        try {
+            return new TelegramProfile(((Number) id).longValue(), claims.get("name", String.class),
+                    claims.get("preferred_username", String.class), claims.get("picture", String.class));
+        } catch (RequiredTypeException invalidType) {
+            throw rejected("PROFILE_FIELD_TYPE");
+        }
     }
 
     private Key readKey(String id) {
-        JsonNode jwks = http.getForObject(ISSUER + "/.well-known/jwks.json", JsonNode.class);
+        JsonNode jwks = fetch("JWKS", () -> http.getForObject(ISSUER + "/.well-known/jwks.json", JsonNode.class));
+        if (!jwks.path("keys").isArray()) throw rejected("JWKS_MISSING_KEYS");
         for (JsonNode key : jwks.path("keys")) {
             if (!id.equals(key.path("kid").asText()) || !"RSA".equals(key.path("kty").asText())
                     || !"RS256".equals(key.path("alg").asText())) continue;
@@ -120,11 +172,11 @@ public class TelegramOidc {
                 var spec = new RSAPublicKeySpec(new BigInteger(1, decode.decode(key.path("n").asText())),
                         new BigInteger(1, decode.decode(key.path("e").asText())));
                 return KeyFactory.getInstance("RSA").generatePublic(spec);
-            } catch (GeneralSecurityException ex) {
-                throw invalid();
+            } catch (GeneralSecurityException | IllegalArgumentException ex) {
+                throw rejected("JWKS_KEY_FORMAT");
             }
         }
-        throw invalid();
+        throw rejected("JWKS_KEY_NOT_FOUND");
     }
 
     private void requireConfiguration() {
@@ -149,7 +201,9 @@ public class TelegramOidc {
         }
     }
 
-    private static ResponseStatusException invalid() {
+    // Never include request parameters, claims, provider bodies or exception messages.
+    private static ResponseStatusException rejected(String reason) {
+        log.warn("Telegram OIDC rejected: {}", reason);
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Telegram kirishi tasdiqlanmadi");
     }
 }
