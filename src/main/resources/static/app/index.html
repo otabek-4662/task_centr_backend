@@ -8,9 +8,9 @@
 <link rel="preload" as="script" href="/app/startup.js?v=3" fetchpriority="high">
 <link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
-<link rel="preload" as="script" href="/app/auth-flow.js?v=4" data-entry>
+<link rel="preload" as="script" href="/app/auth-flow.js?v=5" data-entry>
 <link rel="preload" as="script" href="/app/ui-bind.js?v=65" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=69" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=70" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -89,7 +89,7 @@
 <link data-entry-style media="print" href="/app/eclipse/theme.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
-<link data-entry-style media="print" href="/app/access.css?v=1" rel="stylesheet">
+<link data-entry-style media="print" href="/app/access.css?v=2" rel="stylesheet">
 <link data-entry-style media="print" href="/app/home.css?v=5" rel="stylesheet">
 </head>
 <body>
@@ -205,7 +205,12 @@
               <button class="entry-eye" type="button" data-action="toggle-password" aria-controls="login-password" aria-label="Parolni ko‘rsatish" aria-pressed="false"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/></svg></button>
             </div>
             <button class="entry-reset" type="button" data-action="auth-flow" data-step="reset">Parolni unutdingizmi?</button>
-            <p class="entry-hint" id="entry-hint" hidden>Kamida 8 ta belgi, bitta bosh harf va bitta raqam.</p>
+            <ul class="entry-hint" id="entry-hint" aria-live="polite" aria-atomic="true" hidden>
+              <li data-rule="length"><span></span>Kamida 8 ta belgi</li>
+              <li data-rule="upper"><span></span>1 ta bosh harf</li>
+              <li data-rule="digit"><span></span>1 ta raqam</li>
+              <li data-rule="bytes"><span></span>Ko‘pi bilan 72 bayt</li>
+            </ul>
             <p class="entry-alert" id="password-error" role="alert"></p>
           </div>
         </div>

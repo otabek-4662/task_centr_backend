@@ -68,7 +68,7 @@ class AppWebAccessTest {
         assertAsset(prefix + "pixel/jersey.woff2", "font/woff2");
         assertAsset(prefix + "startup.js?v=3", "text/javascript", "application/javascript");
         assertAsset(prefix + "cosmic-cup.js?v=3", "text/javascript", "application/javascript");
-        assertAsset(prefix + "app.js?v=69", "text/javascript", "application/javascript");
+        assertAsset(prefix + "app.js?v=70", "text/javascript", "application/javascript");
         assertAsset(prefix + "games.js?v=4", "text/javascript", "application/javascript");
         assertAsset(prefix + "ui-bind.js?v=65", "text/javascript", "application/javascript");
         assertAsset(prefix + "piyola-3d.png", "image/png");
@@ -79,7 +79,7 @@ class AppWebAccessTest {
         assertAsset(prefix + "home-serif-italic.woff2", "font/woff2");
         assertAsset(prefix + "home-night.webp", "image/webp");
         assertAsset(prefix + "home-tea.webp", "image/webp");
-        assertAsset(prefix + "access.css?v=1", "text/css");
+        assertAsset(prefix + "access.css?v=2", "text/css");
         assertAsset(prefix + "piyola.webp", "image/webp");
         assertAsset(prefix + "piyola-sm.webp", "image/webp");
         assertAsset(prefix + "manrope.woff2", "font/woff2");

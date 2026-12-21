@@ -1110,6 +1110,26 @@ function fieldError(field, message) {
   field.scrollIntoView({block:'nearest'});
 }
 
+const passwordHint = document.getElementById('entry-hint');
+
+function updatePasswordHint() {
+  if (authMode !== 'register') return;
+  const password = loginPassword.value;
+  const checks = authFlow.passwordChecks(password);
+  for (const item of passwordHint.children) {
+    const status = !password ? 'empty' : checks[item.dataset.rule] ? 'pass' : 'fail';
+    if (item.dataset.status === status) continue;
+    item.dataset.status = status;
+    item.firstElementChild.textContent = status === 'pass' ? 'Bajarildi. ' :
+      status === 'fail' ? 'Bajarilmadi. ' : '';
+  }
+}
+
+for (const event of ['input', 'change', 'focus']) {
+  loginPassword.addEventListener(event, updatePasswordHint);
+}
+window.addEventListener('pageshow', updatePasswordHint);
+
 function updateSubmitLabel() {
   const registration = authMode === 'register';
   document.querySelector('#btn-auth-submit span').textContent = loginBusy
@@ -1133,7 +1153,7 @@ window.switchAuthMode = function (mode) {
   loginPassword.setAttribute('aria-describedby', register ? 'entry-hint password-error' : 'password-error');
   loginPassword.autocomplete = register ? 'new-password' : 'current-password';
   loginPassword.placeholder = register ? 'Parol yarating' : 'Parolni kiriting';
-  document.getElementById('entry-hint').hidden = !register;
+  passwordHint.hidden = !register;
   document.getElementById('invite-token-group').hidden = !register;
   entry.querySelector('[data-step=reset]').hidden = register;
   entry.querySelector('[data-step=gmail]').setAttribute('aria-label', register ? 'Gmail orqali ro‘yxatdan o‘tish' : 'Gmail orqali kirish');
@@ -1149,6 +1169,7 @@ window.switchAuthMode = function (mode) {
     entry.scrollTop = 0;
     entryTitle.focus({preventScroll:true});
   }
+  updatePasswordHint();
 };
 
 function entryBusy(value) {
@@ -1186,8 +1207,17 @@ window.handleLogin = async function () {
   [loginName, loginPassword, invitation].forEach(clearEntryError);
   if (!name) return fieldError(loginName, register ? 'Login tanlang.' : 'Login yoki emailni kiriting.');
   if (!password.trim()) return fieldError(loginPassword, 'Parolni kiriting.');
-  if (register && !authFlow.validNewPassword(password)) {
-    return fieldError(loginPassword, 'Kamida 8 ta belgi, bosh harf va raqam kiriting. Chegara 72 bayt.');
+  if (register) {
+    updatePasswordHint();
+    const checks = authFlow.passwordChecks(password);
+    const messages = {
+      length: 'Kamida 8 ta belgi kiriting.',
+      upper: 'Bitta bosh harf qo‘shing.',
+      digit: 'Bitta raqam qo‘shing.',
+      bytes: 'Parolni 72 baytgacha qisqartiring.'
+    };
+    const missing = Object.keys(checks).filter(key => !checks[key]);
+    if (missing.length) return fieldError(loginPassword, missing.map(key => messages[key]).join(' '));
   }
   const payload = {name, password};
   const submit = document.getElementById('btn-auth-submit');

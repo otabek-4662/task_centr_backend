@@ -351,9 +351,17 @@
     show('link',{purpose,flowId,proof,method:'LINK'});
   }
 
+  function passwordChecks(str) {
+    return {
+      length: Array.from(str).length >= 8,
+      upper: /\p{Lu}/u.test(str),
+      digit: /\p{Nd}/u.test(str),
+      bytes: new TextEncoder().encode(str).length <= 72
+    };
+  }
+
   function validNewPassword(str) {
-    return Array.from(str).length >= 8 && /\p{Lu}/u.test(str) && /\p{Nd}/u.test(str)
-      && new TextEncoder().encode(str).length <= 72;
+    return Object.values(passwordChecks(str)).every(Boolean);
   }
 
   function validPassword(str) {
@@ -559,7 +567,7 @@
     }
   }
 
-  window.authFlow = {action,accept,number,t,request,requestError,validNewPassword,checkInvite,open:() => dialog.open,remind() {
+  window.authFlow = {action,accept,number,t,request,requestError,passwordChecks,validNewPassword,checkInvite,open:() => dialog.open,remind() {
     if (!dialog.open) { state = {}; show('profile'); }
   }};
   if (landing) {
