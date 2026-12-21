@@ -72,6 +72,20 @@ class GmailChallengePostgresTest {
         return crypto.decrypt(UUID.fromString(parts[0]),parts[1]);
     }
 
+    @Test void successfulProofResetsPriorFailuresForTheNextFlow() {
+        UUID flow = UUID.randomUUID();
+        String email = "reset.attempts@gmail.com";
+        assertThat(issue(flow, email, Method.CODE).status()).isEqualTo(Status.QUEUED);
+        assertThat(verify(flow, "wrong").status()).isEqualTo(Status.INVALID);
+        assertThat(verify(flow, "wrong").status()).isEqualTo(Status.INVALID);
+        assertThat(verify(flow, proof(queued.get(0))).status()).isEqualTo(Status.VERIFIED);
+        at(4);
+        UUID next = UUID.randomUUID();
+        assertThat(issue(next, email, Method.CODE).status()).isEqualTo(Status.QUEUED);
+        assertThat(verify(next, "wrong").status()).isEqualTo(Status.INVALID);
+        assertThat(verify(next, proof(queued.get(1))).status()).isEqualTo(Status.VERIFIED);
+    }
+
     @Test void codeExpiresExactlyAtTenMinutesAndOnlyWorksOnce() {
         UUID flow = UUID.randomUUID();
         assertThat(issue(flow,"code.test@gmail.com",Method.CODE).status()).isEqualTo(Status.QUEUED);

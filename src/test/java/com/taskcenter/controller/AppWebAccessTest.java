@@ -63,12 +63,14 @@ class AppWebAccessTest {
     @ParameterizedTest
     @ValueSource(strings = {"/", "/app/"})
     void frontendAssetsSupportAnonymousGetAndHead(String prefix) {
-        assertAsset(prefix + "style.css?v=46", "text/css");
+        assertAsset(prefix + "style.css?v=59", "text/css");
+        assertAsset(prefix + "pixel/piyola.webp", "image/webp");
+        assertAsset(prefix + "pixel/jersey.woff2", "font/woff2");
         assertAsset(prefix + "startup.js?v=3", "text/javascript", "application/javascript");
         assertAsset(prefix + "cosmic-cup.js?v=3", "text/javascript", "application/javascript");
-        assertAsset(prefix + "app.js?v=67", "text/javascript", "application/javascript");
+        assertAsset(prefix + "app.js?v=69", "text/javascript", "application/javascript");
         assertAsset(prefix + "games.js?v=4", "text/javascript", "application/javascript");
-        assertAsset(prefix + "ui-bind.js?v=64", "text/javascript", "application/javascript");
+        assertAsset(prefix + "ui-bind.js?v=65", "text/javascript", "application/javascript");
         assertAsset(prefix + "piyola-3d.png", "image/png");
         assertAsset(prefix + "choylashamiz-logo.png", "image/png");
         assertAsset(prefix + "home.css?v=5", "text/css");

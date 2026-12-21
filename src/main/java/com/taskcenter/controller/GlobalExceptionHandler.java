@@ -9,7 +9,9 @@ import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.exception.ValidationException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -486,8 +488,16 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiError> handleGenericException(Exception ex, HttpServletRequest request) {
+    public ResponseEntity<ApiError> handleGenericException(Exception ex, HttpServletRequest request,
+                                                          HttpServletResponse response) {
+        if (ex instanceof ClientAbortException) {
+            log.debug("Mijoz ulanishni uzdi: path={}", getPath(request), ex);
+            return null;
+        }
         log.error("Kutilmagan ichki server xatoligi: path={}", getPath(request), ex);
+        // Keep diagnostics, but never append JSON to a response already on the wire.
+        if (response.isCommitted()) return null;
+
         ApiError body = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
                 .error("INTERNAL_SERVER_ERROR")

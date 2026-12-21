@@ -29,10 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -116,23 +114,12 @@ public class WorkspaceMemberService {
     public List<WorkspaceMemberResponseDto> getWorkspaceMembers(String workspaceId, User currentUser) {
         Workspace workspace = authorizationService.checkAccess(workspaceId, currentUser);
 
-        List<WorkspaceMember> members = memberRepository.findByWorkspaceId(workspaceId);
-        Map<String, WorkspaceRole> roleMap = members.stream()
-                .collect(Collectors.toMap(WorkspaceMember::getUserId, WorkspaceMember::getRole));
-
-        Set<String> allUserIds = new HashSet<>(roleMap.keySet());
-        allUserIds.add(workspace.getOwnerId());
-
-        List<User> users = userRepository.findByIdIn(allUserIds);
         List<WorkspaceMemberResponseDto> result = new ArrayList<>();
-
-        for (User u : users) {
-            WorkspaceRole role = u.getId().equals(workspace.getOwnerId())
-                    ? WorkspaceRole.OWNER
-                    : roleMap.get(u.getId());
-            if (role != null) {
-                result.add(WorkspaceMemberResponseDto.fromEntity(u, role));
-            }
+        for (var member : memberRepository.findRoster(workspaceId, workspace.getOwnerId())) {
+            var role = WorkspaceRole.valueOf(member.getRole());
+            result.add(WorkspaceMemberResponseDto.builder()
+                    .id(member.getId()).name(member.getName()).fullName(member.getFullName())
+                    .email(member.getEmail()).role(role).roleName(role.getDisplayName()).build());
         }
 
         List<WorkspaceInvitation> pendingInvitations = invitationRepository.findByWorkspaceIdAndStatus(workspaceId, InvitationStatus.PENDING);

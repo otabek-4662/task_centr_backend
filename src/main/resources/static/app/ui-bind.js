@@ -331,6 +331,27 @@
     if (e.target.id === 'search-input') call('applyFilters');
   });
 
+  // This is a jump command, not a saved filter. Keep arrow-key navigation native.
+  const pixelJump = document.querySelector('[data-action="pixel-jump"]');
+  function resetJump() { pixelJump.selectedIndex = 0; }
+  pixelJump?.addEventListener('blur', resetJump);
+  pixelJump?.addEventListener('pointerdown', resetJump);
+  pixelJump?.addEventListener('change', () => {
+    if (document.documentElement.dataset.theme !== 'pixel' || !pixelJump.value) return;
+    const id = CSS.escape(pixelJump.value);
+    const column = document.querySelector(`#board-container .list[data-col="${id}"]`)?.closest('.col');
+    if (!column) return;
+    const still = document.documentElement.classList.contains('no-animations')
+      || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    column.scrollIntoView({ behavior: still ? 'instant' : 'smooth', block: 'nearest', inline: 'start' });
+    if (!still) {
+      column.querySelector('.col-header')?.animate?.(
+        [{ boxShadow: 'inset 0 -4px #ffce59' }, { boxShadow: 'inset 0 0 transparent' }],
+        { duration: 950, easing: 'steps(5, end)' }
+      );
+    }
+  });
+
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.matches('[data-eclipse-option]')) {

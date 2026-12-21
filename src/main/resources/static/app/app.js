@@ -10,7 +10,8 @@ const appThemes = {
   dark: { label: 'Qora shisha', icon: '🌙' },
   'gold-ai': { label: 'Royal Gold AI', icon: '👑' },
   eclipse: { label: 'ECLIPSE', icon: '✦' },
-  lunar: { label: 'Oy ufqi', icon: '☾' }
+  lunar: { label: 'Oy ufqi', icon: '☾' },
+  pixel: { label: 'Pixel 2000', icon: '👾' }
 };
 
 const eclipseOptions = {
@@ -124,6 +125,7 @@ window.setTheme = function (name) {
   if (!Object.hasOwn(appThemes, name)) return;
   try { localStorage.setItem('tc_theme', name); } catch {}
   applyAppTheme(name);
+  if (name === 'pixel') updateHeroLiveStats();
   showToast(appThemes[name].label + ' mavzusi tanlandi');
   haptic('impact', 'light');
   if (currentTab === 'profile') renderProfileTab();
@@ -1254,6 +1256,7 @@ function clearBoardData() {
   workspaceDirections = [];
   workspaceSprints = [];
   document.getElementById('board-container')?.replaceChildren();
+  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);
 }
 
 async function loadBoard(wsId) {
@@ -1444,6 +1447,25 @@ function renderFormPickers() {
   }
 }
 
+function updatePixelDock(done, total, percent) {
+  const meter = document.getElementById('pixel-progress');
+  meter.max = total || 1;
+  meter.value = done;
+  const count = total ? `${done} / ${total} bajarildi` : 'Vazifalar yo‘q';
+  meter.setAttribute('aria-valuetext', count);
+  document.getElementById('pixel-count').textContent = count;
+  document.getElementById('pixel-percent').textContent = total ? percent + '%' : '';
+
+  const jump = document.getElementById('pixel-jump');
+  jump.disabled = !colsData.length;
+  // Leave an open picker intact when a task changes but the columns do not.
+  if (jump.options.length === colsData.length + 1 && colsData.every((col, index) => {
+    const option = jump.options[index + 1];
+    return option.value === String(col.id) && option.textContent === col.title;
+  })) return;
+  jump.replaceChildren(jump.options[0], ...colsData.map(col => new Option(col.title, col.id)));
+}
+
 function updateHeroLiveStats() {
   const ws = allWorkspaces.find(w => w.id === currentWsId);
   document.getElementById('ec-workspace-title').textContent = ws?.title || 'Ish maydoni';
@@ -1465,6 +1487,7 @@ function updateHeroLiveStats() {
   const inProgCount = Math.max(0, total - doneCount);
   const overdueCount = activeTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(doneCount, total, pct);
 
   const elTot = document.getElementById('hkpi-total');
   const elDone = document.getElementById('hkpi-done');

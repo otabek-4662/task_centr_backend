@@ -124,7 +124,9 @@ public class GmailChallengeService {
         if (!now.isBefore(c.expires())) return result(Status.EXPIRED);
         if (proof != null && proof.length() <= 128 && MessageDigest.isEqual(c.hash(), crypto.hash(c.id(), proof))) {
             db.update("UPDATE auth_challenges SET consumed_at=? WHERE id=?", now, c.id());
-            db.update("UPDATE auth_delivery_state SET failed_attempts=0, blocked_until=NULL WHERE identity_id=?", c.identityId());
+            if (state.failures() != 0) {
+                db.update("UPDATE auth_delivery_state SET failed_attempts=0, blocked_until=NULL WHERE identity_id=?", c.identityId());
+            }
             return result(Status.VERIFIED);
         }
         db.update("UPDATE auth_challenges SET failed_attempts=LEAST(3,failed_attempts+1) WHERE id=?", c.id());
@@ -175,9 +177,14 @@ public class GmailChallengeService {
     }
 
     private State state(long identity, LocalDateTime now) {
-        db.update("INSERT INTO auth_delivery_state(identity_id) VALUES (?) ON CONFLICT DO NOTHING", identity);
-        State state = db.queryForObject("SELECT failed_attempts,blocked_until FROM auth_delivery_state WHERE identity_id=?",
+        // Both callers already hold the identity row FOR UPDATE. Only the first use needs an insert.
+        var rows = db.query("SELECT failed_attempts,blocked_until FROM auth_delivery_state WHERE identity_id=?",
                 (rs, n) -> new State(rs.getInt(1), rs.getObject(2, LocalDateTime.class)), identity);
+        if (rows.isEmpty()) {
+            db.update("INSERT INTO auth_delivery_state(identity_id) VALUES (?)", identity);
+            return new State(0, null);
+        }
+        State state = rows.get(0);
         if (state.blockedUntil() != null && !now.isBefore(state.blockedUntil())) {
             db.update("UPDATE auth_delivery_state SET failed_attempts=0,blocked_until=NULL WHERE identity_id=?", identity);
             return new State(0, null);

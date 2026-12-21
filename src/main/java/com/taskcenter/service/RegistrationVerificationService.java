@@ -90,17 +90,19 @@ public class RegistrationVerificationService {
     }
 
     private void bindGmail(User account, UUID flowId) {
-        String key = db.queryForObject("""
-                SELECT i.identity_key FROM auth_challenges c
+        record Binding(String key, boolean hasOtherGmail) {}
+        Binding binding = db.queryForObject("""
+                SELECT i.identity_key, EXISTS (
+                    SELECT 1 FROM account_identity_links l
+                    JOIN auth_identities other ON other.id=l.identity_id
+                    WHERE l.user_id=? AND l.channel='GMAIL' AND other.identity_key<>i.identity_key
+                )
+                FROM auth_challenges c
                 JOIN auth_identities i ON i.id=c.identity_id
                 WHERE c.flow_id=? AND c.channel='GMAIL' AND c.consumed_at IS NOT NULL
-                """, String.class, flowId);
-        boolean hasOtherGmail = Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM account_identity_links l
-                JOIN auth_identities i ON i.id=l.identity_id
-                WHERE l.user_id=? AND l.channel='GMAIL' AND i.identity_key<>?)
-                """, Boolean.class, account.getId(), key));
-        if (hasOtherGmail) throw new ConflictException("Akkauntga Gmail biriktirilgan");
+                """, (rs, n) -> new Binding(rs.getString(1), rs.getBoolean(2)), account.getId(), flowId);
+        if (binding.hasOtherGmail()) throw new ConflictException("Akkauntga Gmail biriktirilgan");
+        String key = binding.key();
 
         boolean firstVerification = account.getAccountNumber() == null;
         Integer slot = db.queryForObject("SELECT link_verified_auth_identity(?, 'GMAIL', ?, ?)",

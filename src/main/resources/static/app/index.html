@@ -9,8 +9,8 @@
 <link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
 <link rel="preload" as="script" href="/app/auth-flow.js?v=4" data-entry>
-<link rel="preload" as="script" href="/app/ui-bind.js?v=64" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=67" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=65" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=69" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -85,7 +85,7 @@
 </style>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link id="workspace-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link data-entry-style media="print" href="style.css?v=57" rel="stylesheet">
+<link data-entry-style media="print" href="style.css?v=59" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/theme.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
@@ -472,10 +472,35 @@
             <span class="mini-dock-pill" style="color:var(--ok)"><svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg> <strong id="md-done">0%</strong></span>
             <span class="mini-dock-pill" style="color:var(--warn)">⚡ Jarayonda: <strong id="md-active">0</strong></span>
           </div>
+          <div class="pixel-summary">
+            <div class="pixel-title">
+              Choylashamiz
+              <svg class="pixel-hearts" width="48" height="14" viewBox="0 0 48 14" aria-hidden="true" shape-rendering="crispEdges">
+                <g id="pixel-heart">
+                  <path fill="#291944" d="M2 1h4v2h2V1h4v2h2v5h-2v2h-2v2H8v2H6v-2H4v-2H2V8H0V3h2z"/>
+                  <path fill="#ff7192" d="M2 3h4v2h2V3h4v5h-2v2H8v2H6v-2H4V8H2z"/>
+                  <path fill="#fff6df" d="M3 4h2v2H3z"/>
+                </g>
+                <use href="#pixel-heart" x="17"/><use href="#pixel-heart" x="34"/>
+              </svg>
+            </div>
+            <div class="pixel-progress">
+              <span id="pixel-count"></span>
+              <strong id="pixel-percent" aria-hidden="true"></strong>
+              <progress id="pixel-progress" aria-label="Doskadagi bajarilgan vazifalar" value="0"></progress>
+            </div>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;">
+        <div class="mini-dock-actions" style="display:flex;align-items:center;gap:6px;">
           <button type="button" class="btn-chip-action" data-action="piyola-interact" title="25 daqiqalik Fokus taymer"><span class="focus-tea-mark" aria-hidden="true">☕ </span>Fokus (25m)</button>
           <button type="button" class="btn-chip-action primary" data-action="toggle-hero">✦ 3D Piyolani ko‘rsatish</button>
+        </div>
+        <div class="pixel-actions">
+          <select id="pixel-jump" data-action="pixel-jump" aria-label="Ustunga o‘tish" aria-controls="board-container" disabled>
+            <option value="" disabled selected>Ustunga o‘tish</option>
+          </select>
+          <button type="button" class="btn-chip-action" data-action="piyola-interact" title="Vazifalar holatini ko‘rish">Xulosa</button>
+          <button type="button" class="btn-chip-action" data-action="toggle-hero" aria-controls="hero-showcase">3D piyola</button>
         </div>
       </div>
 

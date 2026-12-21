@@ -6,6 +6,12 @@ import com.taskcenter.model.User;
 import com.taskcenter.model.Workspace;
 import com.taskcenter.model.WorkspaceMember;
 import com.taskcenter.model.WorkspaceRole;
+import com.taskcenter.model.WorkspaceInvitation;
+import com.taskcenter.service.WorkspaceAuthorizationService;
+import com.taskcenter.service.WorkspaceMemberService;
+import com.taskcenter.util.AppTime;
+import org.hibernate.BaseSessionEventListener;
+import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +22,7 @@ import jakarta.persistence.EntityManager;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
 @ActiveProfiles("test")
@@ -34,6 +41,9 @@ class WorkspaceQueriesTest {
     @Autowired
     private EntityManager em;
 
+    @Autowired
+    private WorkspaceInvitationRepository invitations;
+
     private User owner;
     private User member;
     private Workspace workspace;
@@ -51,6 +61,49 @@ class WorkspaceQueriesTest {
                 .title("Repo WS").ownerId(owner.getId()).build());
         memberRepository.save(WorkspaceMember.builder()
                 .workspaceId(workspace.getId()).userId(member.getId()).role(WorkspaceRole.MEMBER).build());
+    }
+
+    @Test
+    void rosterIncludesOwnerWithoutMembershipAndUsesOnlyThisWorkspace() {
+        var other = workspaceRepository.save(Workspace.builder().title("Other").ownerId(member.getId()).build());
+        memberRepository.save(WorkspaceMember.builder().workspaceId(other.getId())
+                .userId(userRepository.findByName("repo-stranger").orElseThrow().getId())
+                .role(WorkspaceRole.ADMIN).build());
+        member.setFullName("Full name");
+        em.flush();
+        assertThat(memberRepository.findRoster(workspace.getId(), owner.getId()))
+                .extracting(WorkspaceMemberRepository.RosterEntry::getId,
+                        WorkspaceMemberRepository.RosterEntry::getRole,
+                        WorkspaceMemberRepository.RosterEntry::getFullName)
+                .containsExactlyInAnyOrder(tuple(owner.getId(), "OWNER", owner.getName()),
+                        tuple(member.getId(), "MEMBER", "Full name"));
+    }
+
+    @Test
+    void memberListUsesOneRosterQueryAndPreservesOwnerAndPendingInvites() {
+        var removed = userRepository.save(User.builder().name("removed").password("x").role(User.Role.USER).build());
+        memberRepository.save(WorkspaceMember.builder().workspaceId(workspace.getId())
+                .userId(removed.getId()).role(WorkspaceRole.MEMBER).build());
+        userRepository.delete(removed);
+        memberRepository.save(WorkspaceMember.builder().workspaceId(workspace.getId())
+                .userId(owner.getId()).role(WorkspaceRole.VIEWER).build());
+        var invite = invitations.save(WorkspaceInvitation.builder().senderId(owner.getId()).workspaceId(workspace.getId())
+                .tokenHash("pending").role(WorkspaceRole.VIEWER).expiresAt(AppTime.nowUtc().plusDays(1)).build());
+        em.flush();
+        em.clear();
+        var service = new WorkspaceMemberService(memberRepository, userRepository, workspaceRepository,
+                new WorkspaceAuthorizationService(workspaceRepository, memberRepository), invitations, null);
+        var counter = new BaseSessionEventListener() {
+            int queries;
+            @Override public void jdbcPrepareStatementStart() { queries++; }
+        };
+        em.unwrap(Session.class).addEventListeners(counter);
+        var result = service.getWorkspaceMembers(workspace.getId(), owner);
+        assertThat(result).extracting("id", "role").containsExactlyInAnyOrder(
+                tuple(owner.getId(), WorkspaceRole.OWNER),
+                tuple(member.getId(), WorkspaceRole.MEMBER),
+                tuple(invite.getId(), WorkspaceRole.VIEWER));
+        assertThat(counter.queries).as("access, roster, pending invitations").isEqualTo(3);
     }
 
     @Test
