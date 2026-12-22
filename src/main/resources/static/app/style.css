@@ -3691,3 +3691,9 @@ input:checked + .toggle-slider:before {
   }
   [data-theme="pixel"] .pixel-actions #pixel-jump { grid-column: 1 / -1; width: 100%; }
 }
+
+.chat-main{min-height:0;overflow:hidden}
+.chat-messages-box{flex:1 1 0;min-height:0;overflow-y:auto;overflow-anchor:none}
+.chat-bubble{flex:none}
+.chat-sidebar,.chat-room-header,.chat-composer,.chat-reply-banner{flex-shrink:0}
+@media(max-width:760px) and (max-height:620px){.chat-sidebar[data-channel="public"] .chat-users-list{display:none}.chat-sidebar-header{padding:6px 10px}.chat-sidebar{max-height:110px}}
