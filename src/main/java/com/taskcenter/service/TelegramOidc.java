@@ -215,17 +215,35 @@ public class TelegramOidc {
         if (claims.getIssuedAt().toInstant().isAfter(AppTime.instant().plusSeconds(30))) {
             throw rejected("JWT_ISSUED_IN_FUTURE");
         }
-        Object id = claims.get("id");
-        if (id == null) throw rejected("PROFILE_ID_MISSING");
-        if (id instanceof String) throw rejected("PROFILE_ID_TEXT");
-        if (!(id instanceof Integer || id instanceof Long)) throw rejected("PROFILE_ID_TYPE");
-        if (((Number) id).longValue() <= 0) throw rejected("PROFILE_ID_RANGE");
+        // Telegram's signed profile id may arrive as a JSON integer or a decimal string.
+        // Never use the OIDC subject in place of the Telegram profile id.
+        long id = telegramProfileId(claims.get("id"));
         try {
-            return new TelegramProfile(((Number) id).longValue(), claims.get("name", String.class),
+            return new TelegramProfile(id, claims.get("name", String.class),
                     claims.get("preferred_username", String.class), claims.get("picture", String.class));
         } catch (RequiredTypeException invalidType) {
             throw rejected("PROFILE_FIELD_TYPE");
         }
+    }
+
+    private static long telegramProfileId(Object value) {
+        if (value == null) throw rejected("PROFILE_ID_MISSING");
+        long id;
+        if (value instanceof String text) {
+            // Canonical positive ASCII decimal, without sign, whitespace, or leading zero.
+            if (!text.matches("[1-9][0-9]{0,18}")) throw rejected("PROFILE_ID_TEXT");
+            try {
+                id = Long.parseLong(text);
+            } catch (NumberFormatException invalid) {
+                throw rejected("PROFILE_ID_RANGE");
+            }
+        } else if (value instanceof Integer || value instanceof Long) {
+            id = ((Number) value).longValue();
+        } else {
+            throw rejected("PROFILE_ID_TYPE");
+        }
+        if (id <= 0) throw rejected("PROFILE_ID_RANGE");
+        return id;
     }
 
     private Key readKey(String id) {

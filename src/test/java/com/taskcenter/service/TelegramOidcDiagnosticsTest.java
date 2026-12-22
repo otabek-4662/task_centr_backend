@@ -178,9 +178,12 @@ class TelegramOidcDiagnosticsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
-    void validLargeTelegramIdStillReachesAccountChoice(boolean tokenGzip, boolean keysGzip, CapturedOutput output) {
-        returnToken("1234", 8987654321L, 60, tokenGzip);
+    @CsvSource({"false,false,false", "false,true,false", "true,false,false", "true,true,false",
+            "false,false,true", "true,true,true"})
+    void validLargeTelegramIdStillReachesAccountChoice(boolean tokenGzip, boolean keysGzip,
+                                                        boolean textualId, CapturedOutput output) {
+        Object profileId = textualId ? "8987654321" : 8987654321L;
+        returnToken("1234", profileId, 60, tokenGzip);
         server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
                 .andRespond(telegramJson(jwks, keysGzip));
         UUID choice = UUID.randomUUID();
@@ -199,11 +202,48 @@ class TelegramOidcDiagnosticsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"private-other-client,60,JWT_AUDIENCE", "1234,-90,JWT_EXPIRED", "1234,60,PROFILE_ID_TEXT"})
+    @CsvSource({"private-other-client,60,JWT_AUDIENCE", "1234,-90,JWT_EXPIRED"})
     void signedClaimFailuresAreDistinct(String audience, int lifetime, String reason, CapturedOutput output) {
         returnToken(audience, "8987654321", lifetime);
         server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
                 .andRespond(withSuccess(jwks, MediaType.APPLICATION_JSON));
         rejected(output, reason);
     }
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "", "0", "00", "01", "-1", "+1", " 1", "1 ", "1.0", "1e3", "١", "１２", "private-text-id",
+            "12345678901234567890"
+    })
+    void rejectsNonCanonicalTextualProfileIds(String id, CapturedOutput output) {
+        returnToken("1234", id, 60);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(withSuccess(jwks, MediaType.APPLICATION_JSON));
+        rejected(output, "PROFILE_ID_TEXT");
+    }
+
+    @Test
+    void rejectsTextualProfileIdOverflow(CapturedOutput output) {
+        returnToken("1234", "9223372036854775808", 60);
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(withSuccess(jwks, MediaType.APPLICATION_JSON));
+        rejected(output, "PROFILE_ID_RANGE");
+    }
+
+    @Test
+    void textualProfileIdStillRequiresTelegramSignature(CapturedOutput output) throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var untrusted = generator.generateKeyPair();
+        Instant now = Instant.now();
+        var jwt = Jwts.builder().setHeaderParam("kid", "private-key-id").setIssuer(ISSUER)
+                .setAudience("1234").setSubject("private-subject").setIssuedAt(Date.from(now.minusSeconds(180)))
+                .setExpiration(Date.from(now.plusSeconds(60))).claim("id", "8987654321")
+                .signWith(untrusted.getPrivate(), SignatureAlgorithm.RS256).compact();
+        server.expect(requestTo(ISSUER + "/token"))
+                .andRespond(withSuccess("{\"id_token\":\"" + jwt + "\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(ISSUER + "/.well-known/jwks.json"))
+                .andRespond(withSuccess(jwks, MediaType.APPLICATION_JSON));
+        rejected(output, "JWT_SIGNATURE");
+    }
+
 }
