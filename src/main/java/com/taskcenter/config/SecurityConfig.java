@@ -224,6 +224,9 @@ public class SecurityConfig {
                 // Public endpoints
                 authz
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    // Android verifies the owner-signed app through this exact public HTTPS resource.
+                    .requestMatchers(HttpMethod.GET, "/.well-known/assetlinks.json").permitAll()
+                    .requestMatchers(HttpMethod.HEAD, "/.well-known/assetlinks.json").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/**", "/api/auth/**", "/api/webhooks/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v2/auth/gmail/login", "/api/v2/auth/gmail/reset",
                             "/api/v2/auth/gmail/login/*/verify", "/api/v2/auth/gmail/login/*/complete",
