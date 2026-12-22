@@ -140,6 +140,28 @@ class ReportControllerTest {
     }
 
     @Test
+    void archivedTasksAreExcludedFromSummaryAndWorkload() throws Exception {
+        Task archived = Task.builder()
+                .workspaceId(workspaceId)
+                .columnId(columnRepository.findAll().stream()
+                        .filter(column -> workspaceId.equals(column.getWorkspaceId()))
+                        .filter(column -> "To Do".equals(column.getTitle()))
+                        .findFirst().orElseThrow().getId())
+                .title("Archived task").lexoRank("E").publicId("RPT-005")
+                .isArchived(true).build();
+        archived.getAssignees().add(testUser);
+        taskRepository.saveAndFlush(archived);
+
+        mvc.perform(get("/api/workspaces/" + workspaceId + "/reports/summary")
+                        .header("Authorization", userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalTasks").value(4))
+                .andExpect(jsonPath("$.data.workload[0].totalAssignedTasks").value(4))
+                .andExpect(jsonPath("$.data.workload[0].activeTasks").value(2))
+                .andExpect(jsonPath("$.data.workload[0].completedTasks").value(2));
+    }
+
+    @Test
     void testGetSprintSummary() throws Exception {
         mvc.perform(get("/api/workspaces/" + workspaceId + "/reports/sprints/" + sprintId)
                         .header("Authorization", userToken))

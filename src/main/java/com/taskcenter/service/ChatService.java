@@ -286,6 +286,11 @@ public class ChatService {
             return;
         }
 
+        if (message.getType() == ChatMessageType.DIRECT
+                && !Objects.equals(message.getRecipientId(), userId)) {
+            throw new ForbiddenException("Bu shaxsiy xabarni o'qilgan deb belgilashga ruxsat yo'q");
+        }
+
         if (!readStatusRepository.existsByMessageIdAndUserId(messageId, userId)) {
             MessageReadStatus status = MessageReadStatus.builder()
                     .messageId(messageId)

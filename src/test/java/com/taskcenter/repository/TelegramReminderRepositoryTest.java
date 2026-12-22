@@ -5,6 +5,9 @@ import com.taskcenter.model.BoardColumn;
 import com.taskcenter.model.Task;
 import com.taskcenter.model.TelegramReminderLog;
 import com.taskcenter.model.User;
+import com.taskcenter.model.Workspace;
+import com.taskcenter.model.WorkspaceMember;
+import com.taskcenter.model.WorkspaceRole;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +57,8 @@ class TelegramReminderRepositoryTest {
             em.createNativeQuery("DELETE FROM task_assignees").executeUpdate();
             em.createNativeQuery("DELETE FROM tasks").executeUpdate();
             em.createNativeQuery("DELETE FROM board_columns").executeUpdate();
+            em.createNativeQuery("DELETE FROM workspace_members").executeUpdate();
+            em.createNativeQuery("DELETE FROM workspaces").executeUpdate();
             em.createNativeQuery("DELETE FROM users").executeUpdate();
             em.flush();
         } catch (Exception ignored) {
@@ -83,6 +88,13 @@ class TelegramReminderRepositoryTest {
                 .telegramNotifyDeadlines(false)
                 .build());
 
+        em.persist(Workspace.builder().id("ws-test").title("Telegram ACL fixture")
+                .ownerId(noChatIdUser.getId()).build());
+        em.persist(WorkspaceMember.builder().workspaceId("ws-test").userId(validUser.getId())
+                .role(WorkspaceRole.MEMBER).build());
+        em.persist(WorkspaceMember.builder().workspaceId("ws-test").userId(disabledNotifyUser.getId())
+                .role(WorkspaceRole.MEMBER).build());
+
         todoCol = columnRepository.save(BoardColumn.builder()
                 .workspaceId("ws-test")
                 .title("Dushanbadan")
@@ -98,6 +110,97 @@ class TelegramReminderRepositoryTest {
                 .isDefault(true)
                 .isDone(true)
                 .build());
+    }
+
+    private Task assignedTask(User assignee, LocalDate dueDate, String code) {
+        Task task = taskRepository.save(Task.builder().workspaceId("ws-test")
+                .columnId(todoCol.getId()).title("Private task " + code)
+                .publicId(code).lexoRank("0000000999")
+                .dueDate(dueDate).assignees(Set.of(assignee)).build());
+        em.flush();
+        em.clear();
+        return task;
+    }
+
+    @Test
+    void currentMembershipIsRequiredForTaskListsAfterRevocation() {
+        LocalDate today = LocalDate.now();
+        assignedTask(validUser, today.minusDays(1), "WFM-ACL-1");
+        assignedTask(validUser, today, "WFM-ACL-2");
+        assertThat(taskRepository.findActiveTasksByUserId(validUser.getId())).hasSize(2);
+        assertThat(taskRepository.findOverdueTasksByUserId(validUser.getId(), today)).hasSize(1);
+        assertThat(taskRepository.findDueTodayTasksByUserId(validUser.getId(), today)).hasSize(1);
+        assertThat(taskRepository.getUserTaskStats(validUser.getId(), today).getTotalAssigned()).isEqualTo(2L);
+
+        em.createQuery("delete from WorkspaceMember m where m.workspaceId = :workspace and m.userId = :user")
+                .setParameter("workspace", "ws-test").setParameter("user", validUser.getId()).executeUpdate();
+        em.clear();
+
+        assertThat(taskRepository.findActiveTasksByUserId(validUser.getId())).isEmpty();
+        assertThat(taskRepository.findOverdueTasksByUserId(validUser.getId(), today)).isEmpty();
+        assertThat(taskRepository.findDueTodayTasksByUserId(validUser.getId(), today)).isEmpty();
+        assertThat(taskRepository.getUserTaskStats(validUser.getId(), today).getTotalAssigned()).isZero();
+    }
+
+    @Test
+    void membershipRevocationStopsReminderAndDigest() {
+        LocalDate today = LocalDate.now();
+        assignedTask(validUser, today.plusDays(1), "WFM-ACL-3");
+        assignedTask(validUser, today, "WFM-ACL-4");
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today.plusDays(1), today.plusDays(1))).hasSize(1);
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).hasSize(1);
+        em.createQuery("delete from WorkspaceMember m where m.workspaceId = :workspace and m.userId = :user")
+                .setParameter("workspace", "ws-test").setParameter("user", validUser.getId()).executeUpdate();
+        em.clear();
+
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today.plusDays(1), today.plusDays(1))).isEmpty();
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).isEmpty();
+    }
+
+    @Test
+    void blockedUserDoesNotReceiveTelegramTasks() {
+        LocalDate today = LocalDate.now();
+        assignedTask(validUser, today, "WFM-ACL-5");
+        String userId = validUser.getId();
+        User account = em.find(User.class, userId);
+        assertThat(account.isBlocked()).isFalse();
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).hasSize(1);
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).hasSize(1);
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isEqualTo(1L);
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).hasSize(1);
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).hasSize(1);
+
+        // Production security-state mutations use the native update: User.blocked is not updatable via JPA.
+        long nextEpoch = account.getAuthEpoch() + 1;
+        userRepository.updateSecurityState(userId, true, nextEpoch);
+        em.flush();
+        em.clear();
+        User blocked = em.find(User.class, userId);
+        assertThat(blocked.isBlocked()).isTrue();
+        assertThat(blocked.getAuthEpoch()).isEqualTo(nextEpoch);
+
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).isEmpty();
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).isEmpty();
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isZero();
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).isEmpty();
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).isEmpty();
+
+        userRepository.updateSecurityState(userId, false, nextEpoch);
+        em.flush();
+        em.clear();
+        assertThat(em.find(User.class, userId).isBlocked()).isFalse();
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).hasSize(1);
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).hasSize(1);
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isEqualTo(1L);
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).hasSize(1);
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).hasSize(1);
+    }
+
+    @Test
+    void workspaceOwnerDoesNotNeedRedundantMembershipRow() {
+        LocalDate today = LocalDate.now();
+        assignedTask(noChatIdUser, today, "WFM-ACL-6");
+        assertThat(taskRepository.findActiveTasksByUserId(noChatIdUser.getId())).hasSize(1);
     }
 
     @Test
@@ -449,6 +552,8 @@ class TelegramReminderRepositoryTest {
                 .telegramDailyDigest(true)
                 .deletedAt(LocalDateTime.now())
                 .build());
+        em.persist(WorkspaceMember.builder().workspaceId("ws-test").userId(deletedUser.getId())
+                .role(WorkspaceRole.MEMBER).build());
         Task taskDeletedUser = Task.builder()
                 .workspaceId("ws-test")
                 .columnId(todoCol.getId())
@@ -467,6 +572,8 @@ class TelegramReminderRepositoryTest {
                 .telegramChatId(555666777L)
                 .telegramDailyDigest(false)
                 .build());
+        em.persist(WorkspaceMember.builder().workspaceId("ws-test").userId(disabledDigestUser.getId())
+                .role(WorkspaceRole.MEMBER).build());
         Task taskDisabledDigest = Task.builder()
                 .workspaceId("ws-test")
                 .columnId(todoCol.getId())

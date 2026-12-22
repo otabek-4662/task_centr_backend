@@ -257,6 +257,57 @@ class ChatServiceTest {
                 .isInstanceOf(ForbiddenException.class);
     }
 
+    @Test
+    void unrelatedUserCannotMarkDirectMessageRead() {
+        ChatMessage message = ChatMessage.builder()
+                .id("private").senderId(sender.getId()).recipientId(recipient.getId())
+                .type(ChatMessageType.DIRECT).build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
+
+        assertThatThrownBy(() -> chatService.markAsRead("private", "unrelated-user"))
+                .isInstanceOf(ForbiddenException.class);
+        verifyNoInteractions(readStatusRepository, messagingTemplate);
+    }
+
+    @Test
+    void directRecipientCanMarkMessageRead() {
+        ChatMessage message = ChatMessage.builder()
+                .id("private").senderId(sender.getId()).recipientId(recipient.getId())
+                .type(ChatMessageType.DIRECT).build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
+        when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
+
+        chatService.markAsRead("private", recipient.getId());
+
+        verify(readStatusRepository).save(argThat(status ->
+                status.getMessageId().equals("private") && status.getUserId().equals(recipient.getId())));
+    }
+
+    @Test
+    void publicMessageCanBeMarkedReadByAnotherUser() {
+        ChatMessage message = ChatMessage.builder()
+                .id("public").senderId(sender.getId()).type(ChatMessageType.PUBLIC).build();
+        when(chatMessageRepository.findById("public")).thenReturn(Optional.of(message));
+        when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
+
+        chatService.markAsRead("public", recipient.getId());
+
+        verify(readStatusRepository).save(argThat(status ->
+                status.getMessageId().equals("public") && status.getUserId().equals(recipient.getId())));
+    }
+
+    @Test
+    void senderMarkingOwnMessageReadIsNoOp() {
+        ChatMessage message = ChatMessage.builder()
+                .id("private").senderId(sender.getId()).recipientId(recipient.getId())
+                .type(ChatMessageType.DIRECT).build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
+
+        chatService.markAsRead("private", sender.getId());
+
+        verifyNoInteractions(readStatusRepository, messagingTemplate);
+    }
+
     // ==================== RO'YXAT ====================
 
     @Test

@@ -181,7 +181,7 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "SUM(CASE WHEN c.isDone = true THEN 0 ELSE 1 END) AS activeTasks " +
            "FROM Task t JOIN t.assignees u " +
            "LEFT JOIN BoardColumn c ON c.id = t.columnId AND c.workspaceId = t.workspaceId " +
-           "WHERE t.workspaceId = :workspaceId " +
+           "WHERE t.workspaceId = :workspaceId AND (t.isArchived=false OR t.isArchived IS NULL) " +
            "GROUP BY u.id, u.name, u.fullName")
     List<UserWorkloadProjection> getWorkspaceWorkloadStats(@Param("workspaceId") String workspaceId);
 
@@ -191,7 +191,9 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     @Transactional
     void deleteByWorkspaceId(String workspaceId);
 
-    @Query("SELECT t FROM Task t JOIN t.assignees a WHERE a.id = :userId AND t.isArchived = false")
+    @Query("SELECT t FROM Task t JOIN t.assignees a WHERE a.id = :userId AND t.isArchived = false " +
+           "AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id)))")
     List<Task> findActiveTasksByUserId(@Param("userId") String userId);
 
     @Query("SELECT new com.taskcenter.dto.TelegramReminderTaskDto(" +
@@ -203,7 +205,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (t.isArchived = false OR t.isArchived IS NULL) " +
            "AND t.dueDate >= :startDate AND t.dueDate <= :endDate " +
            "AND bc.isDone = false " +
-           "AND u.deletedAt IS NULL " +
+           "AND u.deletedAt IS NULL AND u.blocked = false " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = u.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = u.id))) " +
            "AND u.telegramChatId IS NOT NULL " +
            "AND u.telegramNotifyDeadlines = true")
     List<TelegramReminderTaskDto> findTasksWithAssigneesForTelegramReminder(
@@ -219,7 +222,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND (t.isArchived = false OR t.isArchived IS NULL) " +
            "AND t.dueDate <= :today " +
            "AND bc.isDone = false " +
-           "AND u.deletedAt IS NULL " +
+           "AND u.deletedAt IS NULL AND u.blocked = false " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = u.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = u.id))) " +
            "AND u.telegramChatId IS NOT NULL " +
            "AND u.telegramDailyDigest = true")
     List<TelegramReminderTaskDto> findTasksForTelegramDigest(
@@ -234,13 +238,17 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "FROM Task t " +
            "JOIN t.assignees a " +
            "JOIN BoardColumn bc ON bc.id = t.columnId " +
-           "WHERE a.id = :userId AND t.deletedAt IS NULL AND (t.isArchived = false OR t.isArchived IS NULL) ORDER BY t.columnId, t.lexoRank")
+           "WHERE a.id = :userId AND t.deletedAt IS NULL AND (t.isArchived = false OR t.isArchived IS NULL) " +
+           "AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id)))")
     UserTaskStatsProjection getUserTaskStats(@Param("userId") String userId, @Param("today") LocalDate today);
 
     @Query("SELECT t FROM Task t " +
            "JOIN t.assignees a " +
            "JOIN BoardColumn bc ON bc.id = t.columnId " +
            "WHERE a.id = :userId AND t.deletedAt IS NULL AND (t.isArchived = false OR t.isArchived IS NULL) " +
+           "AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id))) " +
            "AND bc.isDone = false AND t.dueDate IS NOT NULL AND t.dueDate < :today ORDER BY t.dueDate ASC")
     List<Task> findOverdueTasksByUserId(@Param("userId") String userId, @Param("today") LocalDate today);
 
@@ -248,6 +256,8 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "JOIN t.assignees a " +
            "JOIN BoardColumn bc ON bc.id = t.columnId " +
            "WHERE a.id = :userId AND t.deletedAt IS NULL AND (t.isArchived = false OR t.isArchived IS NULL) " +
+           "AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id))) " +
            "AND bc.isDone = false AND t.dueDate IS NOT NULL AND t.dueDate = :today ORDER BY t.priority DESC")
     List<Task> findDueTodayTasksByUserId(@Param("userId") String userId, @Param("today") LocalDate today);
 

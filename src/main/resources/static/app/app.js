@@ -241,6 +241,7 @@ let workspaceLabels = [];
 let workspaceDirections = [];
 let workspaceSprints = [];
 let currentTaskId = null;
+let sheetRevision = 0;
 let currentFilter = 'all';
 let searchQuery = '';
 let selectedSprintFilter = '';
@@ -2153,14 +2154,17 @@ function openColumnEditModal(col) {
 }
 
 function promptDeleteColumn(colId) {
+  const wsId=currentWsId, epoch=sessionEpoch;
+  if(!wsId) return;
   const colTasks = tasksData.filter(t => t.columnId === colId);
   if (colTasks.length > 0) {
     return tgAlert("Avval ushbu ustundagi vazifalarni boshqa ustunga ko'chiring yoki o'chiring.");
   }
   tgConfirm("Ushbu ustunni o'chirishni tasdiqlaysizmi?", (ok) => {
-    if (!ok) return;
-    api(`/api/workspaces/${currentWsId}/columns/${colId}`, { method: 'DELETE' })
+    if (!ok || epoch!==sessionEpoch || wsId!==currentWsId) return;
+    api(`/api/workspaces/${wsId}/columns/${colId}`, { method: 'DELETE' })
       .then(() => {
+        if(epoch!==sessionEpoch || wsId!==currentWsId) return;
         colsData = colsData.filter(c => c.id !== colId);
         renderBoard();
         populateBoardToolbarSelects();
@@ -2252,7 +2256,13 @@ async function quickAddTask(inputEl, colId) {
 }
 
 // ===== Sheets & Modals (Create / Edit / View / Custom) =====
+function taskScopeGuard(taskId = currentTaskId) {
+  const epoch=sessionEpoch, wsId=currentWsId, revision=sheetRevision;
+  return ()=>epoch===sessionEpoch && wsId===currentWsId && revision===sheetRevision && taskId===currentTaskId;
+}
+const pendingTaskUploads=new Set();
 function hideAllSheetViews() {
+  ++sheetRevision;
   ['task-form-view', 'task-detail-view', 'quick-action-view', 'custom-modal-view'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
@@ -2288,10 +2298,12 @@ function openCustomModal(titleText, renderFn) {
 
 async function getOrFetchTask(taskId) {
   if (!taskId) return null;
+  const epoch=sessionEpoch, workspaceId=currentWsId;
   let task = tasksData.find(t => t.id === taskId);
   if (!task) {
     try {
       const res = await api('/api/tasks/' + taskId);
+      if(epoch!==sessionEpoch || workspaceId!==currentWsId) return null;
       task = res?.data || res;
       if (task && task.id) {
         const idx = tasksData.findIndex(t => t.id === task.id);
@@ -2317,6 +2329,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
   const quickView = document.getElementById('quick-action-view');
 
   currentTaskId = taskId;
+  const sheetCurrent = taskScopeGuard(taskId);
   if (isTma && tg.BackButton) {
     tg.BackButton.show();
     tg.BackButton.onClick(closeSheet);
@@ -2351,6 +2364,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     }
   } else if (mode === 'edit') {
     const task = await getOrFetchTask(taskId);
+    if (!sheetCurrent()) return;
     if (!task) return closeSheet();
     if (isTma && tg.enableClosingConfirmation) {
       try { tg.enableClosingConfirmation(); } catch (e) {}
@@ -2391,6 +2405,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     }
   } else if (mode === 'view') {
     const task = await getOrFetchTask(taskId);
+    if (!sheetCurrent()) return;
     if (!task) return closeSheet();
     detailView.style.display = 'block';
     document.getElementById('sheet-title').textContent = "Vazifa tafsilotlari";
@@ -2476,6 +2491,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     loadActivities(task.id);
   } else if (mode === 'quick') {
     const task = await getOrFetchTask(taskId);
+    if (!sheetCurrent()) return;
     if (!task) return closeSheet();
     quickView.style.display = 'block';
     document.getElementById('sheet-title').textContent = "Tezkor amallar";
@@ -2504,6 +2520,8 @@ window.switchDetailSubtab = function (subtab) {
 };
 
 window.closeSheet = function (fromPopState = false) {
+  ++sheetRevision;
+  currentTaskId=null;
   document.getElementById('sheet-overlay').classList.remove('active');
   document.getElementById('bottom-sheet').classList.remove('active');
   if (isTma && tg.BackButton) {
@@ -2603,15 +2621,17 @@ window.saveTask = async function () {
 };
 
 window.deleteTask = async function () {
-  if (!currentTaskId) return;
+  const taskId=currentTaskId, wsId=currentWsId, epoch=sessionEpoch, current=taskScopeGuard(taskId);
+  if (!taskId || !wsId) return;
   tgConfirm("Ushbu vazifani o'chirishni tasdiqlaysizmi?", async (ok) => {
-    if (!ok) return;
+    if (!ok || !current()) return;
     try {
-      await api(endpoints.taskDetails(currentWsId, currentTaskId), { method: 'DELETE' });
-      tasksData = tasksData.filter(t => t.id !== currentTaskId);
+      await api(endpoints.taskDetails(wsId, taskId), { method: 'DELETE' });
+      if(epoch!==sessionEpoch || wsId!==currentWsId) return;
+      tasksData = tasksData.filter(t => t.id !== taskId);
       haptic('notification', 'success');
       showToast("Vazifa o'chirildi");
-      closeSheet();
+      if(current()) closeSheet();
       renderBoard();
     } catch (e) {}
   });
@@ -2627,16 +2647,18 @@ window.toggleWatchTask = async function () {
 
 window.toggleArchiveTask = async function () {
   if (!currentTaskId || !currentWsId) return;
+  const taskId=currentTaskId, wsId=currentWsId, epoch=sessionEpoch, current=taskScopeGuard(taskId);
   const task = tasksData.find(t => t.id === currentTaskId);
   if (!task) return;
   const endpoint = task.isArchived ? 'unarchive' : 'archive';
   try {
-    const res = await api(`/api/workspaces/${currentWsId}/tasks/${currentTaskId}/${endpoint}`, { method: 'POST' });
+    const res = await api(`/api/workspaces/${wsId}/tasks/${taskId}/${endpoint}`, { method: 'POST' });
+    if(epoch!==sessionEpoch || wsId!==currentWsId) return;
     if (res?.data) {
-      tasksData = tasksData.map(t => t.id === currentTaskId ? res.data : t);
+      tasksData = tasksData.map(t => t.id === taskId ? res.data : t);
     }
     showToast(task.isArchived ? "Arxivdan chiqarildi" : "Arxivlandi");
-    closeSheet();
+    if(current()) closeSheet();
     renderBoard();
   } catch (e) {}
 };
@@ -2650,12 +2672,16 @@ window.moveTaskFromSelect = async function (newColId) {
 
 // ===== Task Sub-Panels: Checklists, Comments, Attachments, Activities =====
 async function loadChecklists(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadChecklists');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('checklists-list');
   const fill = document.getElementById('checklist-progress-fill');
   const txt = document.getElementById('checklist-progress-text');
   list.innerHTML = '<div class="skeleton" style="height:32px;margin-bottom:8px;"></div>';
   try {
     const res = await api(`/api/tasks/${taskId}/checklists`);
+    if(!current()) return;
     const items = res?.data || [];
     list.innerHTML = '';
 
@@ -2676,13 +2702,14 @@ async function loadChecklists(taskId) {
           <button type="button" class="icon-btn sm" style="color:var(--danger);border:none;">×</button>
         `;
         d.querySelector('input').checked = Boolean(c.isCompleted);
-        d.querySelector('input').onchange = (e) => toggleChecklist(c.id, e.target.checked);
+        d.querySelector('input').onchange = (e) => {if(current()) toggleChecklist(c.id, e.target.checked);};
         d.querySelector('.checklist-title').textContent = c.title;
-        d.querySelector('button').onclick = () => deleteChecklist(c.id);
+        d.querySelector('button').onclick = () => {if(current()) deleteChecklist(c.id);};
         list.appendChild(d);
       });
     }
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = `<div class="hint">Yuklashda xatolik</div>`;
   }
 }
@@ -2692,13 +2719,14 @@ window.addChecklist = async function () {
   const title = input.value.trim();
   if (input.disabled || !title || !currentTaskId) return;
   const taskId = currentTaskId;
+  const scoped=taskScopeGuard(taskId);
   input.disabled = true;
   try {
     await api(`/api/tasks/${currentTaskId}/checklists`, {
       method: 'POST',
       body: JSON.stringify({ title })
     });
-    if (currentTaskId === taskId) {
+    if (scoped()) {
       input.value = '';
       loadChecklists(taskId);
     }
@@ -2707,31 +2735,37 @@ window.addChecklist = async function () {
 };
 
 async function toggleChecklist(itemId, isCompleted) {
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   try {
     await api(`/api/tasks/${currentTaskId}/checklists/${itemId}`, {
       method: 'PUT',
       body: JSON.stringify({ isCompleted })
     });
-    loadChecklists(currentTaskId);
+    if(scoped()) loadChecklists(taskId);
   } catch (e) {
-    loadChecklists(currentTaskId);
+    if(scoped()) loadChecklists(taskId);
   }
 }
 
 async function deleteChecklist(itemId) {
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   try {
     await api(`/api/tasks/${currentTaskId}/checklists/${itemId}`, { method: 'DELETE' });
-    loadChecklists(currentTaskId);
+    if(scoped()) loadChecklists(taskId);
   } catch (e) {}
 }
 
 async function loadSubtasks(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadSubtasks');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('subtasks-list');
   const countEl = document.getElementById('subtasks-count');
   if (!list) return;
   list.innerHTML = '<div class="skeleton" style="height:32px;margin-bottom:8px;"></div>';
   try {
     const res = await api(`/api/workspaces/${currentWsId}/tasks/${taskId}/subtasks`);
+    if(!current()) return;
     const subtasks = res?.data || [];
     if (countEl) countEl.textContent = subtasks.length;
     list.innerHTML = '';
@@ -2749,10 +2783,11 @@ async function loadSubtasks(taskId) {
         <span style="flex:1;font-weight:700;">${escapeHtmlText(st.title)}</span>
         <span class="badge date">${escapeHtmlText(col ? col.title : 'Ustun')}</span>
       `;
-      row.onclick = () => openSheet('view', st.id);
+      row.onclick = () => {if(current()) openSheet('view', st.id);};
       list.appendChild(row);
     });
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = '<div class="hint">Ostki vazifalarni yuklashda xatolik</div>';
   }
 }
@@ -2764,6 +2799,7 @@ window.addSubtask = async function () {
   const parentTask = tasksData.find(t => t.id === currentTaskId);
   const colId = parentTask ? parentTask.columnId : (colsData[0] && colsData[0].id);
   if (!colId) return;
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   inp.disabled = true;
   try {
     const res = await api(endpoints.tasks(currentWsId), {
@@ -2775,22 +2811,26 @@ window.addSubtask = async function () {
         priority: 'MEDIUM'
       })
     });
+    if(!scoped()) return;
     if (res?.data && !tasksData.some(task => task.id === res.data.id)) tasksData.push(res.data);
     inp.value = '';
     showToast("Ostki vazifa yaratildi");
     loadSubtasks(currentTaskId);
     renderBoard();
-  } catch (e) {}
-  inp.disabled = false;
+  } catch (e) {} finally { inp.disabled = false; }
 };
 
 async function loadWorklogs(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadWorklogs');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('worklogs-list');
   const totalEl = document.getElementById('worklogs-total');
   if (!list) return;
   list.innerHTML = '<div class="skeleton" style="height:32px;margin-bottom:8px;"></div>';
   try {
     const res = await api(`/api/workspaces/${currentWsId}/tasks/${taskId}/worklogs`);
+    if(!current()) return;
     const logs = res?.data || [];
     const totalHours = logs.reduce((acc, w) => acc + (w.hours || 0), 0);
     if (totalEl) totalEl.textContent = `${Math.round(totalHours * 100) / 100}s`;
@@ -2812,6 +2852,7 @@ async function loadWorklogs(taskId) {
       list.appendChild(row);
     });
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = '<div class="hint">Vaqt tarixini yuklashda xatolik</div>';
   }
 }
@@ -2824,12 +2865,14 @@ window.addWorklog = async function () {
   if (!hours || hours <= 0 || !currentTaskId || !currentWsId) {
     return tgAlert("Sarflangan soatni (0 dan katta) kiriting");
   }
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   hrsInp.disabled = true;
   try {
     await api(`/api/workspaces/${currentWsId}/tasks/${currentTaskId}/worklogs`, {
       method: 'POST',
       body: JSON.stringify({ hours, description })
     });
+    if(!scoped()) return;
     hrsInp.value = '';
     if (descInp) descInp.value = '';
     const task = tasksData.find(t => t.id === currentTaskId);
@@ -2837,16 +2880,19 @@ window.addWorklog = async function () {
     showToast("Ish vaqti saqlandi ⏱");
     loadWorklogs(currentTaskId);
     renderBoard();
-  } catch (e) {}
-  hrsInp.disabled = false;
+  } catch (e) {} finally { hrsInp.disabled = false; }
 };
 
 async function loadComments(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadComments');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('comments-list');
   const count = document.getElementById('comments-count');
   list.innerHTML = '<div class="skeleton" style="height:40px;margin-bottom:8px;"></div>';
   try {
     const res = await api(endpoints.comments(taskId) + '?size=50');
+    if(!current()) return;
     const comments = res?.data?.content || res?.data || [];
     count.textContent = comments.length;
     list.innerHTML = '';
@@ -2870,6 +2916,7 @@ async function loadComments(taskId) {
           const delEl = div.querySelector('.c-del');
           delEl.textContent = "O'chirish";
           delEl.onclick = async () => {
+        if(!current()) return;
             await api(`/api/tasks/${taskId}/comments/${c.id}`, { method: 'DELETE' });
             loadComments(taskId);
           };
@@ -2879,6 +2926,7 @@ async function loadComments(taskId) {
     }
     list.scrollTop = list.scrollHeight;
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = `<div class="hint">Izohlarni yuklashda xatolik</div>`;
   }
 }
@@ -2887,24 +2935,29 @@ window.addComment = async function () {
   const input = document.getElementById('comment-input');
   const text = input.value.trim();
   if (!text || !currentTaskId) return;
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   input.disabled = true;
   try {
     await api(endpoints.comments(currentTaskId), {
       method: 'POST',
       body: JSON.stringify({ content: text })
     });
+    if(!scoped()) return;
     input.value = '';
     loadComments(currentTaskId);
-  } catch (e) {}
-  input.disabled = false;
+  } catch (e) {} finally { input.disabled = false; }
 };
 
 async function loadAttachments(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadAttachments');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('attachments-list');
   if (!list) return;
   list.innerHTML = '<div class="hint">Yuklanmoqda...</div>';
   try {
     const res = await api(`/api/tasks/${taskId}/attachments`);
+    if(!current()) return;
     const files = res?.data || [];
     list.innerHTML = '';
     if (!files.length) {
@@ -2920,14 +2973,16 @@ async function loadAttachments(taskId) {
         <button type="button" class="icon-btn sm del-btn" style="color:var(--danger);border:none;">×</button>
       `;
       row.querySelector('.f-name').textContent = f.fileName || 'fayl';
-      row.querySelector('.dl-btn').onclick = () => downloadTaskAttachment(f.id, f.fileName || 'fayl');
+      row.querySelector('.dl-btn').onclick = () => {if(current()) downloadTaskAttachment(f.id, f.fileName || 'fayl');};
       row.querySelector('.del-btn').onclick = async () => {
+        if(!current()) return;
         await api(`/api/attachments/${f.id}`, { method: 'DELETE' });
         loadAttachments(taskId);
       };
       list.appendChild(row);
     });
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = '<div class="hint">Fayllarni yuklashda xatolik</div>';
   }
 }
@@ -2960,22 +3015,33 @@ window.uploadTaskAttachment = async function () {
   if (!fileInp || !fileInp.files.length || !currentTaskId) {
     return tgAlert("Avval faylni tanlang");
   }
+  const taskId=currentTaskId, current=taskScopeGuard(taskId);
+  const uploadKey=sessionEpoch+':'+currentWsId+':'+taskId+':'+sheetRevision;
+  const file=fileInp.files[0];
+  if(pendingTaskUploads.has(uploadKey)) return;
+  if(file.size>10*1024*1024) return tgAlert("Fayl 10 MB dan katta.");
   const fd = new FormData();
-  fd.append('file', fileInp.files[0]);
+  fd.append('file', file);
+  pendingTaskUploads.add(uploadKey);
   try {
-    await api(`/api/tasks/${currentTaskId}/attachments`, { method: 'POST', body: fd });
-    fileInp.value = '';
+    await api(`/api/tasks/${taskId}/attachments`, { method: 'POST', body: fd });
+    if(!current()) return;
+    if(fileInp.files[0]===file) fileInp.value = '';
     showToast("Fayl yuklandi");
-    loadAttachments(currentTaskId);
-  } catch (e) {}
+    loadAttachments(taskId);
+  } catch (e) {} finally { pendingTaskUploads.delete(uploadKey); }
 };
 
 async function loadActivities(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadActivities');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('activities-list');
   if (!list) return;
   list.innerHTML = '<div class="hint">Yuklanmoqda...</div>';
   try {
     const res = await api(`/api/tasks/${taskId}/activities?size=30`);
+    if(!current()) return;
     const acts = res?.data?.content || res?.data || [];
     list.innerHTML = '';
     if (!acts.length) {
@@ -2994,6 +3060,7 @@ async function loadActivities(taskId) {
       list.appendChild(row);
     });
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = '<div class="hint">Tarixni yuklashda xatolik</div>';
   }
 }
@@ -3377,6 +3444,24 @@ window.loadMyTasks = async function (page = 0) {
 };
 
 // ===== TAB 4: REAL-TIME TEAM CHAT =====
+const chatDrafts=new Map(), chatSending=new Set();
+function chatDraftKey(){return sessionEpoch+':'+currentUserId+':'+chatScope();}
+function saveChatDraft(){
+  const input=document.getElementById('chat-msg-input');
+  if(!input)return;
+  const draft={raw:input.value,reply:chatReplyToId,text:document.getElementById('chat-reply-text')?.textContent||''};
+  if(draft.raw||draft.reply)chatDrafts.set(chatDraftKey(),draft); else chatDrafts.delete(chatDraftKey());
+}
+function restoreChatDraft(){
+  const draft=chatDrafts.get(chatDraftKey());
+  const input=document.getElementById('chat-msg-input');
+  if(input){input.value=draft?.raw||'';input.disabled=chatSending.has(chatDraftKey());}
+  chatReplyToId=draft?.reply||null;
+  const banner=document.getElementById('chat-reply-banner');
+  if(banner)banner.style.display=chatReplyToId?'flex':'none';
+  const text=document.getElementById('chat-reply-text');
+  if(text)text.textContent=draft?.text||'';
+}
 function chatScope() {
   return chatChannel + ':' + (activeChatPartner?.id || '');
 }
@@ -3384,13 +3469,15 @@ function chatScope() {
 function resetChat() {
   reads.delete('messages');
   cancelChatReply();
-  document.getElementById('chat-messages-box')?.replaceChildren();
+  const box=document.getElementById('chat-messages-box');
+  if(box){box.replaceChildren();delete box.dataset.nextOlderPage;}
   const input = document.getElementById('chat-msg-input');
   if (input) input.value = '';
 }
 
 window.switchChatChannel = function (channel) {
-  if (channel !== chatChannel) resetChat();
+  const changed=channel!==chatChannel;
+  if(changed){saveChatDraft();resetChat();}
   chatChannel = channel === 'direct' ? 'direct' : 'public';
   document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.channel === chatChannel);
@@ -3400,6 +3487,7 @@ window.switchChatChannel = function (channel) {
     document.getElementById('chat-room-title').textContent = 'Umumiy Jamoa Chati';
     document.getElementById('chat-room-subtitle').textContent = "Barcha jamoa a'zolari uchun ochiq kanal";
   }
+  if(changed)restoreChatDraft();
   loadChatTab();
 };
 
@@ -3431,12 +3519,13 @@ window.openAddContactModal = function () {
   });
 };
 
-window.loadChatTab = async function () {
+window.loadChatTab = async function (loadMessages=true) {
   const current = latestRead('chat');
   const usersListEl = document.getElementById('chat-users-list');
   const msgBox = document.getElementById('chat-messages-box');
   const addContactBtn = document.getElementById('btn-add-contact');
   if (!usersListEl || !msgBox) return;
+  const sidebar=usersListEl.closest('.chat-sidebar');if(sidebar)sidebar.dataset.channel=chatChannel;
 
   if (chatChannel === 'public') {
     if (addContactBtn) addContactBtn.style.display = 'none';
@@ -3448,7 +3537,7 @@ window.loadChatTab = async function () {
         Shaxsiy yozishmalar uchun yuqoridagi <b>Shaxsiy xabar</b> tugmasini bosing.
       </div>
     `;
-    await loadChatMessages();
+    if(loadMessages) await loadChatMessages();
     return;
   }
 
@@ -3457,19 +3546,22 @@ window.loadChatTab = async function () {
 
   try {
     const [contactsRes, convsRes] = await Promise.all([
-      api('/api/contacts').catch(() => ({ data: [] })),
-      api('/api/chat/conversations').catch(() => ({ data: [] }))
+      api('/api/contacts'),
+      api('/api/chat/conversations')
     ]);
     if (!current() || chatChannel !== 'direct') return;
     const contacts = contactsRes?.data || [];
     const convs = convsRes?.data || [];
+    const contactIds=new Set(contacts.map(u=>u.id)), users=new Map(contacts.map(u=>[u.id,u]));
+    convs.forEach(c=>{if(c.user?.id&&!users.has(c.user.id))users.set(c.user.id,c.user)});
+    const chatUsers=[...users.values()];
     const unreadMap = {};
     convs.forEach(c => {
       if (c.user?.id) unreadMap[c.user.id] = c.unreadCount || 0;
     });
 
     usersListEl.innerHTML = '';
-    if (!contacts.length) {
+    if (!chatUsers.length) {
       usersListEl.innerHTML = `
         <div style="padding:16px 12px;text-align:center;color:var(--hint-color);font-size:12px;line-height:1.4;">
           <span style="font-size:24px;display:block;margin-bottom:6px;">👥</span>
@@ -3483,7 +3575,7 @@ window.loadChatTab = async function () {
       }
     }
 
-    contacts.forEach(u => {
+    chatUsers.forEach(u => {
       const item = document.createElement('div');
       item.className = 'chat-user-item' + (activeChatPartner && activeChatPartner.id === u.id ? ' active' : '');
       const unread = unreadMap[u.id] || 0;
@@ -3504,7 +3596,8 @@ window.loadChatTab = async function () {
       `;
       item.querySelector('.uname-text').textContent = [u.fullName || u.name, authFlow.number(u.accountNumber)].filter(Boolean).join(' · ');
 
-      item.querySelector('.del-contact-btn').onclick = (e) => {
+      if(!contactIds.has(u.id))item.querySelector('.del-contact-btn').remove();
+      else item.querySelector('.del-contact-btn').onclick = (e) => {
         e.stopPropagation();
         tgConfirm("Ushbu kontaktni ro'yxatdan o'chirmoqchimisiz?", async (ok) => {
           if (!ok) return;
@@ -3518,9 +3611,11 @@ window.loadChatTab = async function () {
       };
 
       item.onclick = () => {
-        if (activeChatPartner?.id !== u.id) resetChat();
+        const changed=activeChatPartner?.id!==u.id;
+        if(changed){saveChatDraft();resetChat();}
         activeChatPartner = u;
         chatChannel = 'direct';
+        if(changed)restoreChatDraft();
         document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
           btn.classList.toggle('active', btn.dataset.channel === 'direct');
         });
@@ -3532,8 +3627,13 @@ window.loadChatTab = async function () {
       usersListEl.appendChild(item);
     });
 
-    await loadChatMessages();
-  } catch (e) {}
+    if(loadMessages) await loadChatMessages();
+  } catch (e) {
+    if(!current()||chatChannel!=='direct')return;
+    usersListEl.innerHTML='<div class="hint" role="alert">Suhbatlar ro‘yxatini yuklashda xatolik.</div>';
+    const retry=document.createElement('button');retry.className='btn-chip-action';retry.textContent='Qayta urinish';retry.onclick=()=>loadChatTab();usersListEl.append(retry);
+    if(loadMessages&&activeChatPartner)await loadChatMessages();
+  }
 };
 
 function formatChatMessageContent(raw) {
@@ -3578,17 +3678,26 @@ async function loadChatMessages(page = 0) {
     const res = await api(url + '&page=' + page);
     if (!current() || scope !== chatScope()) return;
     const messages = (res?.data?.content || res?.data || []).slice().reverse();
-    const height = msgBox.scrollHeight;
+    const height=msgBox.scrollHeight, beforeTop=msgBox.scrollTop, atBottom=height-beforeTop-msgBox.clientHeight<=72;
+    const previous=[...msgBox.querySelectorAll('[data-message-id]')], top=msgBox.getBoundingClientRect().top;
+    const anchor=previous.find(n=>n.getBoundingClientRect().bottom>top), anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
+    const nextPage=page?page+1:Math.max(1,Number(msgBox.dataset.nextOlderPage)||1);
+    msgBox.dataset.nextOlderPage=String(nextPage);
     const older = document.createDocumentFragment();
-    if (!page) msgBox.replaceChildren();
+    if(!page){
+      const ids=new Set(messages.map(m=>String(m.id)));
+      const overlap=previous.findIndex(n=>ids.has(n.dataset.messageId));
+      const retained=messages.length?previous.slice(0,overlap<0?previous.length:overlap):[];
+      msgBox.replaceChildren(...retained);
+    }
     msgBox.querySelector('[data-older]')?.remove();
-    if (page + 1 < res.data?.totalPages) {
+    if (nextPage < res.data?.totalPages) {
       const more = document.createElement('button');
       more.type = 'button';
       more.className = 'btn-chip-action';
       more.dataset.older = 'true';
       more.textContent = 'Avvalgi xabarlar';
-      more.onclick = guardAction(more, () => loadChatMessages(page + 1));
+      more.onclick = guardAction(more, () => loadChatMessages(nextPage));
       older.append(more);
     }
     if (page && !messages.length) return;
@@ -3658,7 +3767,7 @@ async function loadChatMessages(page = 0) {
         delBtn.textContent = '🗑';
         delBtn.onclick = async () => {
           await api(`/api/chat/messages/${m.id}`, { method: 'DELETE' });
-          loadChatMessages();
+          if(scope===chatScope()){bubble.remove();loadChatMessages();}
         };
         rBar.appendChild(delBtn);
       }
@@ -3666,8 +3775,13 @@ async function loadChatMessages(page = 0) {
       bubble.dataset.messageId = m.id;
       older.append(bubble);
     });
-    msgBox.prepend(older);
-    msgBox.scrollTop = page ? msgBox.scrollHeight - height : msgBox.scrollHeight;
+    if(page)msgBox.prepend(older);else msgBox.append(older);
+    const more=msgBox.querySelector('[data-older]');if(more)msgBox.prepend(more);
+    if(!page&&(atBottom||!previous.length))msgBox.scrollTop=msgBox.scrollHeight;
+    else {
+      const nextAnchor=anchorId&&msgBox.querySelector('[data-message-id="'+CSS.escape(anchorId)+'"]');
+      msgBox.scrollTop=nextAnchor?msgBox.scrollTop+nextAnchor.getBoundingClientRect().top-msgBox.getBoundingClientRect().top-anchorOffset:beforeTop+(page?msgBox.scrollHeight-height:0);
+    }
   } catch (e) {
     if (!current() || scope !== chatScope()) return;
     if (e.status === 403 || e.status === 404) resetChat();
@@ -3682,34 +3796,35 @@ window.cancelChatReply = function () {
 
 window.sendChatMessage = async function () {
   const inp = document.getElementById('chat-msg-input');
-  const content = inp.value.trim();
+  const raw=inp.value, content=raw.trim(), replyToId=chatReplyToId, epoch=sessionEpoch, draftKey=chatDraftKey();
   if (inp.disabled || !content) return;
   const scope = chatScope();
   if (chatChannel === 'direct' && !activeChatPartner) {
     return tgAlert("Avval suhbatdoshni tanlang");
   }
-  inp.disabled = true;
+  inp.disabled = true;chatSending.add(draftKey);
   try {
     if (chatChannel === 'public') {
       await api('/api/chat/public', {
         method: 'POST',
-        body: JSON.stringify({ content, replyToId: chatReplyToId })
+        body: JSON.stringify({ content, replyToId })
       });
     } else {
       await api('/api/chat/direct', {
         method: 'POST',
-        body: JSON.stringify({ recipientId: activeChatPartner.id, content, replyToId: chatReplyToId })
+        body: JSON.stringify({ recipientId: activeChatPartner.id, content, replyToId })
       });
     }
-    if (scope !== chatScope()) return;
-    inp.value = '';
-    cancelChatReply();
+    if(epoch!==sessionEpoch)return;
+    const saved=chatDrafts.get(draftKey);if(saved?.raw===raw&&saved.reply===replyToId)chatDrafts.delete(draftKey);
+    if(scope!==chatScope())return;
+    if(inp.value===raw&&chatReplyToId===replyToId){inp.value='';cancelChatReply();}
     await loadChatMessages();
   } catch (e) {
     if (!e.isHandled) showErrorNotification(e.message);
   } finally {
-    inp.disabled = false;
-    if (scope === chatScope() && currentTab === 'chat') inp.focus();
+    chatSending.delete(draftKey);
+    if(epoch===sessionEpoch&&scope===chatScope()){inp.disabled=false;if(currentTab==='chat')inp.focus();}
   }
 };
 
@@ -4022,11 +4137,15 @@ window.stopActiveFocusTimer = async function () {
 window.stopFocusTimer = window.stopActiveFocusTimer;
 
 async function loadDependencies(taskId) {
+  const scoped=taskScopeGuard(taskId), newest=latestRead('loadDependencies');
+  const current=()=>scoped() && newest();
+  if(!current()) return;
   const list = document.getElementById('dependencies-list');
   if (!list) return;
   list.innerHTML = '<div class="hint">Yuklanmoqda...</div>';
   try {
     const res = await api(`/api/tasks/${taskId}/dependencies`);
+    if(!current()) return;
     const data = res?.data || { blocked: false, blockedBy: [], blocking: [] };
     list.innerHTML = '';
 
@@ -4048,6 +4167,7 @@ async function loadDependencies(taskId) {
         <button type="button" class="icon-btn sm del-dep" style="color:var(--danger);border:none;">×</button>
       `;
       row.querySelector('.del-dep').onclick = async () => {
+        if(!current()) return;
         await api(`/api/tasks/${taskId}/dependencies/${dep.id}`, { method: 'DELETE' });
         loadDependencies(taskId);
       };
@@ -4063,12 +4183,14 @@ async function loadDependencies(taskId) {
         <button type="button" class="icon-btn sm del-dep" style="color:var(--danger);border:none;">×</button>
       `;
       row.querySelector('.del-dep').onclick = async () => {
+        if(!current()) return;
         await api(`/api/tasks/${taskId}/dependencies/${dep.id}`, { method: 'DELETE' });
         loadDependencies(taskId);
       };
       list.appendChild(row);
     });
   } catch (e) {
+    if(!current()) return;
     list.innerHTML = '<div class="hint">Bog‘liqliklarni yuklashda xatolik</div>';
   }
 }
@@ -4077,17 +4199,18 @@ window.addTaskDependency = async function () {
   const inp = document.getElementById('dependency-input');
   const code = inp?.value.trim();
   if (!code || !currentTaskId) return;
+  const taskId=currentTaskId, scoped=taskScopeGuard(taskId);
   inp.disabled = true;
   try {
     await api(`/api/tasks/${currentTaskId}/dependencies`, {
       method: 'POST',
       body: JSON.stringify({ blockerTaskIdOrCode: code })
     });
+    if(!scoped()) return;
     inp.value = '';
     showToast("Bog'liqlik qo'shildi 🔗");
     loadDependencies(currentTaskId);
-  } catch (e) {}
-  inp.disabled = false;
+  } catch (e) {} finally { inp.disabled = false; }
 };
 
 window.exportWorkspacePdf = async function () {
@@ -5074,6 +5197,7 @@ window.openChangePasswordModal = function () {
 window.logout = async function () {
   if (!token) return;
   ++sessionEpoch;
+  chatDrafts.clear();chatSending.clear();
   ++boardLoadVersion;
   disconnectWebSocket();
   token = null;
@@ -5144,6 +5268,7 @@ function initWebSocket() {
         ws.send(`SUBSCRIBE\nid:sub-pub-chat\ndestination:/topic/public-chat\n\n\0`);
         ws.send(`SUBSCRIBE\nid:sub-pub-chat-events\ndestination:/topic/public-chat-events\n\n\0`);
         ws.send(`SUBSCRIBE\nid:sub-user-chat\ndestination:/user/queue/private-chat\n\n\0`);
+        ws.send(`SUBSCRIBE\nid:sub-user-chat-events\ndestination:/user/queue/chat-events\n\n\0`);
         ws.send(`SUBSCRIBE\nid:sub-user-notif\ndestination:/user/queue/notifications\n\n\0`);
       } else if (data.startsWith('ERROR')) {
         if (data.toLowerCase().includes('unauthorized') || data.toLowerCase().includes('token')) {
@@ -5206,6 +5331,7 @@ function scheduleWsReconnect(forcedDueToAuth = false) {
         await refreshAuthToken();
         wsAuthFailed = false;
       } catch (err) {
+        if(token&&!wsIntentionallyClosed)scheduleWsReconnect(true);
         return;
       }
     }
@@ -5223,8 +5349,17 @@ function subscribeWsWorkspace(wsId) {
 }
 
 function handleRealTimeEvent(ev, rawFrame = '') {
-  if (rawFrame.includes('/topic/public-chat') || rawFrame.includes('/queue/private-chat')) {
-    if (currentTab === 'chat') loadChatMessages();
+  const destination=rawFrame.split(/\r?\n\r?\n/,1)[0].match(/^destination:([^\r\n]+)$/m)?.[1]||'';
+  const isPublic=['/topic/public-chat','/topic/public-chat-events'].includes(destination);
+  const isPrivate=/^\/(?:user\/)?queue\/(?:private-chat|chat-events)(?:-user[^/]*)?$/.test(destination);
+  if(isPublic||isPrivate){
+    if(currentTab!=='chat')return;
+    const d=ev?.data||ev||{}, partner=activeChatPartner?.id;
+    const node=d.messageId&&document.querySelector('[data-message-id="'+CSS.escape(d.messageId)+'"]');
+    const direct=partner&&(d.senderId===currentUserId&&d.recipientId===partner||d.senderId===partner&&d.recipientId===currentUserId||node||d.readBy===partner&&d.conversationWith===currentUserId);
+    const matches=isPublic?chatChannel==='public':chatChannel==='direct'&&direct;
+    if(matches){if(ev?.type==='MESSAGE_DELETED'&&node)node.remove();loadChatMessages();}
+    if(isPrivate&&chatChannel==='direct')loadChatTab(false);
     return;
   }
   if (rawFrame.includes('/queue/notifications')) {
