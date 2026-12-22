@@ -12,11 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
 
-/** Only the browser or Mini App holds the random capability. Never store it alongside the ciphertext. */
+/** Keep the random capability with the client, never alongside the ciphertext. */
 @Service
 @RequiredArgsConstructor
 public class TelegramFlowStore {
@@ -40,11 +41,15 @@ public class TelegramFlowStore {
     }
 
     void save(String token, Object state) {
+        save(token, state, Duration.ofMinutes(5));
+    }
+
+    void save(String token, Object state, Duration lifetime) {
         try {
             String key = id(token);
             String encrypted = cipher(token).encrypt(UUID.nameUUIDFromBytes(digest(key)), json.writeValueAsString(state));
             db.update("INSERT INTO telegram_auth_flows(id,payload,expires_at) VALUES (?,?,?)",
-                    key, encrypted, AppTime.nowUtc().plusMinutes(5));
+                    key, encrypted, AppTime.nowUtc().plus(lifetime));
         } catch (JsonProcessingException invalid) {
             throw new IllegalStateException("Telegram holati saqlanmadi");
         }
@@ -68,10 +73,10 @@ public class TelegramFlowStore {
     }
 
     @Transactional
-    public String consumeVerifier(String state) {
-        String token = "oidc:" + state;
-        String verifier = read(token, String.class);
-        return verifier != null && remove(token) ? verifier : null;
+    public <T> T consume(String token, Class<T> type) {
+        T value = read(token, type);
+        // Only the transaction that deleted the still-valid row may use its contents.
+        return value != null && remove(token) ? value : null;
     }
 
     @Scheduled(cron = "${app.auth.cleanup-cron:0 * * * * *}")
