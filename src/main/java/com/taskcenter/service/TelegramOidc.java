@@ -1,5 +1,7 @@
 package com.taskcenter.service;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,6 +37,8 @@ import java.util.zip.GZIPInputStream;
 
 @Service
 public class TelegramOidc {
+    // Canonical unpadded base64url of 32 bytes. The final two bits must be zero.
+    public static final String ANDROID_VALUE = "[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]";
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TelegramOidc.class);
     private static final String ISSUER = "https://oauth.telegram.org";
     private static final int MAX_RESPONSE_BYTES = 64 * 1024;
@@ -61,12 +65,24 @@ public class TelegramOidc {
     }
 
     public record Authorization(URI url, String state) {}
+    public record Callback(TelegramProfile profile, String androidCode) {}
+    record Pending(@JsonProperty("verifier") String verifier, @JsonProperty("androidChallenge") String androidChallenge) {
+        @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
+        Pending {}
 
-    public Authorization begin() {
+        // Existing browser sessions store the Telegram PKCE verifier as a JSON string.
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        Pending(String verifier) { this(verifier, null); }
+    }
+
+    public Authorization begin(String androidChallenge) {
+        if (androidChallenge != null && !androidChallenge.matches(ANDROID_VALUE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Android kirish parametri yaroqsiz");
+        }
         requireConfiguration();
         String state = random();
         String verifier = random();
-        flows.save("oidc:" + state, verifier);
+        flows.save("oidc:" + state, androidChallenge == null ? verifier : new Pending(verifier, androidChallenge));
         return new Authorization(UriComponentsBuilder.fromHttpUrl(ISSUER + "/auth")
                 .queryParam("client_id", clientId).queryParam("redirect_uri", "{callback}")
                 .queryParam("response_type", "code").queryParam("scope", "openid profile")
@@ -74,13 +90,13 @@ public class TelegramOidc {
                 .queryParam("code_challenge_method", "S256").encode().buildAndExpand(callback).toUri(), state);
     }
 
-    public TelegramProfile exchange(String code, String state, String browserState) {
+    public Callback exchange(String code, String state, String browserState) {
         requireConfiguration();
         if (state == null) throw rejected("STATE_MISSING");
         if (browserState == null) throw rejected("STATE_COOKIE_MISSING");
         if (!state.equals(browserState)) throw rejected("STATE_MISMATCH");
-        String verifier = flows.consumeVerifier(state);
-        if (verifier == null) throw rejected("STATE_EXPIRED_OR_USED");
+        Pending pending = flows.consume("oidc:" + state, Pending.class);
+        if (pending == null) throw rejected("STATE_EXPIRED_OR_USED");
         if (code == null || code.isBlank()) throw rejected("CODE_MISSING");
         if (code.length() > 2048) throw rejected("CODE_TOO_LONG");
         try {
@@ -89,14 +105,18 @@ public class TelegramOidc {
             form.add("client_id", clientId);
             form.add("redirect_uri", callback);
             form.add("code", code);
-            form.add("code_verifier", verifier);
+            form.add("code_verifier", pending.verifier());
             var headers = new HttpHeaders();
             headers.setBasicAuth(clientId, secret);
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
             JsonNode token = fetch("TOKEN", "/token", HttpMethod.POST, new HttpEntity<>(form, headers));
             String idToken = token.path("id_token").textValue();
             if (idToken == null || idToken.isBlank()) throw rejected("TOKEN_MISSING_ID_TOKEN");
-            return verify(idToken);
+            TelegramProfile profile = verify(idToken);
+            if (pending.androidChallenge() == null) return new Callback(profile, null);
+            String androidCode = random();
+            flows.save(androidKey(androidCode, pending.androidChallenge()), profile, Duration.ofSeconds(60));
+            return new Callback(null, androidCode);
         } catch (ResponseStatusException rejected) {
             throw rejected;
         } catch (ExpiredJwtException expired) {
@@ -122,6 +142,17 @@ public class TelegramOidc {
             // Only a local exception type. Parser messages may contain the entire JWT.
             throw rejected("UNEXPECTED_" + failure.getClass().getSimpleName());
         }
+    }
+
+    public TelegramProfile redeemAndroid(String code, String verifier) {
+        TelegramProfile profile = flows.consume(androidKey(code, pkce(verifier)), TelegramProfile.class);
+        if (profile == null) throw rejected("ANDROID_EXCHANGE_INVALID");
+        return profile;
+    }
+
+    // The challenge participates in both lookup and encryption. A wrong verifier cannot consume the code.
+    private static String androidKey(String code, String challenge) {
+        return "android:" + code + ":" + challenge;
     }
 
     private JsonNode fetch(String endpoint, String path, HttpMethod method, HttpEntity<?> request) {

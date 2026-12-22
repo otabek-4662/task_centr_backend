@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
@@ -38,13 +39,17 @@ public class TelegramLoginController {
 
     public record MiniAppRequest(@NotBlank @Size(max = 16384) String initData) {}
     public record Selection(@NotNull UUID flowId, @NotBlank @Size(max = 255) String userId) {}
+    public record AndroidExchange(
+            @NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String code,
+            @NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String verifier) {}
 
     @SecurityRequirements
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "303",
             description = "Kirish oqimining navbatdagi sahifasiga yo'naltiriladi")
     @GetMapping("/authorize")
-    public ResponseEntity<Void> authorize() {
-        var auth = oidc.begin();
+    public ResponseEntity<Void> authorize(
+            @RequestParam(name = "android_challenge", required = false) String androidChallenge) {
+        var auth = oidc.begin(androidChallenge);
         return redirect(auth.url(), cookie(auth.state(), Duration.ofMinutes(5)));
     }
 
@@ -57,7 +62,12 @@ public class TelegramLoginController {
                                          @CookieValue(name = COOKIE, required = false) String browserState) {
         TelegramLoginService.TelegramLoginResult flow;
         try {
-            flow = login.browser(oidc.exchange(code, state, browserState));
+            var result = oidc.exchange(code, state, browserState);
+            if (result.androidCode() != null) {
+                return redirect(URI.create("choylashamiz://telegram?code=" + result.androidCode()),
+                        cookie("", Duration.ZERO));
+            }
+            flow = login.browser(result.profile());
         } catch (org.springframework.web.server.ResponseStatusException failure) {
             if (failure.getStatusCode().value() != 401) throw failure;
             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/app/#telegramRetry"))
@@ -68,6 +78,18 @@ public class TelegramLoginController {
                 .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
                 .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString(),
                         scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString()).build();
+    }
+
+    @SecurityRequirements
+    @io.swagger.v3.oas.annotations.Operation(summary = "Android bir martalik kodini Telegram akkaunt tanloviga almashtirish")
+    @PostMapping("/android/exchange")
+    public ResponseEntity<ApiResponse<BrowserChoice>> androidExchange(@Valid @RequestBody AndroidExchange request) {
+        var flow = login.browser(oidc.redeemAndroid(request.code(), request.verifier()));
+        var choice = new BrowserChoice(flow.flowId(), flow.accounts());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE,
+                        scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString())
+                .body(ApiResponse.success("ok", choice));
     }
 
     @SecurityRequirements

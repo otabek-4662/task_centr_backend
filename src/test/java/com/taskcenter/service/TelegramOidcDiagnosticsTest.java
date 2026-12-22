@@ -66,7 +66,8 @@ class TelegramOidcDiagnosticsTest {
         var http = new RestTemplate();
         server = MockRestServiceServer.bindTo(http).build();
         var flows = mock(TelegramFlowStore.class);
-        when(flows.consumeVerifier(STATE)).thenReturn("private-verifier");
+        when(flows.consume("oidc:" + STATE, TelegramOidc.Pending.class))
+                .thenReturn(new TelegramOidc.Pending("private-verifier"));
         var builder = mock(RestTemplateBuilder.class, RETURNS_SELF);
         when(builder.build()).thenReturn(http);
         var oidc = new TelegramOidc(builder, "1234", "private-secret",

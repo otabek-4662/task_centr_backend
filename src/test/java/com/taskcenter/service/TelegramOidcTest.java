@@ -36,7 +36,7 @@ class TelegramOidcTest {
         var oidc = new TelegramOidc(builder, "1234", "test-secret",
                 "https://app.example.test/api/v2/auth/telegram/callback", flows);
 
-        var auth = oidc.begin();
+        var auth = oidc.begin(null);
         assertTrue(auth.url().getQuery().contains("code_challenge_method=S256"));
         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), "other"));
 
@@ -63,7 +63,9 @@ class TelegramOidcTest {
                         {"keys":[{"kid":"test-key","kty":"RSA","alg":"RS256","n":"%s","e":"%s"}]}
                         """.formatted(encoder.encodeToString(key.getModulus().toByteArray()),
                         encoder.encodeToString(key.getPublicExponent().toByteArray())), MediaType.APPLICATION_JSON));
-        assertEquals(54321, resumed.exchange("test-code", auth.state(), auth.state()).id());
+        var callback = resumed.exchange("test-code", auth.state(), auth.state());
+        assertEquals(54321, callback.profile().id());
+        assertNull(callback.androidCode());
         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), auth.state()));
         server.verify();
     }
