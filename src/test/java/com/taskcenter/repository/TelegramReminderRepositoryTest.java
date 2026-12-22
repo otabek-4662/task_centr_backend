@@ -161,14 +161,39 @@ class TelegramReminderRepositoryTest {
     void blockedUserDoesNotReceiveTelegramTasks() {
         LocalDate today = LocalDate.now();
         assignedTask(validUser, today, "WFM-ACL-5");
-        User account = em.find(User.class, validUser.getId());
-        account.setBlocked(true);
+        String userId = validUser.getId();
+        User account = em.find(User.class, userId);
+        assertThat(account.isBlocked()).isFalse();
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).hasSize(1);
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).hasSize(1);
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isEqualTo(1L);
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).hasSize(1);
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).hasSize(1);
+
+        // Production security-state mutations use the native update: User.blocked is not updatable via JPA.
+        long nextEpoch = account.getAuthEpoch() + 1;
+        userRepository.updateSecurityState(userId, true, nextEpoch);
         em.flush();
         em.clear();
+        User blocked = em.find(User.class, userId);
+        assertThat(blocked.isBlocked()).isTrue();
+        assertThat(blocked.getAuthEpoch()).isEqualTo(nextEpoch);
 
-        assertThat(taskRepository.findActiveTasksByUserId(validUser.getId())).isEmpty();
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).isEmpty();
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).isEmpty();
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isZero();
         assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).isEmpty();
         assertThat(taskRepository.findTasksForTelegramDigest(today)).isEmpty();
+
+        userRepository.updateSecurityState(userId, false, nextEpoch);
+        em.flush();
+        em.clear();
+        assertThat(em.find(User.class, userId).isBlocked()).isFalse();
+        assertThat(taskRepository.findActiveTasksByUserId(userId)).hasSize(1);
+        assertThat(taskRepository.findDueTodayTasksByUserId(userId, today)).hasSize(1);
+        assertThat(taskRepository.getUserTaskStats(userId, today).getTotalAssigned()).isEqualTo(1L);
+        assertThat(taskRepository.findTasksWithAssigneesForTelegramReminder(today, today)).hasSize(1);
+        assertThat(taskRepository.findTasksForTelegramDigest(today)).hasSize(1);
     }
 
     @Test
