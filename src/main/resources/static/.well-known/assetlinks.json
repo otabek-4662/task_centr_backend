@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uz.choylashamiz.app",
+      "sha256_cert_fingerprints": [
+        "24:CB:48:CD:E1:31:9C:40:1A:13:65:B4:00:76:64:9E:DB:9D:76:53:4C:22:63:90:F3:60:1E:69:91:EF:89:40"
+      ]
+    }
+  }
+]
