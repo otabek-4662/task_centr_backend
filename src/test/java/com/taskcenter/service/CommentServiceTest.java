@@ -104,7 +104,7 @@ class CommentServiceTest {
         assertThat(result.getContent()).isEqualTo("Awesome feature!");
         assertThat(result.getAuthorName()).isEqualTo("author");
         verify(commentRepository).save(any(Comment.class));
-        verify(telegramNotificationService).sendCommentAndMentionNotifications(eq(task), eq(author), eq("Awesome feature!"));
+        verify(telegramNotificationService).sendCommentAndMentionNotifications(eq(task), eq(author), eq("Awesome feature!"), eq(List.of()));
     }
 
     @Test

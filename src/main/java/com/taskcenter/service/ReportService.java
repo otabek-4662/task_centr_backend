@@ -2,6 +2,7 @@ package com.taskcenter.service;
 
 import com.taskcenter.dto.ColumnTaskCountProjection;
 import com.taskcenter.dto.SprintReportDto;
+import com.taskcenter.dto.SprintColumnAggregateProjection;
 import com.taskcenter.dto.UserWorkloadDto;
 import com.taskcenter.dto.UserWorkloadProjection;
 import com.taskcenter.dto.WorkspaceReportDto;
@@ -9,7 +10,6 @@ import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.BoardColumn;
 import com.taskcenter.model.Sprint;
-import com.taskcenter.model.Task;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.ColumnRepository;
 import com.taskcenter.repository.SprintRepository;
@@ -122,23 +122,22 @@ public class ReportService {
             }
         }
 
-        List<Task> sprintTasks = taskRepository.findBySprintId(sprintId);
-
-        long totalTasks = sprintTasks.size();
+        long totalTasks = 0;
         long completedTasks = 0;
-        int totalStoryPoints = 0;
-        int completedStoryPoints = 0;
-
-        for (Task task : sprintTasks) {
-            boolean isDone = doneColumnIds.contains(task.getColumnId());
-            int points = task.getStoryPoints() != null ? task.getStoryPoints() : 0;
-
-            totalStoryPoints += points;
-            if (isDone) {
-                completedTasks++;
-                completedStoryPoints += points;
+        long totalPoints = 0;
+        long completedPoints = 0;
+        for (SprintColumnAggregateProjection aggregate : taskRepository.getActiveSprintColumnAggregates(workspaceId, sprintId)) {
+            long count = aggregate.getTaskCount() != null ? aggregate.getTaskCount() : 0L;
+            long points = aggregate.getStoryPoints() != null ? aggregate.getStoryPoints() : 0L;
+            totalTasks += count;
+            totalPoints += points;
+            if (doneColumnIds.contains(aggregate.getColumnId())) {
+                completedTasks += count;
+                completedPoints += points;
             }
         }
+        int totalStoryPoints = Math.toIntExact(totalPoints);
+        int completedStoryPoints = Math.toIntExact(completedPoints);
 
         double completionPercentage = 0.0;
         if (totalStoryPoints > 0) {

@@ -33,6 +33,10 @@ public interface TelegramReminderLogRepository extends JpaRepository<TelegramRem
 
     List<TelegramReminderLog> findByUserIdAndTypeAndTaskIdIn(String userId, TelegramReminderLog.ReminderType type, List<String> taskIds);
 
+    @Query("SELECT r FROM TelegramReminderLog r WHERE r.type = :type AND r.taskId IN :taskIds")
+    List<TelegramReminderLog> findByTypeAndTaskIdIn(@Param("type") TelegramReminderLog.ReminderType type,
+                                                       @Param("taskIds") List<String> taskIds);
+
     @Modifying
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query(value = "INSERT INTO telegram_reminder_log (log_key, type, sent_at) " +

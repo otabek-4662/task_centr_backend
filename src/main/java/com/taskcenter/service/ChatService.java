@@ -333,27 +333,21 @@ public class ChatService {
 
     @Transactional(readOnly = true)
     public List<ConversationDto> getConversations(String currentUserId) {
-        // 1. PostgreSQL DISTINCT ON orqali har bir suhbatdosh bilan faqat eng oxirgi xabarni olish
-        List<ChatMessage> candidateMessages = null;
-        try {
-            candidateMessages = chatMessageRepository.findLatestDirectMessagesPerConversation(currentUserId);
-        } catch (Exception ignored) {
-            // H2 yoki mock test muhitida fallback
+        // The first query selects one ID per peer. An entity-graph second query
+        // resolves lazy to-one replies in batches; replay the ID order explicitly.
+        List<String> latestIds = chatMessageRepository.findLatestDirectMessageIdsPerConversation(currentUserId);
+        Map<String, ChatMessage> byId = new HashMap<>();
+        for (int offset = 0; offset < latestIds.size(); offset += 500) {
+            List<String> batch = latestIds.subList(offset, Math.min(offset + 500, latestIds.size()));
+            chatMessageRepository.findConversationMessagesByIds(currentUserId, batch)
+                    .forEach(message -> byId.put(message.getId(), message));
         }
-        if (candidateMessages == null) {
-            candidateMessages = chatMessageRepository.findAllDirectMessagesForUser(currentUserId);
-        }
-
         Map<String, ChatMessage> latestPerPartner = new LinkedHashMap<>();
-        if (candidateMessages != null) {
-            for (ChatMessage msg : candidateMessages) {
-                String partnerId = msg.getSenderId().equals(currentUserId)
-                        ? msg.getRecipientId()
-                        : msg.getSenderId();
-                if (partnerId != null) {
-                    latestPerPartner.putIfAbsent(partnerId, msg);
-                }
-            }
+        for (String id : latestIds) {
+            ChatMessage msg = byId.get(id);
+            if (msg == null) continue; // Deleted between reads; never reveal stale data.
+            String partnerId = msg.getSenderId().equals(currentUserId) ? msg.getRecipientId() : msg.getSenderId();
+            if (partnerId != null) latestPerPartner.putIfAbsent(partnerId, msg);
         }
 
         if (latestPerPartner.isEmpty()) {
@@ -362,26 +356,18 @@ public class ChatService {
 
         var partnerUserMap = historyUsers(latestPerPartner.values());
 
-        // 3. O'qilmagan DM xabarlar sonini bitta GROUP BY so'rovida olish
+        // Grouped lookup is supported on both production and test databases.
+        // Do not retry every peer individually if a database read fails.
         Map<String, Long> unreadByPartner = new HashMap<>();
-        boolean usedGroupedUnread = false;
-        try {
-            List<Object[]> groupedRows = chatMessageRepository.countUnreadDirectMessagesGroupedBySender(currentUserId);
-            if (groupedRows != null) {
-                usedGroupedUnread = true;
-                for (Object[] row : groupedRows) {
-                    if (row != null && row.length >= 2 && row[0] != null && row[1] instanceof Number num) {
-                        unreadByPartner.put(row[0].toString(), num.longValue());
-                    }
-                }
+        for (Object[] row : chatMessageRepository.countUnreadDirectMessagesGroupedBySender(currentUserId)) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] instanceof Number num) {
+                unreadByPartner.put(row[0].toString(), num.longValue());
             }
-        } catch (Exception ignored) {
         }
 
         Map<String, Long> readCounts = fetchBatchReadCounts(latestPerPartner.values());
         Set<String> onlineUsernames = safeGetOnlineUsers();
 
-        final boolean hasGroupedUnread = usedGroupedUnread;
         return latestPerPartner.values().stream().map(msg -> {
             String otherUserId = msg.getSenderId().equals(currentUserId)
                     ? msg.getRecipientId()
@@ -389,14 +375,10 @@ public class ChatService {
             User otherUser = partnerUserMap.get(otherUserId);
             boolean deleted = otherUser == null;
 
-            long unread = hasGroupedUnread
-                    ? unreadByPartner.getOrDefault(otherUserId, 0L)
-                    : chatMessageRepository.countUnreadDirectMessages(currentUserId, otherUserId);
+            long unread = unreadByPartner.getOrDefault(otherUserId, 0L);
 
             ChatMessageDto lastMsgDto = toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L), partnerUserMap);
-            boolean isOnline = !deleted && (onlineUsernames != null
-                    ? onlineUsernames.contains(otherUser.getName())
-                    : presenceService.isOnline(otherUser.getName()));
+            boolean isOnline = !deleted && onlineUsernames.contains(otherUser.getName());
 
             return ConversationDto.builder()
                     .user(deleted ? ChatUserDto.builder().id(otherUserId).name(User.DELETED_NAME)
@@ -425,7 +407,7 @@ public class ChatService {
         try {
             return presenceService.getOnlineUsers();
         } catch (Exception e) {
-            return null;
+            return Collections.emptySet();
         }
     }
 

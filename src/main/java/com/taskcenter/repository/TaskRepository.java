@@ -23,6 +23,18 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     List<Task> findByColumnIdOrderByLexoRankAsc(String columnId);
     List<Task> findByWorkspaceId(String workspaceId);
 
+    @Query("""
+            SELECT t.columnId AS columnId, COUNT(t) AS taskCount,
+                   COALESCE(SUM(t.storyPoints), 0) AS storyPoints
+            FROM Task t
+            WHERE t.workspaceId = :workspaceId AND t.sprintId = :sprintId
+              AND (t.isArchived = false OR t.isArchived IS NULL)
+            GROUP BY t.columnId
+            """)
+    List<com.taskcenter.dto.SprintColumnAggregateProjection> getActiveSprintColumnAggregates(
+            @Param("workspaceId") String workspaceId, @Param("sprintId") String sprintId);
+
+
     @EntityGraph(attributePaths = "assignees")
     List<Task> findByParentIdOrderByLexoRankAsc(String parentId);
 
@@ -33,6 +45,41 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     List<Task> findVisibleBoardTasks(@Param("workspaceId") String workspaceId,
                                      @Param("sprintId") String sprintId);
 
+    // Limit completed columns before loading entities/collections. Keep all unfinished columns.
+    @Query(value = """
+            SELECT id FROM (
+                SELECT t.id, c.is_done AS done,
+                       ROW_NUMBER() OVER (PARTITION BY t.column_id ORDER BY t.task_order ASC, t.id ASC) AS pos
+                FROM tasks t
+                JOIN board_columns c ON c.id = t.column_id AND c.workspace_id = t.workspace_id
+                                      AND c.deleted_at IS NULL
+                WHERE t.workspace_id = :workspaceId AND t.deleted_at IS NULL
+                  AND (t.is_archived = false OR t.is_archived IS NULL)
+                  AND (CAST(:sprintId AS varchar) IS NULL OR t.sprint_id = :sprintId)
+            ) visible
+            WHERE done = false OR done IS NULL OR pos <= :doneLimit
+            """, nativeQuery = true)
+    List<String> findVisibleBoardTaskIdsWithDoneLimit(@Param("workspaceId") String workspaceId,
+                                                     @Param("sprintId") String sprintId,
+                                                     @Param("doneLimit") int doneLimit);
+
+    @EntityGraph(attributePaths = "assignees")
+    @Query("SELECT t FROM Task t WHERE t.workspaceId = :workspaceId AND t.columnId IN :columnIds " +
+           "AND (t.isArchived = false OR t.isArchived IS NULL) ORDER BY t.columnId, t.lexoRank, t.id")
+    List<Task> findVisibleTasksForColumns(@Param("workspaceId") String workspaceId,
+                                          @Param("columnIds") java.util.Collection<String> columnIds);
+
+    // All downstream tasks that have no remaining unfinished, non-deleted blocker.
+    // This single fetch also initializes assignees for the notification fan-out.
+    @EntityGraph(attributePaths = "assignees")
+    @Query("SELECT DISTINCT t FROM Task t WHERE t.workspaceId = :workspaceId " +
+           "AND EXISTS (SELECT 1 FROM TaskDependency edge WHERE edge.taskId = t.id AND edge.dependsOnTaskId = :blockerId) " +
+           "AND NOT EXISTS (SELECT 1 FROM Task blocker WHERE " +
+           "EXISTS (SELECT 1 FROM TaskDependency edge WHERE edge.taskId = t.id AND edge.dependsOnTaskId = blocker.id) " +
+           "AND NOT EXISTS (SELECT 1 FROM BoardColumn c WHERE c.id = blocker.columnId AND c.isDone = true))")
+    List<Task> findUnblockedDownstreamTasks(@Param("workspaceId") String workspaceId,
+                                            @Param("blockerId") String blockerId);
+
     @Query("SELECT t FROM Task t WHERE EXISTS (SELECT d.id FROM TaskDependency d " +
            "WHERE d.taskId = :taskId AND d.dependsOnTaskId = t.id) " +
            "AND NOT EXISTS (SELECT c.id FROM BoardColumn c WHERE c.id = t.columnId AND c.isDone = true)")
@@ -40,6 +87,9 @@ public interface TaskRepository extends JpaRepository<Task, String> {
 
     @Query("SELECT COUNT(t) FROM Task t WHERE t.workspaceId = :workspaceId")
     long countAllByWorkspaceId(@Param("workspaceId") String workspaceId);
+
+    @Query("select t.workspaceId, count(t) from Task t where t.workspaceId in :ids group by t.workspaceId")
+    List<Object[]> countGroupedByWorkspaceIds(@Param("ids") java.util.Collection<String> ids);
 
     @Query("SELECT COUNT(t) FROM Task t JOIN BoardColumn c ON t.columnId = c.id WHERE c.isDone = true")
     long countCompletedTasks();
@@ -49,6 +99,9 @@ public interface TaskRepository extends JpaRepository<Task, String> {
 
     @EntityGraph(attributePaths = "assignees")
     Optional<Task> findByPublicId(String publicId);
+
+    @EntityGraph(attributePaths = "assignees")
+    List<Task> findByPublicIdIn(java.util.Collection<String> publicIds);
 
     boolean existsByPublicId(String publicId);
 
@@ -100,7 +153,9 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     Page<String> findIdsByWorkspaceIdFiltered(@Param("workspaceId") String workspaceId, @Param("filter") TaskFilterRequest filter, Pageable pageable);
 
     @Query("SELECT t.id FROM Task t JOIN t.assignees a WHERE a.id = :userId " +
-           "AND t.deletedAt IS NULL " +
+           "AND t.deletedAt IS NULL AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND EXISTS (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND " +
+           "(w.ownerId = :userId OR EXISTS (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = w.id AND wm.userId = :userId))) " +
            "AND (:#{#filter.workspaceId} IS NULL OR t.workspaceId = :#{#filter.workspaceId}) " +
            "AND (:#{#filter.columnId} IS NULL OR t.columnId = :#{#filter.columnId}) " +
            "AND (:#{#filter.priority} IS NULL OR t.priority = :#{#filter.priority}) " +
@@ -157,7 +212,10 @@ public interface TaskRepository extends JpaRepository<Task, String> {
 
     long countBySprintId(String sprintId);
 
-    @Query("SELECT COUNT(t) FROM Task t JOIN t.assignees a WHERE a.id = :userId")
+    @Query("SELECT COUNT(t) FROM Task t JOIN t.assignees a WHERE a.id = :userId " +
+           "AND a.blocked = false AND a.deletedAt IS NULL AND (t.isArchived = false OR t.isArchived IS NULL) " +
+           "AND EXISTS (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND " +
+           "(w.ownerId = :userId OR EXISTS (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = w.id AND wm.userId = :userId)))")
     long countAssignedTasksByUserId(@Param("userId") String userId);
 
     @Query("SELECT COALESCE(SUM(t.storyPoints), 0) FROM Task t WHERE t.sprintId = :sprintId")
@@ -185,6 +243,9 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "GROUP BY u.id, u.name, u.fullName")
     List<UserWorkloadProjection> getWorkspaceWorkloadStats(@Param("workspaceId") String workspaceId);
 
+    // Includes archived tasks; @Where excludes only soft-deleted rows.
+    boolean existsByWorkspaceIdAndColumnId(String workspaceId, String columnId);
+
     @Transactional
     void deleteByColumnId(String columnId);
 
@@ -195,6 +256,47 @@ public interface TaskRepository extends JpaRepository<Task, String> {
            "AND a.blocked = false AND a.deletedAt IS NULL " +
            "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id)))")
     List<Task> findActiveTasksByUserId(@Param("userId") String userId);
+
+    interface CalendarEventRow {
+        String getId();
+        String getPublicId();
+        String getTitle();
+        String getDescription();
+        LocalDate getDueDate();
+        LocalDate getNextOccurrenceDate();
+    }
+
+    // Keep the same active assignment and workspace access predicate as findActiveTasksByUserId.
+    @Query("SELECT t.id AS id, t.publicId AS publicId, t.title AS title, " +
+           "t.description AS description, t.dueDate AS dueDate, t.nextOccurrenceDate AS nextOccurrenceDate " +
+           "FROM Task t JOIN t.assignees a WHERE a.id = :userId AND t.isArchived = false " +
+           "AND (t.dueDate IS NOT NULL OR t.nextOccurrenceDate IS NOT NULL) " +
+           "AND a.blocked = false AND a.deletedAt IS NULL " +
+           "AND exists (SELECT 1 FROM Workspace w WHERE w.id = t.workspaceId AND (w.ownerId = a.id OR exists (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = t.workspaceId AND wm.userId = a.id)))")
+    List<CalendarEventRow> findCalendarEventsByUserId(@Param("userId") String userId);
+
+    interface PdfTaskCounts {
+        long getTotal();
+        long getCompleted();
+    }
+
+    // The legacy PDF includes archived tasks, but excludes soft-deleted tasks and columns.
+    @Query("SELECT COUNT(t.id) AS total, COALESCE(SUM(CASE WHEN c.isDone = true THEN 1 ELSE 0 END), 0) AS completed " +
+           "FROM Task t LEFT JOIN BoardColumn c ON c.id = t.columnId AND c.workspaceId = t.workspaceId " +
+           "WHERE t.workspaceId = :workspaceId")
+    PdfTaskCounts findPdfTaskCounts(@Param("workspaceId") String workspaceId);
+
+    interface PdfTaskRow {
+        String getPublicId();
+        String getTitle();
+        LocalDate getDueDate();
+    }
+
+    // The original PDF had no task ordering contract; bound the same selection at the database.
+    @Query("SELECT t.publicId AS publicId, t.title AS title, t.dueDate AS dueDate " +
+           "FROM Task t WHERE t.workspaceId = :workspaceId")
+    List<PdfTaskRow> findPdfTaskRows(@Param("workspaceId") String workspaceId, Pageable page);
+
 
     @Query("SELECT new com.taskcenter.dto.TelegramReminderTaskDto(" +
            "t.id, t.title, t.workspaceId, t.dueDate, u.id, u.telegramChatId) " +

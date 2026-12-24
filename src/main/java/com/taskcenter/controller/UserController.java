@@ -146,12 +146,12 @@ public class UserController {
     }
 
     @Operation(operationId = "changePassword", summary = "Parolni o'zgartirish",
-            description = "Eski parolni tekshirib, yangi parol o'rnatadi (kamida 6 ta belgi).")
+            description = "Eski parolni tekshirib, yangi parol o'rnatadi (kamida 8 ta belgi, bitta bosh harf va raqam, UTF-8 da ko'pi bilan 72 bayt). Barcha sessiyalar yakunlanadi; yangi parol yoki tasdiqlangan kanal bilan qayta kiring.")
     @PostMapping("/users/me/change-password")
     public ApiResponse<Void> changePassword(
             @AuthenticationPrincipal User currentUser,
             @Valid @RequestBody ChangePasswordRequest request) {
         userService.changePassword(currentUser, request);
-        return ApiResponse.success("Quloqqa aytiladigan so'z muvaffaqiyatli o'zgartirildi", null);
+        return ApiResponse.success("Parol muvaffaqiyatli o‘zgartirildi. Qayta kiring", null);
     }
 }

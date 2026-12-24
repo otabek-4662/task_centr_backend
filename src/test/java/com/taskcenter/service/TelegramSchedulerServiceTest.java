@@ -74,8 +74,7 @@ class TelegramSchedulerServiceTest {
 
         User user = User.builder().id("u1").telegramChatId(111L).build();
         when(userRepository.findByIdIn(Set.of("u1"))).thenReturn(List.of(user));
-        when(reminderLogRepository.findByUserIdAndTypeAndTaskIdIn("u1", 
-                TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t1"))).thenReturn(List.of());
+        when(reminderLogRepository.findByTypeAndTaskIdIn(TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t1"))).thenReturn(List.of());
 
         service.sendDueTomorrowReminders(now);
 
@@ -114,9 +113,9 @@ class TelegramSchedulerServiceTest {
         when(userRepository.findByIdIn(Set.of("u1"))).thenReturn(List.of(user));
 
         // Birinchi ishlatishda mavjud emas, ikkinchisida bor
-        when(reminderLogRepository.findByUserIdAndTypeAndTaskIdIn("u1", TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t1")))
+        when(reminderLogRepository.findByTypeAndTaskIdIn(TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t1")))
                 .thenReturn(List.of())
-                .thenReturn(List.of(TelegramReminderLog.builder().taskId("t1").build()));
+                .thenReturn(List.of(TelegramReminderLog.builder().taskId("t1").userId("u1").build()));
 
         service.sendDueTomorrowReminders(now);
         service.sendDueTomorrowReminders(now);
@@ -141,7 +140,7 @@ class TelegramSchedulerServiceTest {
                 .telegramQuietEnd(LocalTime.of(8, 0))
                 .build();
         when(userRepository.findByIdIn(Set.of("u1"))).thenReturn(List.of(user));
-        when(reminderLogRepository.findByUserIdAndTypeAndTaskIdIn(eq("u1"), any(), any())).thenReturn(List.of());
+        when(reminderLogRepository.findByTypeAndTaskIdIn(any(), any())).thenReturn(List.of());
 
         service.sendDueTomorrowReminders(now);
 
@@ -216,12 +215,14 @@ class TelegramSchedulerServiceTest {
         User user2 = User.builder().id("u2").telegramChatId(222L).build();
         when(userRepository.findByIdIn(anySet())).thenReturn(List.of(user1, user2));
 
-        // u1 uchun xato chiqaradi — outer catch ga tushadi
-        when(reminderLogRepository.findByUserIdAndTypeAndTaskIdIn("u1", TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t1")))
-                .thenThrow(new RuntimeException("DB connection lost"));
-        // u2 uchun muvaffaqiyat
-        when(reminderLogRepository.findByUserIdAndTypeAndTaskIdIn("u2", TelegramReminderLog.ReminderType.DUE_TOMORROW, List.of("t2")))
-                .thenReturn(List.of());
+        // Bir foydalanuvchining claim yozuvi ishlamasa, keyingisiga ta'sir qilmasin.
+        when(reminderLogRepository.saveAll(anyList())).thenAnswer(invocation -> {
+            List<TelegramReminderLog> attempted = invocation.getArgument(0);
+            if (attempted.stream().anyMatch(log -> "u1".equals(log.getUserId()))) {
+                throw new RuntimeException("DB write failed");
+            }
+            return attempted;
+        });
 
         service.sendDueTomorrowReminders(now);
 

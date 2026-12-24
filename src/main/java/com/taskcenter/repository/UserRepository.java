@@ -60,7 +60,26 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Query("SELECT u FROM User u WHERE u.id IN :ids")
     List<User> findByIdIn(@Param("ids") Set<String> ids);
 
+    // Assignment lookup is scoped in SQL so no foreign-user identifiers or data can enter a task.
+    @Query("SELECT DISTINCT u FROM User u WHERE u.blocked = false AND u.deletedAt IS NULL " +
+           "AND (u.id IN :ids OR LOWER(u.name) IN :names OR LOWER(u.email) IN :names) " +
+           "AND EXISTS (SELECT 1 FROM Workspace w WHERE w.id = :workspaceId AND " +
+           "(w.ownerId = u.id OR EXISTS (SELECT 1 FROM WorkspaceMember wm WHERE wm.workspaceId = w.id AND wm.userId = u.id)))")
+    List<User> findAssignableUsers(@Param("workspaceId") String workspaceId,
+                                   @Param("ids") java.util.Collection<String> ids,
+                                   @Param("names") java.util.Collection<String> names);
+
     List<User> findByNameIn(java.util.Collection<String> names);
+
+    @Query("""
+            select u from User u where u.name in :names and u.id <> :actorId and u.blocked = false
+              and exists (select 1 from Workspace w where w.id = :workspaceId
+                  and (w.ownerId = u.id or exists (select 1 from WorkspaceMember m
+                       where m.workspaceId = w.id and m.userId = u.id)))
+            """)
+    List<User> findWorkspaceMentionRecipients(@Param("workspaceId") String workspaceId,
+                                               @Param("actorId") String actorId,
+                                               @Param("names") java.util.Collection<String> names);
 
     long countByTelegramChatIdIsNotNull();
 

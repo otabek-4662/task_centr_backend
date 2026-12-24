@@ -8,11 +8,14 @@ import com.taskcenter.model.MessageAttachment;
 import com.taskcenter.service.storage.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
@@ -39,18 +42,35 @@ public class ChatFiles {
     }
 
     Set<MessageAttachment> claim(String owner, ChatMessage message, List<FileUploadResponse> inputs) {
-        Set<MessageAttachment> result = new HashSet<>();
+        // Validate the whole request before any write. Duplicate URLs are invalid
+        // (a single upload can be attached once). Chunking preserves legacy list
+        // sizes while bounding the SQL IN parameter count.
+        Set<String> unique = new HashSet<>();
         for (var input : inputs) {
-            if (input == null || input.getFileUrl() == null) throw invalid();
-            String url = input.getFileUrl();
-            if (db.update("""
+            if (input == null || input.getFileUrl() == null || !unique.add(input.getFileUrl())) throw invalid();
+        }
+        List<String> urls = new ArrayList<>(unique);
+        urls.sort(String::compareTo);
+        Set<MessageAttachment> result = new HashSet<>();
+        var named = new NamedParameterJdbcTemplate(db);
+        // The public ChatService send methods own the transaction: if any row
+        // is absent, foreign or already claimed, throwing rolls back all chunks.
+        for (int offset = 0; offset < urls.size(); offset += 100) {
+            var batch = urls.subList(offset, Math.min(offset + 100, urls.size()));
+            var params = Map.of("urls", batch, "owner", owner);
+            int changed = named.update("""
                     UPDATE chat_uploads SET claimed=true
-                    WHERE file_url=? AND owner_id=? AND claimed=false
-                    """, url, owner) != 1) throw invalid();
-            result.add(db.queryForObject("""
-                    SELECT thumbnail_url, file_type, file_size FROM chat_uploads WHERE file_url=?
-                    """, (rs, row) -> MessageAttachment.builder().message(message).fileUrl(url)
-                    .thumbnailUrl(rs.getString(1)).fileType(rs.getString(2)).fileSize(rs.getLong(3)).build(), url));
+                    WHERE file_url IN (:urls) AND owner_id=:owner AND claimed=false
+                    """, params);
+            if (changed != batch.size()) throw invalid();
+            var rows = named.query("""
+                    SELECT file_url, thumbnail_url, file_type, file_size FROM chat_uploads
+                    WHERE file_url IN (:urls) AND owner_id=:owner AND claimed=true
+                    """, params, (rs, row) -> MessageAttachment.builder().message(message)
+                    .fileUrl(rs.getString(1)).thumbnailUrl(rs.getString(2))
+                    .fileType(rs.getString(3)).fileSize(rs.getLong(4)).build());
+            if (rows.size() != batch.size()) throw invalid();
+            result.addAll(rows);
         }
         return result;
     }

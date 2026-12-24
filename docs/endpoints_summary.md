@@ -157,50 +157,51 @@
 | 153 | Telegram Auth | `POST` | `/api/v1/auth/telegram` | `loginWithTelegram_1` | Eski yo'l orqali Telegram Mini App tizimiga kirish | ⚠️ Deprecated |
 | 154 | Telegram Auth | `POST` | `/api/v1/auth/telegram/pending-invite` | `createPendingTelegramInvite` | Eski yo'l orqali Telegram taklifini saqlash | ⚠️ Deprecated |
 | 155 | Telegram Auth | `POST` | `/api/v2/auth/telegram/accounts` | `add` | - | ✅ Faol |
-| 156 | Telegram Auth | `GET` | `/api/v2/auth/telegram/authorize` | `authorize` | - | ✅ Faol |
-| 157 | Telegram Auth | `GET` | `/api/v2/auth/telegram/callback` | `callback` | - | ✅ Faol |
-| 158 | Telegram Auth | `POST` | `/api/v2/auth/telegram/mini-app` | `miniApp` | - | ✅ Faol |
-| 159 | Telegram Auth | `GET` | `/api/v2/auth/telegram/options` | `options` | - | ✅ Faol |
-| 160 | Telegram Auth | `POST` | `/api/v2/auth/telegram/select` | `select` | - | ✅ Faol |
-| 161 | Telegram Auth | `POST` | `/api/v2/auth/telegram/select-login` | `selectLogin` | Telegram akkauntini tanlash va kerak bo‘lsa qurilmani tasdiqlash | ✅ Faol |
-| 162 | Users | `GET` | `/api/auth/me` | `getCurrentUserLegacy` | Eski yo'l orqali joriy profilni olish | ⚠️ Deprecated |
-| 163 | Users | `GET` | `/api/me` | `getCurrentUser` | Joriy foydalanuvchi profilini olish | ✅ Faol |
-| 164 | Users | `GET` | `/api/users` | `getWorkspaceUsers` | Ishchi maydon foydalanuvchilarini olish | ✅ Faol |
-| 165 | Users | `PATCH` | `/api/users/me` | `updateCurrentUserProfile` | Profil ma'lumotlarini tahrirlash | ✅ Faol |
-| 166 | Users | `POST` | `/api/users/me/change-password` | `changePassword` | Parolni o'zgartirish | ✅ Faol |
-| 167 | Users | `GET` | `/api/users/me/tasks` | `getMyAssignedTasks` | Menga biriktirilgan vazifalarni olish | ✅ Faol |
-| 168 | Users | `POST` | `/api/users/me/telegram` | `linkTelegram` | Mini App orqali Telegram akkauntni ulash | ✅ Faol |
-| 169 | Users | `DELETE` | `/api/users/me/telegram` | `unlinkTelegram` | Telegram hisobini uzish | ✅ Faol |
-| 170 | Users | `GET` | `/api/users/me/telegram-link-token` | `getTelegramLinkToken` | Telegram hisobini ulash havolasini olish | ✅ Faol |
-| 171 | Workspace | `GET` | `/api/workspaces` | `getMyWorkspaces` | Foydalanuvchining workspace lari ro'yxatini olish | ✅ Faol |
-| 172 | Workspace | `POST` | `/api/workspaces` | `createWorkspace` | Yangi workspace yaratish | ✅ Faol |
-| 173 | Workspace | `GET` | `/api/workspaces/{id}` | `getWorkspaceById` | Bitta workspace ma'lumotlarini ID orqali olish | ✅ Faol |
-| 174 | Workspace | `PUT` | `/api/workspaces/{id}` | `updateWorkspace` | Mavjud workspace ni tahrirlash | ✅ Faol |
-| 175 | Workspace | `DELETE` | `/api/workspaces/{id}` | `deleteWorkspace` | Workspace ni o'chirish | ✅ Faol |
-| 176 | Workspace Invitations | `POST` | `/api/invitations/by-id/{id}/accept` | `acceptWorkspaceInvitationById` | Taklifni ID bo'yicha qabul qilish (/me ro'yxatidan) | ✅ Faol |
-| 177 | Workspace Invitations | `POST` | `/api/invitations/by-id/{id}/reject` | `rejectWorkspaceInvitationById` | Taklifni ID bo'yicha rad etish (/me ro'yxatidan) | ✅ Faol |
-| 178 | Workspace Invitations | `GET` | `/api/invitations/me` | `getMyPendingInvitations` | Menga kelgan faol takliflarni ko'rish | ✅ Faol |
-| 179 | Workspace Invitations | `PATCH` | `/api/invitations/{id}/accept` | `acceptWorkspaceInvitationLegacy` | Taklifni qabul qilish (Legacy PATCH) | ✅ Faol |
-| 180 | Workspace Invitations | `GET` | `/api/invitations/{id}/details` | `getInvitationDetails` | Taklifnoma to'liq ma'lumotlarini olish (Ichki/Batafsil) | ✅ Faol |
-| 181 | Workspace Invitations | `PATCH` | `/api/invitations/{id}/reject` | `rejectWorkspaceInvitationLegacy` | Taklifni rad etish (Legacy PATCH) | ✅ Faol |
-| 182 | Workspace Invitations | `GET` | `/api/invitations/{token}` | `getPublicInvitationPreview` | Ommaviy taklifnoma ma'lumotlarini olish (Minimal/Xavfsiz) | ✅ Faol |
-| 183 | Workspace Invitations | `POST` | `/api/invitations/{token}/accept` | `acceptWorkspaceInvitationByToken` | Taklifni qabul qilish | ✅ Faol |
-| 184 | Workspace Invitations | `POST` | `/api/invitations/{token}/reject` | `rejectWorkspaceInvitationByToken` | Taklifni rad etish | ✅ Faol |
-| 185 | Workspace Invitations | `GET` | `/api/workspaces/{workspaceId}/invites` | `getWorkspaceInvitations` | Workspace takliflarini ko'rish (Admin/Owner) | ✅ Faol |
-| 186 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites` | `createWorkspaceEmailInvitation` | Email orqali taklif yuborish (Admin/Owner) | ✅ Faol |
-| 187 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/link` | `createWorkspaceLinkInvitation` | Havola orqali taklif yaratish (Admin/Owner) | ✅ Faol |
-| 188 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/link/regenerate` | `regenerateWorkspaceLinkInvitation` | Taklif havolasini yangilash (Admin/Owner) | ✅ Faol |
-| 189 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/telegram-link` | `createTelegramInviteLink` | Telegram taklif havolasini yaratish (Admin/Owner) | ✅ Faol |
-| 190 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/test-email` | `testBrevoEmailSending` | Brevo email yuborilishini tekshirish (Admin/Owner) | ✅ Faol |
-| 191 | Workspace Invitations | `DELETE` | `/api/workspaces/{workspaceId}/invites/{id}` | `cancelWorkspaceInvitation` | Taklifni bekor qilish (Admin/Owner) | ✅ Faol |
-| 192 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/{id}/resend` | `resendWorkspaceEmailInvitation` | Email taklifnomani qayta yuborish (Admin/Owner) | ✅ Faol |
-| 193 | Workspace Members | `GET` | `/api/workspaces/{workspaceId}/members` | `getWorkspaceMembers` | Workspace a'zolari ro'yxatini rollari bilan olish | ✅ Faol |
-| 194 | Workspace Members | `POST` | `/api/workspaces/{workspaceId}/members` | `inviteWorkspaceMember` | Workspace ga yangi a'zo taklif qilish / qo'shish | ✅ Faol |
-| 195 | Workspace Members | `DELETE` | `/api/workspaces/{workspaceId}/members/{userId}` | `removeWorkspaceMember` | Workspace a'zosini chiqarib yuborish yoki jamoani tark etish | ✅ Faol |
-| 196 | Workspace Members | `PATCH` | `/api/workspaces/{workspaceId}/members/{userId}` | `updateWorkspaceMemberRole` | Workspace a'zosining rolini o'zgartirish | ✅ Faol |
-| 197 | platform-control-controller | `GET` | `/api/admin/control/audit` | `audit` | - | ✅ Faol |
-| 198 | platform-control-controller | `GET` | `/api/admin/control/flags` | `flags` | - | ✅ Faol |
-| 199 | platform-control-controller | `PUT` | `/api/admin/control/flags/{key}` | `flag` | - | ✅ Faol |
-| 200 | platform-control-controller | `GET` | `/api/admin/control/health` | `health` | - | ✅ Faol |
-| 201 | platform-control-controller | `PUT` | `/api/admin/control/users/{id}/blocked` | `block` | - | ✅ Faol |
-| 202 | platform-control-controller | `POST` | `/api/admin/control/workspaces/{id}/remove` | `removeWorkspace` | - | ✅ Faol |
+| 156 | Telegram Auth | `POST` | `/api/v2/auth/telegram/android/exchange` | `androidExchange` | Android bir martalik kodini Telegram akkaunt tanloviga almashtirish | ✅ Faol |
+| 157 | Telegram Auth | `GET` | `/api/v2/auth/telegram/authorize` | `authorize` | - | ✅ Faol |
+| 158 | Telegram Auth | `GET` | `/api/v2/auth/telegram/callback` | `callback` | - | ✅ Faol |
+| 159 | Telegram Auth | `POST` | `/api/v2/auth/telegram/mini-app` | `miniApp` | - | ✅ Faol |
+| 160 | Telegram Auth | `GET` | `/api/v2/auth/telegram/options` | `options` | - | ✅ Faol |
+| 161 | Telegram Auth | `POST` | `/api/v2/auth/telegram/select` | `select` | - | ✅ Faol |
+| 162 | Telegram Auth | `POST` | `/api/v2/auth/telegram/select-login` | `selectLogin` | Telegram akkauntini tanlash va kerak bo‘lsa qurilmani tasdiqlash | ✅ Faol |
+| 163 | Users | `GET` | `/api/auth/me` | `getCurrentUserLegacy` | Eski yo'l orqali joriy profilni olish | ⚠️ Deprecated |
+| 164 | Users | `GET` | `/api/me` | `getCurrentUser` | Joriy foydalanuvchi profilini olish | ✅ Faol |
+| 165 | Users | `GET` | `/api/users` | `getWorkspaceUsers` | Ishchi maydon foydalanuvchilarini olish | ✅ Faol |
+| 166 | Users | `PATCH` | `/api/users/me` | `updateCurrentUserProfile` | Profil ma'lumotlarini tahrirlash | ✅ Faol |
+| 167 | Users | `POST` | `/api/users/me/change-password` | `changePassword` | Parolni o'zgartirish | ✅ Faol |
+| 168 | Users | `GET` | `/api/users/me/tasks` | `getMyAssignedTasks` | Menga biriktirilgan vazifalarni olish | ✅ Faol |
+| 169 | Users | `POST` | `/api/users/me/telegram` | `linkTelegram` | Mini App orqali Telegram akkauntni ulash | ✅ Faol |
+| 170 | Users | `DELETE` | `/api/users/me/telegram` | `unlinkTelegram` | Telegram hisobini uzish | ✅ Faol |
+| 171 | Users | `GET` | `/api/users/me/telegram-link-token` | `getTelegramLinkToken` | Telegram hisobini ulash havolasini olish | ✅ Faol |
+| 172 | Workspace | `GET` | `/api/workspaces` | `getMyWorkspaces` | Foydalanuvchining workspace lari ro'yxatini olish | ✅ Faol |
+| 173 | Workspace | `POST` | `/api/workspaces` | `createWorkspace` | Yangi workspace yaratish | ✅ Faol |
+| 174 | Workspace | `GET` | `/api/workspaces/{id}` | `getWorkspaceById` | Bitta workspace ma'lumotlarini ID orqali olish | ✅ Faol |
+| 175 | Workspace | `PUT` | `/api/workspaces/{id}` | `updateWorkspace` | Mavjud workspace ni tahrirlash | ✅ Faol |
+| 176 | Workspace | `DELETE` | `/api/workspaces/{id}` | `deleteWorkspace` | Workspace ni o'chirish | ✅ Faol |
+| 177 | Workspace Invitations | `POST` | `/api/invitations/by-id/{id}/accept` | `acceptWorkspaceInvitationById` | Taklifni ID bo'yicha qabul qilish (/me ro'yxatidan) | ✅ Faol |
+| 178 | Workspace Invitations | `POST` | `/api/invitations/by-id/{id}/reject` | `rejectWorkspaceInvitationById` | Taklifni ID bo'yicha rad etish (/me ro'yxatidan) | ✅ Faol |
+| 179 | Workspace Invitations | `GET` | `/api/invitations/me` | `getMyPendingInvitations` | Menga kelgan faol takliflarni ko'rish | ✅ Faol |
+| 180 | Workspace Invitations | `PATCH` | `/api/invitations/{id}/accept` | `acceptWorkspaceInvitationLegacy` | Taklifni qabul qilish (Legacy PATCH) | ✅ Faol |
+| 181 | Workspace Invitations | `GET` | `/api/invitations/{id}/details` | `getInvitationDetails` | Taklifnoma to'liq ma'lumotlarini olish (Ichki/Batafsil) | ✅ Faol |
+| 182 | Workspace Invitations | `PATCH` | `/api/invitations/{id}/reject` | `rejectWorkspaceInvitationLegacy` | Taklifni rad etish (Legacy PATCH) | ✅ Faol |
+| 183 | Workspace Invitations | `GET` | `/api/invitations/{token}` | `getPublicInvitationPreview` | Ommaviy taklifnoma ma'lumotlarini olish (Minimal/Xavfsiz) | ✅ Faol |
+| 184 | Workspace Invitations | `POST` | `/api/invitations/{token}/accept` | `acceptWorkspaceInvitationByToken` | Taklifni qabul qilish | ✅ Faol |
+| 185 | Workspace Invitations | `POST` | `/api/invitations/{token}/reject` | `rejectWorkspaceInvitationByToken` | Taklifni rad etish | ✅ Faol |
+| 186 | Workspace Invitations | `GET` | `/api/workspaces/{workspaceId}/invites` | `getWorkspaceInvitations` | Workspace takliflarini ko'rish (Admin/Owner) | ✅ Faol |
+| 187 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites` | `createWorkspaceEmailInvitation` | Email orqali taklif yuborish (Admin/Owner) | ✅ Faol |
+| 188 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/link` | `createWorkspaceLinkInvitation` | Havola orqali taklif yaratish (Admin/Owner) | ✅ Faol |
+| 189 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/link/regenerate` | `regenerateWorkspaceLinkInvitation` | Taklif havolasini yangilash (Admin/Owner) | ✅ Faol |
+| 190 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/telegram-link` | `createTelegramInviteLink` | Telegram taklif havolasini yaratish (Admin/Owner) | ✅ Faol |
+| 191 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/test-email` | `testBrevoEmailSending` | Brevo email yuborilishini tekshirish (Admin/Owner) | ✅ Faol |
+| 192 | Workspace Invitations | `DELETE` | `/api/workspaces/{workspaceId}/invites/{id}` | `cancelWorkspaceInvitation` | Taklifni bekor qilish (Admin/Owner) | ✅ Faol |
+| 193 | Workspace Invitations | `POST` | `/api/workspaces/{workspaceId}/invites/{id}/resend` | `resendWorkspaceEmailInvitation` | Email taklifnomani qayta yuborish (Admin/Owner) | ✅ Faol |
+| 194 | Workspace Members | `GET` | `/api/workspaces/{workspaceId}/members` | `getWorkspaceMembers` | Workspace a'zolari ro'yxatini rollari bilan olish | ✅ Faol |
+| 195 | Workspace Members | `POST` | `/api/workspaces/{workspaceId}/members` | `inviteWorkspaceMember` | Workspace ga yangi a'zo taklif qilish / qo'shish | ✅ Faol |
+| 196 | Workspace Members | `DELETE` | `/api/workspaces/{workspaceId}/members/{userId}` | `removeWorkspaceMember` | Workspace a'zosini chiqarib yuborish yoki jamoani tark etish | ✅ Faol |
+| 197 | Workspace Members | `PATCH` | `/api/workspaces/{workspaceId}/members/{userId}` | `updateWorkspaceMemberRole` | Workspace a'zosining rolini o'zgartirish | ✅ Faol |
+| 198 | platform-control-controller | `GET` | `/api/admin/control/audit` | `audit` | - | ✅ Faol |
+| 199 | platform-control-controller | `GET` | `/api/admin/control/flags` | `flags` | - | ✅ Faol |
+| 200 | platform-control-controller | `PUT` | `/api/admin/control/flags/{key}` | `flag` | - | ✅ Faol |
+| 201 | platform-control-controller | `GET` | `/api/admin/control/health` | `health` | - | ✅ Faol |
+| 202 | platform-control-controller | `PUT` | `/api/admin/control/users/{id}/blocked` | `block` | - | ✅ Faol |
+| 203 | platform-control-controller | `POST` | `/api/admin/control/workspaces/{id}/remove` | `removeWorkspace` | - | ✅ Faol |

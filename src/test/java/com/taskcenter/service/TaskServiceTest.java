@@ -151,18 +151,20 @@ class TaskServiceTest {
         });
 
         com.taskcenter.model.Direction d1 = com.taskcenter.model.Direction.builder().id("dir-1").name("Frontend").workspaceId("ws1").build();
-        when(directionRepository.findByWorkspaceIdAndNameIgnoreCase("ws1", "Frontend")).thenReturn(Optional.of(d1));
-        when(directionRepository.findByWorkspaceIdAndNameIgnoreCase("ws1", "Backend")).thenReturn(Optional.empty());
-        when(directionRepository.saveAndFlush(any(com.taskcenter.model.Direction.class))).thenAnswer(inv -> {
-            com.taskcenter.model.Direction d = inv.getArgument(0);
-            d.setId("dir-backend-new");
-            return d;
+        when(directionRepository.findWorkspaceDirections(eq("ws1"), anyCollection(), anyCollection())).thenReturn(List.of(d1));
+        when(directionRepository.saveAll(any())).thenAnswer(inv -> {
+            Iterable<com.taskcenter.model.Direction> dirs = inv.getArgument(0);
+            List<com.taskcenter.model.Direction> result = new java.util.ArrayList<>();
+            for (com.taskcenter.model.Direction direction : dirs) {
+                direction.setId("dir-backend-new");
+                result.add(direction);
+            }
+            return result;
         });
 
         User u2 = User.builder().id("u2").name("bekmurod").email("bekmurod@example.com").build();
-        lenient().when(userRepository.findById("u1")).thenReturn(Optional.of(testUser()));
-        lenient().when(userRepository.findById("bekmurod@example.com")).thenReturn(Optional.empty());
-        lenient().when(userRepository.findByNameOrEmail("bekmurod@example.com")).thenReturn(Optional.of(u2));
+        when(userRepository.findAssignableUsers(eq("ws1"), anyCollection(), anyCollection()))
+                .thenReturn(List.of(testUser(), u2));
 
         TaskCreateRequest req = new TaskCreateRequest();
         req.setColumnId("col1");
@@ -171,7 +173,7 @@ class TaskServiceTest {
         req.setPriority(com.taskcenter.model.Priority.HIGH);
         req.setDueDate(java.time.LocalDate.of(2026, 10, 15));
         req.setDirection(Set.of("Frontend", "Backend"));
-        req.setUsers(Set.of("u1", "bekmurod@example.com"));
+        req.setUsers(Set.of(testUser().getId(), "bekmurod@example.com"));
 
         TaskDto result = taskService.createTask("ws1", req, testUser());
 
@@ -341,7 +343,7 @@ class TaskServiceTest {
 
         com.taskcenter.model.Direction d1 = com.taskcenter.model.Direction.builder().id("dir1").name("Frontend").build();
         com.taskcenter.model.Direction d2 = com.taskcenter.model.Direction.builder().id("dir2").name("Backend").build();
-        when(directionRepository.findAllById(any())).thenReturn(List.of(d1, d2));
+        when(directionRepository.findWorkspaceDirections(eq("ws1"), anyCollection(), anyCollection())).thenReturn(List.of(d1, d2));
 
         TaskUpdateRequest req = new TaskUpdateRequest();
         req.setDirectionIds(Set.of("dir1", "dir2"));
@@ -599,7 +601,7 @@ class TaskServiceTest {
         User targetUser = User.builder().id(targetUserId).name("nodir").build();
 
         when(taskRepository.findByIdWithDetails(taskId)).thenReturn(Optional.of(task));
-        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(userRepository.findAssignableUsers(eq(workspaceId), eq(Set.of(targetUserId)), anyCollection())).thenReturn(List.of(targetUser));
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         TaskDto result = taskService.toggleAssignee(workspaceId, taskId, targetUserId, currentUser);
@@ -628,7 +630,6 @@ class TaskServiceTest {
                 .build();
 
         when(taskRepository.findByIdWithDetails(taskId)).thenReturn(Optional.of(task));
-        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         TaskDto result = taskService.toggleAssignee(workspaceId, taskId, targetUserId, currentUser);

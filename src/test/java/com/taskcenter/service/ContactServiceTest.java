@@ -86,6 +86,17 @@ class ContactServiceTest {
     }
 
     @Test
+    void presenceBatchFailureDoesNotRetryEachContact() {
+        UserContact contact = UserContact.builder().userId(currentUser.getId())
+                .contactUserId(contactUser.getId()).contactUser(contactUser).build();
+        when(contactRepository.findByUserIdWithContactUser("u-me")).thenReturn(List.of(contact));
+        when(presenceService.getOnlineUsers()).thenThrow(new IllegalStateException("synthetic failure"));
+        assertThat(contactService.getContacts("u-me")).allSatisfy(c -> assertThat(c.isOnline()).isFalse());
+        verify(presenceService).getOnlineUsers();
+        verifyNoMoreInteractions(presenceService);
+    }
+
+    @Test
     @DisplayName("addContact: yangi kontakt muvaffaqiyatli qo'shiladi")
     void addContact_success() {
         AddContactRequest req = new AddContactRequest();

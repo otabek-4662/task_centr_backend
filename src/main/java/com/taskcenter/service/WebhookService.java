@@ -26,7 +26,12 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,54 +89,73 @@ public class WebhookService {
         }
     }
 
+    private record TaskReference(String publicId, GitHubPushEventDto.Commit commit) {}
+
     @Transactional
     public void processGitHubPushEvent(GitHubPushEventDto payload) {
         log.info("GitHub Webhook qabul qilindi. Repository: {}",
             payload.getRepository() != null ? payload.getRepository().getFull_name() : "Noma'lum");
 
-        if (payload.getCommits() == null || payload.getCommits().isEmpty()) {
-            return;
-        }
+        if (payload.getCommits() == null || payload.getCommits().isEmpty()) return;
 
+        // Keep reference order and the existing per-reference comment behavior. Fetch each
+        // distinct task/workspace/Done column in batches before applying mutations.
+        List<TaskReference> references = new ArrayList<>();
+        LinkedHashSet<String> publicIds = new LinkedHashSet<>();
         for (GitHubPushEventDto.Commit commit : payload.getCommits()) {
-            if (commit.getMessage() == null) continue;
-
+            if (commit == null || commit.getMessage() == null) continue;
             Matcher matcher = PATTERN.matcher(commit.getMessage());
             while (matcher.find()) {
-                String action = matcher.group(1);
-                String publicId = matcher.group(2).toUpperCase();
+                String publicId = matcher.group(2).toUpperCase(Locale.ROOT);
+                references.add(new TaskReference(publicId, commit));
+                publicIds.add(publicId);
+            }
+        }
+        if (references.isEmpty()) return;
 
-                log.info("Commitda vazifa topildi: {} -> Action: {}", publicId, action);
-                processTaskFromCommit(publicId, commit, payload.getSender());
+        Map<String, Task> foundTasks = new LinkedHashMap<>();
+        for (List<String> batch : chunks(publicIds)) {
+            taskRepository.findByPublicIdIn(batch).forEach(task -> foundTasks.put(task.getPublicId(), task));
+        }
+        LinkedHashSet<String> workspaceIds = new LinkedHashSet<>();
+        foundTasks.values().forEach(task -> workspaceIds.add(task.getWorkspaceId()));
+        Map<String, Workspace> foundWorkspaces = new LinkedHashMap<>();
+        for (List<String> batch : chunks(workspaceIds)) {
+            workspaceRepository.findAllById(batch).forEach(workspace -> foundWorkspaces.put(workspace.getId(), workspace));
+        }
+        Map<String, BoardColumn> doneColumnsByWorkspace = new LinkedHashMap<>();
+        for (List<String> batch : chunks(foundWorkspaces.keySet())) {
+            columnRepository.findDoneColumnsByWorkspaceIds(batch).forEach(
+                    column -> doneColumnsByWorkspace.putIfAbsent(column.getWorkspaceId(), column));
+        }
+        for (TaskReference reference : references) {
+            Task task = foundTasks.get(reference.publicId());
+            if (task == null) {
+                log.warn("Vazifa topilmadi: {}", reference.publicId());
+                continue;
+            }
+            Workspace workspace = foundWorkspaces.get(task.getWorkspaceId());
+            if (workspace != null) {
+                processTaskFromCommit(task, workspace, doneColumnsByWorkspace.get(workspace.getId()), reference.commit(), payload.getSender());
             }
         }
     }
 
-    private void processTaskFromCommit(String publicId, GitHubPushEventDto.Commit commit, GitHubPushEventDto.Sender sender) {
-        Optional<Task> taskOpt = taskRepository.findByPublicId(publicId);
-        if (taskOpt.isEmpty()) {
-            log.warn("Vazifa topilmadi: {}", publicId);
-            return;
+    private static List<List<String>> chunks(Collection<String> ids) {
+        List<String> keys = new ArrayList<>(ids);
+        List<List<String>> batches = new ArrayList<>();
+        for (int start = 0; start < keys.size(); start += 200) {
+            batches.add(keys.subList(start, Math.min(start + 200, keys.size())));
         }
+        return batches;
+    }
 
-        Task task = taskOpt.get();
-        Workspace workspace = workspaceRepository.findById(task.getWorkspaceId()).orElse(null);
-        if (workspace == null) return;
-
-        // 1. Taskni "Done" (Bajarildi) ustuniga o'tkazish
-        List<BoardColumn> columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspace.getId());
-        BoardColumn doneColumn = null;
-        for (BoardColumn col : columns) {
-            if (Boolean.TRUE.equals(col.getIsDone())) {
-                doneColumn = col;
-                break;
-            }
-        }
-
+    private void processTaskFromCommit(Task task, Workspace workspace, BoardColumn doneColumn,
+                                       GitHubPushEventDto.Commit commit, GitHubPushEventDto.Sender sender) {
         if (doneColumn != null && !task.getColumnId().equals(doneColumn.getId())) {
             task.setColumnId(doneColumn.getId());
             Task savedTask = taskRepository.save(task);
-            log.info("Task {} 'Done' ustuniga o'tkazildi", publicId);
+            log.info("Task {} 'Done' ustuniga o'tkazildi", task.getPublicId());
 
             // WebSocket orqali frontendga DTO ko'rinishida xabar berish
             WebSocketEvent<TaskDto> event = new WebSocketEvent<>("TASK_UPDATED", workspace.getId(), TaskDto.fromEntity(savedTask));

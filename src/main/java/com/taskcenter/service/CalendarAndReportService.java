@@ -2,17 +2,15 @@ package com.taskcenter.service;
 
 import com.taskcenter.dto.CalendarLinkDto;
 import com.taskcenter.exception.ResourceNotFoundException;
-import com.taskcenter.model.BoardColumn;
-import com.taskcenter.model.Task;
 import com.taskcenter.model.User;
 import com.taskcenter.model.Workspace;
-import com.taskcenter.repository.ColumnRepository;
 import com.taskcenter.repository.TaskRepository;
 import com.taskcenter.repository.UserRepository;
 import com.taskcenter.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
@@ -30,7 +28,6 @@ public class CalendarAndReportService {
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
     private final WorkspaceRepository workspaceRepository;
-    private final ColumnRepository columnRepository;
     private final WorkspaceAuthorizationService authorizationService;
     private final String miniappBaseUrl;
 
@@ -38,13 +35,11 @@ public class CalendarAndReportService {
             UserRepository userRepository,
             TaskRepository taskRepository,
             WorkspaceRepository workspaceRepository,
-            ColumnRepository columnRepository,
             WorkspaceAuthorizationService authorizationService,
             @Value("${telegram.miniapp.base-url:https://task-centr-backend.onrender.com}") String miniappBaseUrl) {
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
         this.workspaceRepository = workspaceRepository;
-        this.columnRepository = columnRepository;
         this.authorizationService = authorizationService;
         this.miniappBaseUrl = miniappBaseUrl;
     }
@@ -80,7 +75,7 @@ public class CalendarAndReportService {
         User user = userRepository.findByCalendarToken(cleanToken)
                 .orElseThrow(() -> new ResourceNotFoundException("Kalendar topilmadi: " + token));
 
-        List<Task> activeTasks = taskRepository.findActiveTasksByUserId(user.getId());
+        List<TaskRepository.CalendarEventRow> activeTasks = taskRepository.findCalendarEventsByUserId(user.getId());
 
         StringBuilder sb = new StringBuilder();
         sb.append("BEGIN:VCALENDAR\r\n");
@@ -94,10 +89,7 @@ public class CalendarAndReportService {
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyyMMdd");
         String todayStr = LocalDate.now().format(dtf);
 
-        for (Task t : activeTasks) {
-            if (t.getDeletedAt() != null || Boolean.TRUE.equals(t.getIsArchived())) {
-                continue;
-            }
+        for (TaskRepository.CalendarEventRow t : activeTasks) {
             LocalDate due = t.getDueDate() != null ? t.getDueDate() : t.getNextOccurrenceDate();
             if (due == null) {
                 continue;
@@ -128,19 +120,13 @@ public class CalendarAndReportService {
         Workspace ws = workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workspace topilmadi: " + workspaceId));
 
-        List<Task> tasks = taskRepository.findByWorkspaceId(workspaceId);
-        List<BoardColumn> columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
+        TaskRepository.PdfTaskCounts counts = taskRepository.findPdfTaskCounts(workspaceId);
+        List<TaskRepository.PdfTaskRow> tasks = taskRepository.findPdfTaskRows(workspaceId, PageRequest.of(0, 25));
 
-        long totalTasks = tasks.stream().filter(t -> t.getDeletedAt() == null).count();
-        long completedTasks = tasks.stream().filter(t -> {
-            if (t.getDeletedAt() != null) return false;
-            return columns.stream().anyMatch(c -> c.getId().equals(t.getColumnId()) && Boolean.TRUE.equals(c.getIsDone()));
-        }).count();
-
-        return buildSimplePdfReport(ws, totalTasks, completedTasks, tasks);
+        return buildSimplePdfReport(ws, counts.getTotal(), counts.getCompleted(), tasks);
     }
 
-    private byte[] buildSimplePdfReport(Workspace ws, long total, long completed, List<Task> tasks) {
+    private byte[] buildSimplePdfReport(Workspace ws, long total, long completed, List<TaskRepository.PdfTaskRow> tasks) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             StringBuilder textContent = new StringBuilder();
@@ -160,17 +146,13 @@ public class CalendarAndReportService {
             textContent.append("0 -25 Td\n");
             textContent.append("(").append(sanitizePdfText("--- Faol Vazifalar Ro'yxati ---")).append(") Tj\n");
 
-            int yOffset = 0;
-            int count = 0;
-            for (Task t : tasks) {
-                if (t.getDeletedAt() != null || count >= 25) continue;
+            for (TaskRepository.PdfTaskRow t : tasks) {
                 String code = t.getPublicId() != null ? "[" + t.getPublicId() + "] " : "";
                 String due = t.getDueDate() != null ? " (Muddat: " + t.getDueDate() + ")" : "";
                 String line = "- " + code + t.getTitle() + due;
 
                 textContent.append("0 -16 Td\n");
                 textContent.append("(").append(sanitizePdfText(line)).append(") Tj\n");
-                count++;
             }
 
             textContent.append("ET\n");

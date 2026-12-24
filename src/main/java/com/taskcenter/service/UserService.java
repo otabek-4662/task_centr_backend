@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import com.taskcenter.util.TelegramUtil;
 
 @Service
@@ -46,6 +47,7 @@ public class UserService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final TelegramAccounts telegramAccounts;
+    private final AuthService authService;
 
     public UserService(UserRepository userRepository,
                        TaskRepository taskRepository,
@@ -54,8 +56,9 @@ public class UserService {
                        @Value("${telegram.bot.username:}") String botUsername,
                        TelegramInitDataValidator initDataValidator,
                        ObjectMapper objectMapper,
-                       ApplicationEventPublisher eventPublisher, TelegramAccounts telegramAccounts) {
+                       ApplicationEventPublisher eventPublisher, TelegramAccounts telegramAccounts, AuthService authService) {
         this.telegramAccounts = telegramAccounts;
+        this.authService = authService;
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
         this.authorizationService = authorizationService;
@@ -151,12 +154,12 @@ public class UserService {
         User user = userRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
 
-        if (request.getFullName() != null) {
-            user.setFullName(request.getFullName().trim());
-        }
-
-        if (request.getName() != null && !request.getName().isBlank()) {
-            String newName = request.getName().trim().toLowerCase();
+        if (request.getName() != null) {
+            String newName = request.getName().strip().toLowerCase(Locale.ROOT);
+            // Validate the canonical name after normalization as well as DTO validation.
+            if (newName.length() < 3 || newName.length() > 50) {
+                throw new BadRequestException("Login nomi 3 dan 50 belgichagacha bo'lishi kerak");
+            }
             if (!newName.equals(user.getName())) {
                 if (userRepository.findByName(newName).isPresent()) {
                     throw new ConflictException("Ushbu login nomi band");
@@ -164,12 +167,12 @@ public class UserService {
                 user.setName(newName);
             }
         }
+        if (request.getFullName() != null) {
+            user.setFullName(request.getFullName().trim());
+        }
 
         User saved = userRepository.save(user);
-        UserDto dto = UserDto.fromEntity(saved);
-        dto.setTelegramLinked(saved.getTelegramChatId() != null);
-        dto.setCredentialsConfigured(Boolean.TRUE.equals(saved.getAuthCredentialsConfigured()));
-        return dto;
+        return getCurrentUser(saved);
     }
 
     @Transactional
@@ -189,7 +192,7 @@ public class UserService {
             throw new BadRequestException("Eski quloqqa aytiladigan so'z noto'g'ri kiritildi");
         }
 
-        String password = request.getNewPassword().trim();
+        String password = request.getNewPassword();
         NewPasswordPolicy.validate(password);
         if (request.getOldPassword().equals(password)) {
             throw new BadRequestException("Yangi quloqqa aytiladigan so'z eski so'z bilan bir xil bo'lishi mumkin emas");
@@ -198,5 +201,8 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(password));
         user.setAuthCredentialsConfigured(true);
         userRepository.save(user);
+        // The caller holds the same account lock as password reset. Revoke all refresh
+        // tokens, sessions and trusted devices in this transaction, including this session.
+        authService.invalidateCredentials(user);
     }
 }

@@ -93,7 +93,7 @@
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 57 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 58 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
@@ -151,6 +151,7 @@
 - `WorkspaceAuthorizationService.java`
 - `WorkspaceInvitationService.java`
 - `WorkspaceMemberService.java`
+- `WorkspaceMentionRecipients.java`
 - `WorkspaceService.java`
 
 ## 4. Repositoriylar (`repository/*.java`) — Jami: 29 ta

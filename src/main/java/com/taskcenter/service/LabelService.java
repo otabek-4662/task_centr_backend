@@ -6,34 +6,47 @@ import com.taskcenter.model.Label;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.LabelRepository;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class LabelService {
 
     private final LabelRepository labelRepository;
     private final WorkspaceAuthorizationService authorizationService;
+    private final CacheManager cacheManager;
 
     public LabelService(LabelRepository labelRepository,
-                        WorkspaceAuthorizationService authorizationService) {
+                        WorkspaceAuthorizationService authorizationService, CacheManager cacheManager) {
         this.labelRepository = labelRepository;
         this.authorizationService = authorizationService;
+        this.cacheManager = cacheManager;
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "labels", key = "#workspaceId")
     public List<LabelDto> getLabels(String workspaceId, User currentUser) {
         authorizationService.checkAccess(workspaceId, currentUser);
-        return labelRepository.findByWorkspaceId(workspaceId)
+        // The access check must run before every cache read, including cache hits.
+        Cache cache = cacheManager.getCache("labels");
+        if (cache != null) {
+            Cache.ValueWrapper hit = cache.get(workspaceId);
+            if (hit != null) {
+                @SuppressWarnings("unchecked")
+                List<LabelDto> labels = (List<LabelDto>) hit.get();
+                return labels;
+            }
+        }
+        List<LabelDto> labels = labelRepository.findByWorkspaceId(workspaceId)
                 .stream()
                 .map(LabelDto::fromEntity)
-                .collect(Collectors.toList());
+                .toList();
+        if (cache != null) cache.put(workspaceId, labels);
+        return labels;
     }
 
     @Transactional

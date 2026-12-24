@@ -128,7 +128,7 @@ window.setTheme = function (name) {
   if (name === 'pixel') updateHeroLiveStats();
   showToast(appThemes[name].label + ' mavzusi tanlandi');
   haptic('impact', 'light');
-  if (currentTab === 'profile') renderProfileTab();
+  if (currentTab === 'profile') redrawProfilePreferences();
 };
 
 window.toggleTheme = function () {
@@ -1018,6 +1018,12 @@ async function init() {
   // Only public navigation hints cross sites. The challenge and cookies start here.
   const step = new Map([['#gmail','gmail'],['#register-gmail','gmail'],['#reset','reset'],['#login','login'],['#register','login']]).get(location.hash);
   const callback = location.hash === '#telegramLogin';
+  if(location.hash==='#passwordChanged'){
+    history.replaceState(null,'',location.pathname);
+    showAuthScreen();
+    loginError.textContent='Parol muvaffaqiyatli yangilandi. Barcha sessiyalar tugatildi. Yangi parol bilan qayta kiring.';
+    return;
+  }
   if (location.hash === '#logoutFailed') {
     history.replaceState(null, '', location.pathname);
     showAuthScreen();
@@ -1351,11 +1357,13 @@ function requireBoardMetadata() {
   return false;
 }
 function clearBoardData() {
+  boardSnapshot=null;
   boardMetadata=null;
   taskFormScope=null;
   updateBoardMetadataNotice();
   colsData = [];
   tasksData = [];
+  window.updateProfileKpis?.();
   workspaceMembers = [];
   workspaceLabels = [];
   workspaceDirections = [];
@@ -1366,10 +1374,70 @@ function clearBoardData() {
   if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);
 }
 
-async function loadBoard(wsId) {
+
+let boardWorkspaceGeneration=0,activeBoardRead=null,boardSnapshot=null;
+window.profileBoardKnown=()=>!!(boardSnapshot&&boardSnapshot.epoch===sessionEpoch&&boardSnapshot.ws===currentWsId&&boardSnapshot.generation===boardWorkspaceGeneration);
+function boardScope(){
+  const epoch=sessionEpoch,ws=currentWsId,generation=boardWorkspaceGeneration;
+  return ()=>epoch===sessionEpoch&&ws===currentWsId&&generation===boardWorkspaceGeneration;
+}
+function beginBoardRead(ws){
+  const read={ws,current:boardScope(),events:new Map()};
+  activeBoardRead=read;
+  return read;
+}
+function rememberBoardChange(type,data,ws=currentWsId){
+  const read=activeBoardRead;
+  if(!read||read.ws!==ws||!read.current())return;
+  const id=type==='TASK_DELETED'?(data?.taskId||data?.id||(typeof data==='string'?data:null)):data?.id;
+  if(!id)return;
+  const old=read.events.get(id);
+  read.events.set(id,{type,data:type==='TASK_DELETED'?data:{...(old?.type!=='TASK_DELETED'?old?.data:{}),...data}});
+}
+function readBoardSnapshot(columns,read){
+  const rows=new Map(columns.flatMap(c=>c.tasks||[]).map(t=>[t.id,t]));
+  for(const [id,event] of read.events){
+    if(event.type==='TASK_DELETED')rows.delete(id);
+    else rows.set(id,{...rows.get(id),...event.data});
+  }
+  return [...rows.values()];
+}
+function finishBoardRead(read){
+  if(activeBoardRead!==read)return;
+  activeBoardRead=null;
+  if(pendingBoardSync===currentWsId&&!draggingWorkspace)queueBoardSync(false);
+}
+function boardTaskUpsert(task){
+  if(!task?.id||(task.workspaceId&&task.workspaceId!==currentWsId))return;
+  const i=tasksData.findIndex(t=>t.id===task.id);
+  const merged={...(i<0?{}:tasksData[i]),...task};
+  if(i<0)tasksData.push(merged);else tasksData[i]=merged;
+  rememberBoardChange('TASK_UPDATED',merged);
+}
+function selectedSprintAllowed(id,previous=null){
+  return !id||id===previous||workspaceSprints.some(s=>s.id===id&&s.status!=='COMPLETED');
+}
+function boardHasFilter(){
+  return (currentFilter&&currentFilter!=='all')||!!searchQuery||!!selectedSprintFilter||!!selectedDirectionFilter||!!selectedLabelFilter;
+}
+function appendRank(columnId,taskId){
+  return tasksData.filter(t=>t.id!==taskId&&t.columnId===columnId&&!t.isArchived&&t.lexoRank).map(t=>t.lexoRank).sort().at(-1)||null;
+}
+function openBoardTask(task,mode='view'){
+  const epoch=sessionEpoch;
+  if(task?.workspaceId&&task.workspaceId!==currentWsId){
+    return Promise.resolve(selectWorkspace(task.workspaceId)).then(()=>{
+      if(epoch===sessionEpoch&&currentWsId===task.workspaceId)return openSheet(mode,task.id);
+    });
+  }
+  return openSheet(mode,task.id);
+}
+async function loadBoard(wsId,options={}) {
   if (!wsId) return;
-  const version = ++boardLoadVersion;
-  const previous = currentWsId;
+  const previous=currentWsId;
+  const reuseMetadata=options.reuseMetadata&&previous===wsId&&boardMetadataReady();
+  const version=++boardLoadVersion;
+  if(previous!==wsId)boardWorkspaceGeneration++;
   currentWsId = wsId;
   storageSet('last_ws_id', wsId);
   subscribeWsWorkspace(wsId);
@@ -1390,14 +1458,16 @@ async function loadBoard(wsId) {
     }
   }
 
-  const metadataLoad=startBoardMetadata(wsId,version);
+  const metadataLoad=reuseMetadata?{state:boardMetadata={...boardMetadata,version},requests:null}:startBoardMetadata(wsId,version);
+  const read=beginBoardRead(wsId);
   try {
     const colsRes=await api(endpoints.columns(wsId));
 
     if (!boardMetadataCurrent(metadataLoad.state)) return;
     if (!Array.isArray(colsRes?.data)) throw new Error('Doska ma’lumoti to‘liq emas');
     const columns=colsRes.data;
-    tasksData=columns.flatMap(c=>c.tasks||[]);
+    tasksData=readBoardSnapshot(columns,read);
+    boardSnapshot={epoch:sessionEpoch,ws:wsId,generation:boardWorkspaceGeneration};
     colsData=columns.map(({tasks,...metadata})=>metadata);
 
     // The board itself depends only on columns. Keep showing it even if optional
@@ -1407,7 +1477,7 @@ async function loadBoard(wsId) {
     renderBoard();
     hideLoader();
     if (currentFilter === 'archived') loadArchivedCards();
-    void finishBoardMetadata(metadataLoad);
+    if(metadataLoad.requests)void finishBoardMetadata(metadataLoad);
   } catch (e) {
     if (!boardMetadataCurrent(metadataLoad.state)) return;
     metadataLoad.state.status='failed';
@@ -1418,10 +1488,10 @@ async function loadBoard(wsId) {
       if (container) container.innerHTML = `<div class="empty-placeholder">Doskani yuklashda xatolik: ${escapeHtmlText(e.message)}</div>`;
     }
     hideLoader();
-  }
+  } finally {finishBoardRead(read);}
 }
 
-function populateBoardToolbarSelects() {
+function populateBoardToolbarSelects(forceForm=false) {
   // Sprint filter select
   const sprintSel = document.getElementById('board-sprint-select');
   if (sprintSel) {
@@ -1486,7 +1556,7 @@ function populateBoardToolbarSelects() {
   }
 
   const fParent = document.getElementById('f-parent-task');
-  if (fParent) {
+  if (fParent && forceForm) {
     fParent.innerHTML = `<option value="">Mustaqil vazifa (Ota vazifasiz)</option>`;
     tasksData.filter(t => !t.isArchived).forEach(t => {
       const opt = document.createElement('option');
@@ -1504,12 +1574,13 @@ function renderFormPickers() {
   if (picker) {
     picker.innerHTML = '';
     workspaceMembers.forEach(m => {
-      const d = document.createElement('div');
-      d.className = 'member-avatar';
+      const d = document.createElement('button');
+      d.type='button';d.className='member-avatar';
       d.dataset.id = m.id;
       d.title = m.fullName || m.name;
       d.textContent = getInitials(m.fullName || m.name);
-      d.onclick = () => d.classList.toggle('active');
+      d.setAttribute('aria-label',d.title);d.setAttribute('aria-pressed','false');
+      d.onclick=()=>{d.classList.toggle('active');d.setAttribute('aria-pressed',String(d.classList.contains('active')));};
       picker.appendChild(d);
     });
     if (!workspaceMembers.length) {
@@ -1522,11 +1593,11 @@ function renderFormPickers() {
   if (dirPicker) {
     dirPicker.innerHTML = '';
     workspaceDirections.forEach(dir => {
-      const pill = document.createElement('span');
-      pill.className = 'tag-choice';
-      pill.dataset.id = dir.id;
+      const pill=document.createElement('button');pill.type='button';
+      pill.className='tag-choice';
+      pill.dataset.id=dir.id;
       pill.textContent = dir.name;
-      pill.onclick = () => pill.classList.toggle('active');
+      pill.setAttribute('aria-pressed','false');pill.onclick=()=>{pill.classList.toggle('active');pill.setAttribute('aria-pressed',String(pill.classList.contains('active')));};
       dirPicker.appendChild(pill);
     });
     if (!workspaceDirections.length) {
@@ -1539,11 +1610,11 @@ function renderFormPickers() {
   if (lblPicker) {
     lblPicker.innerHTML = '';
     workspaceLabels.forEach(lbl => {
-      const pill = document.createElement('span');
-      pill.className = 'tag-choice';
-      pill.dataset.id = lbl.id;
+      const pill=document.createElement('button');pill.type='button';
+      pill.className='tag-choice';
+      pill.dataset.id=lbl.id;
       pill.textContent = lbl.name;
-      pill.onclick = () => pill.classList.toggle('active');
+      pill.setAttribute('aria-pressed','false');pill.onclick=()=>{pill.classList.toggle('active');pill.setAttribute('aria-pressed',String(pill.classList.contains('active')));};
       lblPicker.appendChild(pill);
     });
     if (!workspaceLabels.length) {
@@ -1706,36 +1777,101 @@ function attachDragging(listEl) {
     delayOnTouchOnly: true,
     ghostClass: 'sortable-ghost',
     dragClass: 'sortable-drag',
-    onStart: () => {
-      draggingWorkspace = currentWsId;
-      haptic('impact', 'medium');
+    onStart:()=>{
+      draggingWorkspace=currentWsId;
+      haptic('impact','medium');
     },
-    onEnd: async (ev) => {
-      const taskId = ev.item.dataset.id;
-      const newColId = ev.to.dataset.col;
-      if (taskId && newColId) {
-        const cards = Array.from(ev.to.querySelectorAll('.card'));
-        const idx = cards.indexOf(ev.item);
-        const prevTask = idx > 0 ? tasksData.find(t => t.id === cards[idx - 1].dataset.id) : null;
-        const nextTask = idx < cards.length - 1 ? tasksData.find(t => t.id === cards[idx + 1].dataset.id) : null;
-        const targetCol = colsData.find(c => c.id === newColId);
-        if (targetCol?.isDone) {
-          haptic('notification', 'success');
-        } else {
-          haptic('impact', 'medium');
+    onEnd:async ev=>{
+      const taskId=ev.item.dataset.id,target=ev.to.dataset.col,source=ev.from?.dataset.col||target;
+      const task=tasksData.find(t=>t.id===taskId);
+      const restricted=boardHasFilter()||(sortPrefs[target]||'manual')!=='manual'||(sortPrefs[source]||'manual')!=='manual'||ev.to.dataset.paged==='true'||ev.from?.dataset.paged==='true';
+      try {
+        if(!task||!target||draggingWorkspace!==currentWsId||task.isArchived){renderBoard();return;}
+        if(restricted){
+          if(source===target||task.columnId===target){renderBoard();return;}
+          await moveTask(taskId,target,appendRank(target,taskId),null);return;
         }
-        if (draggingWorkspace === currentWsId) {
-          await moveTask(taskId, newColId, prevTask?.lexoRank || null, nextTask?.lexoRank || null);
-        }
+        const cards=Array.from(ev.to.querySelectorAll('.card[data-id]')).filter(c=>c.style.display!=='none');
+        const idx=cards.indexOf(ev.item);
+        if(idx<0){renderBoard();return;}
+        const prev=idx>0?tasksData.find(t=>t.id===cards[idx-1].dataset.id)?.lexoRank:null;
+        const next=idx<cards.length-1?tasksData.find(t=>t.id===cards[idx+1].dataset.id)?.lexoRank:null;
+        if(prev&&next&&prev>=next){renderBoard();showToast('Tartib o‘zgargan. Qayta urinib ko‘ring.');queueBoardSync(false);return;}
+        await moveTask(taskId,target,prev||null,next||null);
+      } finally {
+        draggingWorkspace=null;
+        if(pendingBoardSync===currentWsId&&currentWsId)queueBoardSync(false);
+        else pendingBoardSync=null;
       }
-      draggingWorkspace = null;
-      if (pendingBoardSync === currentWsId && currentWsId) queueBoardSync();
-      else pendingBoardSync = null;
     }
   });
 }
 
+const BOARD_PAGE_SIZE=100;
+const boardColumnPages=new Map();
+let boardFilterPageScope='';
+function boardFilterInputs(){
+  searchQuery=(document.getElementById('search-input')?.value||'').toLowerCase().trim();
+  selectedSprintFilter=document.getElementById('board-sprint-select')?.value||'';
+  selectedDirectionFilter=document.getElementById('filter-direction')?.value||'';
+  selectedLabelFilter=document.getElementById('filter-label')?.value||'';
+  const key=JSON.stringify([sessionEpoch,currentWsId,currentFilter,searchQuery,selectedSprintFilter,selectedDirectionFilter,selectedLabelFilter]);
+  if(key!==boardFilterPageScope){boardFilterPageScope=key;boardColumnPages.clear();}
+}
+function boardTaskMatches(task){
+    let match = true;
+
+    // Archive filter
+    if (currentFilter === 'archived') {
+      if (!task.isArchived) match = false;
+    } else {
+      if (task.isArchived) match = false;
+    }
+
+    if (match && searchQuery) {
+      const hay = `${task.title || ''} ${task.publicId || ''} ${task.description || ''}`.toLowerCase();
+      if (!hay.includes(searchQuery)) match = false;
+    }
+
+    if (match && selectedSprintFilter) {
+      if (task.sprintId !== selectedSprintFilter) match = false;
+    }
+
+    if (match && selectedDirectionFilter) {
+      if (!task.directions || !task.directions.some(d => d.id === selectedDirectionFilter)) match = false;
+    }
+
+    if (match && selectedLabelFilter) {
+      if (!task.labels || !task.labels.some(l => l.id === selectedLabelFilter)) match = false;
+    }
+
+    if (match) {
+      if (currentFilter === 'mine') {
+        if (!currentUserId || !task.assignees || !task.assignees.some(a => a.id === currentUserId)) match = false;
+      } else if (currentFilter === 'frontend') {
+        const feHay = `${task.title || ''} ${task.description || ''} ${(task.directions || []).map(d => d.name).join(' ')} ${(task.labels || []).map(l => l.name).join(' ')} ${(task.assignees || []).map(a => a.name || a.fullName || '').join(' ')}`.toLowerCase();
+        const isFe = ['frontend', 'ui', 'css', 'xusan'].some(k => feHay.includes(k));
+        if (!isFe) match = false;
+      } else if (currentFilter === 'backend') {
+        const beHay = `${task.title || ''} ${task.description || ''} ${(task.directions || []).map(d => d.name).join(' ')} ${(task.labels || []).map(l => l.name).join(' ')} ${(task.assignees || []).map(a => a.name || a.fullName || '').join(' ')}`.toLowerCase();
+        const isBe = ['backend', 'api', 'db', 'sql', 'server'].some(k => beHay.includes(k));
+        if (!isBe) match = false;
+      } else if (currentFilter === 'today') {
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const taskDate = task.dueDate ? task.dueDate.slice(0, 10) : '';
+        if (taskDate !== todayStr) match = false;
+      } else if (currentFilter === 'overdue') {
+        if (!task.isOverdue) match = false;
+      } else if (currentFilter === 'high') {
+        if (task.priority !== 'HIGH' && task.priority !== 'URGENT') match = false;
+      }
+    }
+
+  return match;
+}
 function renderBoard() {
+  boardFilterInputs();
   updateHeroLiveStats();
   if (!focusTimerLoadedOnce) {
     focusTimerLoadedOnce = true;
@@ -1825,6 +1961,7 @@ function renderBoard() {
       menu.setAttribute('aria-expanded', String(open));
     };
     colEl.querySelector('.col-title-text').textContent = c.title;
+    colEl.querySelector('.col-header-left').setAttribute('aria-label','Ustun: '+c.title+' — sozlash');
 
     const colAddBtn = colEl.querySelector('.col-add-task-btn');
     if (colAddBtn) colAddBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
@@ -1846,10 +1983,12 @@ function renderBoard() {
     }
     const countEl = colEl.querySelector('.col-count');
     countEl.style.background='';countEl.style.color='';countEl.title='';delete countEl.dataset.wip;
-    if (c.wipLimit && c.wipLimit > 0) {
+    const activeCount=colTasks.filter(task=>!task.isArchived).length;
+    countEl.dataset.activeCount=String(activeCount);
+    if(c.wipLimit&&c.wipLimit>0){
       countEl.dataset.wip=c.wipLimit;
-      countEl.textContent = `${colTasks.length}/${c.wipLimit}`;
-      if (colTasks.length > c.wipLimit) {
+      countEl.textContent=`${activeCount}/${c.wipLimit}`;
+      if(activeCount>c.wipLimit){
         countEl.style.background = '#ef4444';
         countEl.style.color = '#fff';
         countEl.title = 'WIP limitdan oshib ketdi!';
@@ -1859,7 +1998,14 @@ function renderBoard() {
     }
 
     const listEl=colEl.querySelector('.list'),desiredCards=[];
-    for(const task of colTasks){
+    const bounded=colTasks.length>BOARD_PAGE_SIZE;
+    const matching=bounded?colTasks.filter(boardTaskMatches):colTasks;
+    const lastPage=Math.max(0,Math.ceil(matching.length/BOARD_PAGE_SIZE)-1);
+    const page=bounded?Math.min(boardColumnPages.get(c.id)||0,lastPage):0;
+    listEl.dataset.paged=String(bounded);
+    if(bounded)boardColumnPages.set(c.id,page);
+    const pageTasks=bounded?matching.slice(page*BOARD_PAGE_SIZE,(page+1)*BOARD_PAGE_SIZE):colTasks;
+    for(const task of pageTasks){
       const key=boardCardSignature(task,taskIndex);
       let card=oldCards.get(String(task.id));
       if(!card||cache.cards.get(card)!==key){card=createCard(task,taskIndex);cache.cards.set(card,key);}
@@ -1867,8 +2013,21 @@ function renderBoard() {
     }
     if(!desiredCards.length){
       const placeholder=listEl.querySelector('.empty-placeholder')||document.createElement('div');
-      placeholder.className='empty-placeholder';placeholder.textContent='Hozircha vazifa yo‘q';desiredCards.push(placeholder);
+      placeholder.className='empty-placeholder';placeholder.textContent=bounded?'Filtrga mos vazifa yo‘q':'Hozircha vazifa yo‘q';desiredCards.push(placeholder);
     }
+    if(bounded&&lastPage>0){
+      const nav=document.createElement('nav');nav.className='board-more detail-actions';nav.setAttribute('aria-label','Ustun vazifalari sahifalari');
+      const status=document.createElement('span');status.textContent=(page*BOARD_PAGE_SIZE+1)+'–'+Math.min((page+1)*BOARD_PAGE_SIZE,matching.length)+' / '+matching.length;
+      for(const step of [-1,1]){
+        const button=document.createElement('button');button.type='button';button.className='btn-chip-action';
+        button.textContent=step<0?'Oldingi':'Keyingi';button.disabled=page+step<0||page+step>lastPage;
+        button.onclick=()=>{boardColumnPages.set(c.id,page+step);renderBoard();listEl.scrollTop=0;};
+        if(step===1)nav.append(status);
+        nav.append(button);
+      }
+      desiredCards.push(nav);
+    }
+    countEl.dataset.matchedCount=String(bounded?matching.length:pageTasks.filter(boardTaskMatches).length);
     reconcileBoardChildren(listEl,desiredCards);
     desiredCols.push(colEl);
     if(rebuilt)colEl.dataset.pendingDrag='true';
@@ -1896,7 +2055,8 @@ function renderBoard() {
   for(const col of desiredCols){
     if(col.dataset.pendingDrag==='true'){delete col.dataset.pendingDrag;enableDragging(col.querySelector('.list'));}
   }
-  applyFilters();
+  applyFilters(true);
+  window.updateProfileKpis?.();
 }
 
 function reconcileBoardChildren(parent,desired){
@@ -1956,7 +2116,7 @@ function createCard(t,taskIndex) {
   card.onkeydown = event => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      openSheet('view', t.id);
+      openBoardTask(t,'view');
     }
   };
 
@@ -1965,17 +2125,17 @@ function createCard(t,taskIndex) {
     pressTimer = setTimeout(() => {
       pressTimer = null;
       haptic('impact', 'heavy');
-      openSheet('quick', t.id);
+      openBoardTask(t,'quick');
     }, 600);
   };
-  card.ontouchend = card.ontouchcancel = () => {
+  card.ontouchend = card.ontouchcancel = card.ontouchmove = () => {
     if (pressTimer) clearTimeout(pressTimer);
   };
   card.oncontextmenu = (e) => {
     e.preventDefault();
-    openSheet('quick', t.id);
+    openBoardTask(t,'quick');
   };
-  card.onclick = () => openSheet('view', t.id);
+  card.onclick = () => openBoardTask(t,'view');
 
   const prioMap = { URGENT: 'Shoshilinch', HIGH: 'Yuqori', MEDIUM: "O'rta", LOW: 'Past' };
   const prioLabel = prioMap[t.priority] || "O'rta";
@@ -2115,11 +2275,17 @@ window.setFilter = function (el) {
   applyFilters();
 };
 
-window.applyFilters = function () {
-  searchQuery = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
-  selectedSprintFilter = document.getElementById('board-sprint-select')?.value || '';
-  selectedDirectionFilter = document.getElementById('filter-direction')?.value || '';
-  selectedLabelFilter = document.getElementById('filter-label')?.value || '';
+window.applyFilters = function (fromRender=false) {
+  boardFilterInputs();
+  if(!fromRender){
+    const counts=new Map();
+    let bounded=false;
+    for(const task of tasksData){
+      const n=(counts.get(task.columnId)||0)+1;counts.set(task.columnId,n);
+      if(n>BOARD_PAGE_SIZE){bounded=true;break;}
+    }
+    if(bounded){renderBoard();return;}
+  }
 
   const taskIndex = new Map(tasksData.map(t => [String(t.id), t]));
   document.querySelectorAll('#board-container .card').forEach(card => {
@@ -2127,55 +2293,7 @@ window.applyFilters = function () {
     const task = taskIndex.get(taskId);
     if (!task) return;
 
-    let match = true;
-
-    // Archive filter
-    if (currentFilter === 'archived') {
-      if (!task.isArchived) match = false;
-    } else {
-      if (task.isArchived) match = false;
-    }
-
-    if (match && searchQuery) {
-      const hay = `${task.title || ''} ${task.publicId || ''} ${task.description || ''}`.toLowerCase();
-      if (!hay.includes(searchQuery)) match = false;
-    }
-
-    if (match && selectedSprintFilter) {
-      if (task.sprintId !== selectedSprintFilter) match = false;
-    }
-
-    if (match && selectedDirectionFilter) {
-      if (!task.directions || !task.directions.some(d => d.id === selectedDirectionFilter)) match = false;
-    }
-
-    if (match && selectedLabelFilter) {
-      if (!task.labels || !task.labels.some(l => l.id === selectedLabelFilter)) match = false;
-    }
-
-    if (match) {
-      if (currentFilter === 'mine') {
-        if (!currentUserId || !task.assignees || !task.assignees.some(a => a.id === currentUserId)) match = false;
-      } else if (currentFilter === 'frontend') {
-        const feHay = `${task.title || ''} ${task.description || ''} ${(task.directions || []).map(d => d.name).join(' ')} ${(task.labels || []).map(l => l.name).join(' ')} ${(task.assignees || []).map(a => a.name || a.fullName || '').join(' ')}`.toLowerCase();
-        const isFe = ['frontend', 'ui', 'css', 'xusan'].some(k => feHay.includes(k));
-        if (!isFe) match = false;
-      } else if (currentFilter === 'backend') {
-        const beHay = `${task.title || ''} ${task.description || ''} ${(task.directions || []).map(d => d.name).join(' ')} ${(task.labels || []).map(l => l.name).join(' ')} ${(task.assignees || []).map(a => a.name || a.fullName || '').join(' ')}`.toLowerCase();
-        const isBe = ['backend', 'api', 'db', 'sql', 'server'].some(k => beHay.includes(k));
-        if (!isBe) match = false;
-      } else if (currentFilter === 'today') {
-        const now = new Date();
-        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const taskDate = task.dueDate ? task.dueDate.slice(0, 10) : '';
-        if (taskDate !== todayStr) match = false;
-      } else if (currentFilter === 'overdue') {
-        if (!task.isOverdue) match = false;
-      } else if (currentFilter === 'high') {
-        if (task.priority !== 'HIGH' && task.priority !== 'URGENT') match = false;
-      }
-    }
-
+    const match=boardTaskMatches(task);
     card.style.display = match ? 'block' : 'none';
   });
 
@@ -2184,7 +2302,11 @@ window.applyFilters = function () {
     if (list) {
       const count = Array.from(list.children).filter(c => c.style.display !== 'none' && c.classList.contains('card')).length;
       const countBadge = col.querySelector('.col-count');
-      if (countBadge) countBadge.textContent = countBadge.dataset.wip ? count + '/' + countBadge.dataset.wip : count;
+      if(countBadge){
+        const active=Number(countBadge.dataset.activeCount||0);
+        countBadge.textContent=countBadge.dataset.wip?active+'/'+countBadge.dataset.wip:(list.dataset.paged==='true'?countBadge.dataset.matchedCount:count);
+        countBadge.setAttribute('aria-label',count+' ta ko‘rinmoqda, '+active+' ta faol');
+      }
     }
   });
 };
@@ -2199,6 +2321,7 @@ function cycleSortColumn(colId) {
   const current = sortPrefs[colId] || 'manual';
   const next = order[(order.indexOf(current) + 1) % order.length];
   sortPrefs[colId] = next;
+  boardColumnPages.delete(colId);
   storageSet('sort_prefs', JSON.stringify(sortPrefs));
   renderBoard();
   showToast('Saralash: ' + labels[next]);
@@ -2225,24 +2348,28 @@ window.promptAddColumn = function () {
         <button type="button" class="btn-action btn-primary" id="modal-col-save">Qo'shish</button>
       </div>
     `;
-    body.querySelector('#modal-col-save').onclick = async () => {
+    const workspaceId=currentWsId,current=boardScope(),revision=sheetRevision;
+    const button=body.querySelector('#modal-col-save');
+    button.onclick=guardAction(button,async()=>{
+      if(!current()||revision!==sheetRevision)return;
       const title = body.querySelector('#modal-col-title').value.trim();
       const isDone = body.querySelector('#modal-col-done').checked;
       const wipVal = parseInt(body.querySelector('#modal-col-wip').value, 10);
       const wipLimit = (!isNaN(wipVal) && wipVal > 0) ? wipVal : null;
       if (!title) return tgAlert("Ustun nomini kiriting");
       try {
-        const res = await api(endpoints.columns(currentWsId), {
+        const res = await api(endpoints.columns(workspaceId), {
           method: 'POST',
           body: JSON.stringify({ title, isDone, wipLimit })
         });
-        colsData.push(res.data);
-        closeSheet();
+        if(!current())return;
+        if(res?.data&&!colsData.some(c=>c.id===res.data.id))colsData.push(res.data);
+        if(revision===sheetRevision)closeSheet();
         renderBoard();
         populateBoardToolbarSelects();
         showToast("Ustun qo'shildi");
       } catch (e) {}
-    };
+    });
   });
 };
 
@@ -2270,23 +2397,28 @@ function openColumnEditModal(col) {
     body.querySelector('#modal-col-edit-title').value = col.title || '';
     body.querySelector('#modal-col-edit-wip').value = col.wipLimit || '';
     body.querySelector('#modal-col-edit-done').checked = Boolean(col.isDone);
-    body.querySelector('#modal-col-edit-save').onclick = async () => {
+    const workspaceId=currentWsId,current=boardScope(),revision=sheetRevision;
+    const button=body.querySelector('#modal-col-edit-save');
+    button.onclick=guardAction(button,async()=>{
+      if(!current()||revision!==sheetRevision)return;
       const title = body.querySelector('#modal-col-edit-title').value.trim();
       const isDone = body.querySelector('#modal-col-edit-done').checked;
       const wipRaw = body.querySelector('#modal-col-edit-wip').value.trim();
       const wipLimit = wipRaw === '' ? 0 : (parseInt(wipRaw, 10) || 0);
       try {
         const payload = col.isDefault ? { isDone, wipLimit } : { title, isDone, wipLimit };
-        const res = await api(`/api/workspaces/${currentWsId}/columns/${col.id}`, {
+        const res = await api(`/api/workspaces/${workspaceId}/columns/${col.id}`, {
           method: 'PATCH',
           body: JSON.stringify(payload)
         });
-        Object.assign(col, res.data);
-        closeSheet();
-        renderBoard();
+        if(!current())return;
+        const target=colsData.find(c=>c.id===col.id);
+        if(target&&res?.data){const {tasks,...metadata}=res.data;Object.assign(target,metadata);}
+        if(revision===sheetRevision)closeSheet();
+        renderBoard();populateBoardToolbarSelects();
         showToast("Ustun yangilandi");
       } catch (e) {}
-    };
+    });
   });
 }
 
@@ -2314,15 +2446,15 @@ function promptDeleteColumn(colId) {
 async function moveTask(taskId, targetColId, prevRank = null, nextRank = null) {
   const task = tasksData.find(t => t.id === taskId);
   if (!task) return;
-  const workspaceId = currentWsId;
+  const workspaceId=currentWsId,current=boardScope();
+  if(task.columnId!==targetColId&&!prevRank&&!nextRank)prevRank=appendRank(targetColId,taskId);
   try {
     const res = await api(endpoints.taskMove(workspaceId, taskId), {
       method: 'PATCH',
       body: JSON.stringify({ columnId: targetColId, prevRank, nextRank })
     });
-    if (workspaceId !== currentWsId) return;
-    const currentTask = tasksData.find(t => t.id === taskId);
-    if (currentTask && res?.data) Object.assign(currentTask, res.data);
+    if(!current())return;
+    if(res?.data)boardTaskUpsert(res.data);
     renderBoard();
     const col = colsData.find(c => c.id === targetColId);
     if (col?.isDone) {
@@ -2332,7 +2464,7 @@ async function moveTask(taskId, targetColId, prevRank = null, nextRank = null) {
       showToast("Holat yangilandi");
     }
   } catch (e) {
-    if (workspaceId === currentWsId) renderBoard();
+    if(current())renderBoard();
   }
 }
 
@@ -2365,9 +2497,9 @@ async function quickAddTask(inputEl, colId) {
   const title = inputEl.value.trim();
   if (!title) return;
   if (inputEl.disabled) return;
-  inputEl.disabled = true;
-  const workspaceId = currentWsId;
-  const sprintId = selectedSprintFilter || null;
+  const workspaceId=currentWsId,current=boardScope(),sprintId=selectedSprintFilter||null;
+  if(!selectedSprintAllowed(sprintId)){showToast('Yopilgan yoki topilmagan sprintga vazifa yaratib bo‘lmaydi.');return;}
+  inputEl.disabled=true;
   try {
     const res = await api(endpoints.tasks(workspaceId), {
       method: 'POST',
@@ -2378,10 +2510,9 @@ async function quickAddTask(inputEl, colId) {
       })
     });
     const sprintSaved = await syncTaskSprint(workspaceId, res.data, sprintId);
-    if (workspaceId !== currentWsId) return;
-    if (res?.data) {
-      if (!tasksData.some(task => task.id === res.data.id)) tasksData.push(res.data);
-    }
+    if(!current())return;
+    if(res?.data)boardTaskUpsert(res.data);
+    if(!sprintSaved){const picker=document.getElementById('board-sprint-select');if(picker)picker.value='';selectedSprintFilter='';applyFilters();}
     inputEl.value = '';
     renderBoard();
     haptic('notification', 'success');
@@ -2393,12 +2524,48 @@ async function quickAddTask(inputEl, colId) {
 }
 
 // ===== Sheets & Modals (Create / Edit / View / Custom) =====
+let boardTaskEdit=null;
+function taskFormValues(){
+  const val=id=>document.getElementById(id)?.value||'';
+  const ids=selector=>[...document.querySelectorAll(selector)].map(el=>el.dataset.id).sort();
+  const hours=val('f-est-hours');
+  return {title:val('f-title').trim(),description:val('f-desc').trim(),priority:val('f-priority'),
+    dueDate:val('f-date')||null,estimatedHours:hours!==''?Number(hours):null,
+    recurrenceRule:val('f-recurrence')||'NONE',parentId:val('f-parent-task')||null,columnId:val('f-col'),
+    assigneeIds:ids('#f-assignee-picker .member-avatar.active'),directionIds:ids('#f-direction-picker .tag-choice.active'),
+    labelIds:ids('#f-label-picker .tag-choice.active'),sprintId:val('f-sprint')||null};
+}
+function canonicalTaskValues(task){
+  const ids=list=>(list||[]).map(o=>String(o.id)).sort();
+  return {title:(task.title||'').trim(),description:(task.description||'').trim(),priority:task.priority||'MEDIUM',
+    dueDate:task.dueDate||null,estimatedHours:task.estimatedHours??null,
+    recurrenceRule:task.recurrenceRule||'NONE',parentId:task.parentId||null,columnId:task.columnId||'',
+    assigneeIds:ids(task.assignees),directionIds:ids(task.directions),labelIds:ids(task.labels),sprintId:task.sprintId||null};
+}
+function equalTaskField(a,b){return JSON.stringify(a)===JSON.stringify(b);}
+function restoreBoardRelationChoices(pickerId,items,klass){
+  const picker=document.getElementById(pickerId);if(!picker)return;
+  for(const item of items||[]){
+    if([...picker.querySelectorAll('[data-id]')].some(el=>el.dataset.id===String(item.id)))continue;
+    const btn=document.createElement('button');btn.type='button';btn.className=klass+' active';
+    btn.dataset.id=String(item.id);
+    btn.title=(item.fullName||item.name||item.id)+' (mavjud tanlov)';
+    btn.textContent=item.fullName||item.name||item.id;
+    btn.setAttribute('aria-label',btn.title);btn.setAttribute('aria-pressed','true');
+    btn.onclick=()=>{btn.classList.toggle('active');btn.setAttribute('aria-pressed',String(btn.classList.contains('active')));};
+    picker.append(btn);
+  }
+}
+function rememberEditTask(task){
+  boardTaskEdit={id:task.id,current:taskScopeGuard(task.id),form:taskFormValues(),original:canonicalTaskValues(task)};
+}
 function taskScopeGuard(taskId = currentTaskId) {
   const epoch=sessionEpoch, wsId=currentWsId, revision=sheetRevision;
   return ()=>epoch===sessionEpoch && wsId===currentWsId && revision===sheetRevision && taskId===currentTaskId;
 }
 const pendingTaskUploads=new Set();
 function hideAllSheetViews() {
+  boardTaskEdit=null;
   taskFormScope=null;
   ++sheetRevision;
   ['task-form-view', 'task-detail-view', 'quick-action-view', 'custom-modal-view'].forEach(id => {
@@ -2443,6 +2610,7 @@ async function getOrFetchTask(taskId) {
       const res = await api('/api/tasks/' + taskId);
       if(epoch!==sessionEpoch || workspaceId!==currentWsId) return null;
       task = res?.data || res;
+      if(task?.workspaceId&&task.workspaceId!==workspaceId)return null;
       if (task && task.id) {
         const idx = tasksData.findIndex(t => t.id === task.id);
         if (idx >= 0) tasksData[idx] = task;
@@ -2463,7 +2631,7 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
   if(formMode){
     // The previous sheet is hidden: rebuild from the latest authoritative state
     // before restoring the task's currently selected metadata.
-    populateBoardToolbarSelects();
+    populateBoardToolbarSelects(true);
     renderFormPickers();
     taskFormScope={epoch:sessionEpoch,workspaceId:currentWsId};
   }
@@ -2499,9 +2667,9 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     document.getElementById('f-sprint').value = selectedSprintFilter || '';
     document.getElementById('f-col').value = defaultColId || (colsData.length > 0 ? colsData[0].id : '');
 
-    document.querySelectorAll('#f-assignee-picker .member-avatar').forEach(a => a.classList.remove('active'));
-    document.querySelectorAll('#f-direction-picker .tag-choice').forEach(a => a.classList.remove('active'));
-    document.querySelectorAll('#f-label-picker .tag-choice').forEach(a => a.classList.remove('active'));
+    document.querySelectorAll('#f-assignee-picker .member-avatar').forEach(a=>{a.classList.remove('active');a.setAttribute('aria-pressed','false');});
+    document.querySelectorAll('#f-direction-picker .tag-choice').forEach(a=>{a.classList.remove('active');a.setAttribute('aria-pressed','false');});
+    document.querySelectorAll('#f-label-picker .tag-choice').forEach(a=>{a.classList.remove('active');a.setAttribute('aria-pressed','false');});
 
     if (isTma && tg.MainButton) {
       tg.MainButton.text = "SAQLASH";
@@ -2529,6 +2697,10 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     document.getElementById('f-sprint').value = task.sprintId || '';
     document.getElementById('f-col').value = task.columnId;
 
+    restoreBoardRelationChoices('f-assignee-picker',task.assignees,'member-avatar');
+    restoreBoardRelationChoices('f-direction-picker',task.directions,'tag-choice');
+    restoreBoardRelationChoices('f-label-picker',task.labels,'tag-choice');
+    if(task.parentId){const p=document.getElementById('f-parent-task');if(p&&!Array.from(p.options).some(o=>o.value===String(task.parentId)))p.appendChild(new Option('Joriy ota vazifa',task.parentId));if(p)p.value=task.parentId;}
     const assignedIds = new Set((task.assignees || []).map(a => a.id));
     // A completed sprint is intentionally absent from the create picker. Editing
     // a task already in one must not drop that association.
@@ -2539,18 +2711,19 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
       sprintSelect.value=task.sprintId;
     }
     document.querySelectorAll('#f-assignee-picker .member-avatar').forEach(a => {
-      a.classList.toggle('active', assignedIds.has(a.dataset.id));
+      a.classList.toggle('active',assignedIds.has(a.dataset.id));a.setAttribute('aria-pressed',String(a.classList.contains('active')));
     });
 
     const dirIds = new Set((task.directions || []).map(d => d.id));
     document.querySelectorAll('#f-direction-picker .tag-choice').forEach(el => {
-      el.classList.toggle('active', dirIds.has(el.dataset.id));
+      el.classList.toggle('active',dirIds.has(el.dataset.id));el.setAttribute('aria-pressed',String(el.classList.contains('active')));
     });
 
     const lblIds = new Set((task.labels || []).map(l => l.id));
     document.querySelectorAll('#f-label-picker .tag-choice').forEach(el => {
-      el.classList.toggle('active', lblIds.has(el.dataset.id));
+      el.classList.toggle('active',lblIds.has(el.dataset.id));el.setAttribute('aria-pressed',String(el.classList.contains('active')));
     });
+    rememberEditTask(task);
 
     if (isTma && tg.MainButton) {
       tg.MainButton.text = "O'ZGARISHLARNI SAQLASH";
@@ -2636,14 +2809,8 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
       rb.textContent = '🔁 ' + task.recurrenceRule;
       dBadges.appendChild(rb);
     }
+    const count=document.getElementById('comments-count');if(count)count.textContent='—';
     switchDetailSubtab('checklists');
-    loadChecklists(task.id);
-    loadSubtasks(task.id);
-    loadDependencies(task.id);
-    loadWorklogs(task.id);
-    loadComments(task.id);
-    loadAttachments(task.id);
-    loadActivities(task.id);
   } else if (mode === 'quick') {
     const task = await getOrFetchTask(taskId);
     if (!sheetCurrent()) return;
@@ -2672,6 +2839,14 @@ window.switchDetailSubtab = function (subtab) {
     const panel = document.getElementById('subtab-' + name);
     if (panel) panel.style.display = name === subtab ? 'block' : 'none';
   });
+  if(!currentTaskId||document.getElementById('task-detail-view')?.style.display!=='block')return;
+  const id=currentTaskId;
+  if(subtab==='checklists')void loadChecklists(id);
+  if(subtab==='subtasks'){void loadSubtasks(id);void loadDependencies(id);}
+  if(subtab==='worklogs')void loadWorklogs(id);
+  if(subtab==='comments')void loadComments(id);
+  if(subtab==='attachments')void loadAttachments(id);
+  if(subtab==='activities')void loadActivities(id);
 };
 
 window.closeSheet = function (fromPopState = false) {
@@ -2715,67 +2890,46 @@ window.saveTask = async function () {
   if (savingTask) return;
   if(!taskFormVisible() || taskFormScope?.epoch!==sessionEpoch ||
       taskFormScope?.workspaceId!==currentWsId || !requireBoardMetadata())return;
-  const workspaceId = currentWsId;
-  const id = document.getElementById('f-id').value;
-  let colId = document.getElementById('f-col').value;
-  if (!colId && colsData.length > 0) colId = colsData[0].id;
-  const title = document.getElementById('f-title').value.trim();
-  const desc = document.getElementById('f-desc').value.trim();
-  const priority = document.getElementById('f-priority').value;
-  const dueDate = document.getElementById('f-date').value || null;
-  const sprintId = document.getElementById('f-sprint').value || null;
-
-  const assigneeIds = Array.from(document.querySelectorAll('#f-assignee-picker .member-avatar.active')).map(el => el.dataset.id);
-  const directionIds = Array.from(document.querySelectorAll('#f-direction-picker .tag-choice.active')).map(el => el.dataset.id);
-  const labelIds = Array.from(document.querySelectorAll('#f-label-picker .tag-choice.active')).map(el => el.dataset.id);
-
-  if (!title) {
-    return tgAlert("Vazifa sarlavhasini kiriting!");
+  const workspaceId=currentWsId,current=boardScope();
+  const id=document.getElementById('f-id').value,sheetCurrent=taskScopeGuard(currentTaskId);
+  const values=taskFormValues();
+  if(!values.columnId&&colsData.length>0)values.columnId=colsData[0].id;
+  if(!values.title)return tgAlert('Vazifa sarlavhasini kiriting!');
+  const sprintId=values.sprintId;delete values.sprintId;
+  let payload=values,sprintChanged=true;
+  const edit=id?boardTaskEdit:null;
+  const live=id?tasksData.find(t=>t.id===id):null;
+  if(id){
+    if(!edit||edit.id!==id||!edit.current()||!live)return showErrorNotification('Vazifa oynasi eskirgan. Qayta oching.');
+    payload=Object.fromEntries(Object.entries(values).filter(([key,val])=>!equalTaskField(val,edit.form[key])));
+    sprintChanged=!equalTaskField(sprintId,edit.form.sprintId);
+    const latest=canonicalTaskValues(live);
+    const conflicts=Object.keys(payload).filter(key=>!equalTaskField(latest[key],edit.original[key])&&!equalTaskField(latest[key],payload[key]));
+    if(sprintChanged&&!equalTaskField(latest.sprintId,edit.original.sprintId)&&!equalTaskField(latest.sprintId,sprintId))conflicts.push('sprint');
+    if(conflicts.length)return showErrorNotification('Vazifa boshqa joyda yangilangan. O‘zgarishlarni tekshirish uchun qayta oching.');
   }
-
-  savingTask = true;
-  if (isTma && tg.MainButton) tg.MainButton.showProgress();
-  try {
-    const estRaw = document.getElementById('f-est-hours')?.value || '';
-    const estimatedHours = estRaw !== '' ? parseFloat(estRaw) : null;
-    const parentId = document.getElementById('f-parent-task')?.value || null;
-    const recurrenceRule = document.getElementById('f-recurrence')?.value || 'NONE';
-    const payload = {
-      title,
-      description: desc,
-      priority,
-      dueDate,
-      estimatedHours,
-      recurrenceRule,
-      parentId,
-      columnId: colId,
-      assigneeIds,
-      directionIds,
-      labelIds
-    };
-
-    const path = id ? endpoints.taskDetails(workspaceId, id) : endpoints.tasks(workspaceId);
-    const { data: saved } = await api(path, {
-      method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload)
-    });
-    const sprintSaved = await syncTaskSprint(workspaceId, saved, sprintId);
-    if (workspaceId !== currentWsId) return;
-    const existing = tasksData.findIndex(t => t.id === saved.id);
-    if (existing < 0) tasksData.push(saved);
-    else tasksData[existing] = saved;
-    if (sprintSaved) {
-      haptic('notification', 'success');
-      showToast("Muvaffaqiyatli saqlandi");
+  if(sprintChanged&&!selectedSprintAllowed(sprintId,edit?.original.sprintId))return showErrorNotification('Sprint yopilgan yoki mavjud emas.');
+  savingTask=true;
+  if(isTma&&tg.MainButton)tg.MainButton.showProgress();
+  try{
+    let saved=live?{...live}:null;
+    if(!id||Object.keys(payload).length){
+      const path=id?endpoints.taskDetails(workspaceId,id):endpoints.tasks(workspaceId);
+      const result=await api(path,{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
+      if(!result?.data?.id)throw Error('Vazifa saqlanganini tasdiqlab bo‘lmadi');
+      saved=result.data;
     }
-    closeSheet();
+    const sprintSaved=sprintChanged?await syncTaskSprint(workspaceId,saved,sprintId):true;
+    if(!current())return;
+    boardTaskUpsert(saved);
+    if(!sprintSaved){const filter=document.getElementById('board-sprint-select');if(filter)filter.value='';selectedSprintFilter='';}
+    if(sprintSaved){haptic('notification','success');showToast('Muvaffaqiyatli saqlandi');}
+    if(sheetCurrent())closeSheet();
     renderBoard();
-    if (currentTab === 'sprints') loadSprintsTab();
-    if (currentTab === 'mytasks') loadMyTasks();
-  } catch (e) {
-  } finally {
-    savingTask = false;
-    if (isTma && tg.MainButton) tg.MainButton.hideProgress();
-  }
+    if(currentTab==='sprints')loadSprintsTab();
+    if(currentTab==='mytasks')loadMyTasks();
+  }catch(e){if(!e.isHandled&&current())showErrorNotification(e.message);}
+  finally{savingTask=false;if(isTma&&tg.MainButton)tg.MainButton.hideProgress();}
 };
 
 window.deleteTask = async function () {
@@ -2787,6 +2941,7 @@ window.deleteTask = async function () {
       await api(endpoints.taskDetails(wsId, taskId), { method: 'DELETE' });
       if(epoch!==sessionEpoch || wsId!==currentWsId) return;
       tasksData = tasksData.filter(t => t.id !== taskId);
+      rememberBoardChange('TASK_DELETED',{taskId});
       haptic('notification', 'success');
       showToast("Vazifa o'chirildi");
       if(current()) closeSheet();
@@ -4488,8 +4643,7 @@ window.loadWorkspaceSettingsTab = async function () {
   container.innerHTML = '<div class="skeleton card" style="height:120px;margin-bottom:12px;"></div>';
 
   try {
-    const [meRes, myInvitesRes, membersRes, wsInvitesRes, labelsRes, dirsRes] = await Promise.all([
-      api('/api/me'),
+    const [myInvitesRes, membersRes, wsInvitesRes, labelsRes, dirsRes] = await Promise.all([
       api('/api/invitations/me').catch(() => ({ data: [] })),
       currentWsId ? api(endpoints.members(currentWsId)).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       currentWsId ? api(`/api/workspaces/${currentWsId}/invites`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
@@ -4497,8 +4651,6 @@ window.loadWorkspaceSettingsTab = async function () {
       currentWsId ? api(endpoints.directions(currentWsId)).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
     ]);
 
-    currentUser = meRes?.data || currentUser;
-    updateSidebarUser();
     const myInvites = myInvitesRes?.data || [];
     const members = membersRes?.data || [];
     const wsInvites = wsInvitesRes?.data || [];
@@ -4737,123 +4889,10 @@ window.loadWorkspaceSettingsTab = async function () {
     }
 
     // 4. User Profile, Password & Telegram Bot Link Card
-    let isAnimDisabled = false;
-    try { isAnimDisabled = localStorage.getItem('tc_anim_disabled') === '1'; } catch (e) {}
     const profCard = document.createElement('div');
     profCard.className = 'section-card';
-    profCard.innerHTML = `
-      <div class="section-card-header">
-        <div class="section-card-title">👤 Shaxsiy profil va Xavfsizlik</div>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="btn-chip-action" id="btn-open-change-pass">🔒 Parolni o'zgartirish</button>
-          <button type="button" class="btn-chip-action" style="color:var(--danger);" id="btn-logout-user">Chiqish (Logout)</button>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>To'liq ism (Full Name)</label>
-          <input type="text" id="prof-fullname">
-        </div>
-        <div class="form-group">
-          <label>Login (@username)</label>
-          <input type="text" id="prof-name">
-        </div>
-      </div>
-      <button type="button" class="btn-action btn-primary" id="btn-save-profile" style="margin-bottom:16px;">Profilni saqlash</button>
-
-      <!-- Animation Settings Toggle -->
-      <div class="setting-toggle-row">
-        <div>
-          <strong style="font-size:13.5px;">${document.documentElement.dataset.theme === 'lunar' ? 'Oy foni animatsiyasi' : '🍵 Piyola va fon animatsiyalari'}</strong>
-          <div class="hint" style="font-size:11.5px;margin-top:2px;">${document.documentElement.dataset.theme === "lunar" ? "Asteroid va ufq nurining harakatini boshqarish" : "3D sahna, choy bug'i va vitrina animatsiyalarini yoqish yoki to'xtatish"}</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="toggle-tea-animation" ${isAnimDisabled ? '' : 'checked'}>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <!-- Games Hub Menu Toggle -->
-      <div class="setting-toggle-row">
-        <div>
-          <strong style="font-size:13.5px;">🎮 Choyxona Arcade (Tanaffus o‘yinlari)</strong>
-          <div class="hint" style="font-size:11.5px;margin-top:2px;">O‘yinlar bo‘limini navigatsiya menyusida ko‘rsatish</div>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="toggle-games-menu-switch" ${gamesMenuEnabled() ? 'checked' : ''}>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-
-      <div style="padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div>
-          <strong>✈️ Telegram Bot ulanishi:</strong>
-          <span class="hint">${currentUser?.telegramLinked ? '✅ Ulangan' : '❌ Ulanmagan'}</span>
-        </div>
-        <div id="tg-link-actions"></div>
-      </div>
-    `;
-    profCard.querySelector('#prof-fullname').value = currentUser?.fullName || '';
-    profCard.querySelector('#prof-name').value = currentUser?.name || '';
-    profCard.querySelector('#btn-logout-user').onclick = () => window.promptLogout();
-    profCard.querySelector('#btn-open-change-pass').onclick = () => window.openChangePasswordModal();
-
-    const animToggle = profCard.querySelector('#toggle-tea-animation');
-    if (animToggle) {
-      animToggle.onchange = (e) => {
-        setEclipseOption('motion', e.target.checked);
-        showToast(e.target.checked ? 'Animatsiyalar yoqildi' : 'Animatsiyalar o‘chirildi');
-      };
-    }
-
-    const gamesToggle = profCard.querySelector('#toggle-games-menu-switch');
-    if (gamesToggle) {
-      gamesToggle.onchange = (e) => {
-        window.toggleGamesMenu(e.target.checked);
-      };
-    }
-
-    profCard.querySelector('#btn-save-profile').onclick = async () => {
-      const fullName = profCard.querySelector('#prof-fullname').value.trim();
-      const name = profCard.querySelector('#prof-name').value.trim();
-      const res = await api('/api/users/me', {
-        method: 'PATCH',
-        body: JSON.stringify({ fullName, name })
-      });
-      currentUser = res?.data || currentUser;
-      updateSidebarUser();
-      showToast("Profil yangilandi!");
-    };
-
-    const tgActs = profCard.querySelector('#tg-link-actions');
-    if (currentUser?.telegramLinked) {
-      const btnUnlink = document.createElement('button');
-      btnUnlink.className = 'btn-chip-action';
-      btnUnlink.style.color = 'var(--danger)';
-      btnUnlink.textContent = 'Telegramni uzish';
-      btnUnlink.onclick = async () => {
-        await api('/api/users/me/telegram', { method: 'DELETE' });
-        showToast("Telegram hisob uzildi");
-        loadWorkspaceSettingsTab();
-      };
-      tgActs.appendChild(btnUnlink);
-    } else {
-      const btnLink = document.createElement('button');
-      btnLink.className = 'btn-chip-action primary';
-      btnLink.textContent = '🔗 Telegram Botga ulash';
-      btnLink.onclick = async () => {
-        const res = await api('/api/users/me/telegram-link-token');
-        const link = res?.data?.link;
-        if (link) {
-          window.open(link, '_blank');
-        } else if (res?.data?.token) {
-          fallbackCopy('/start ' + res.data.token);
-          showToast("Botga yuborish uchun kod nusxalandi: /start " + res.data.token);
-        }
-      };
-      tgActs.appendChild(btnLink);
-    }
-
+    profCard.innerHTML = '<div class="section-card-header"><div class="section-card-title">👤 Shaxsiy profil va Xavfsizlik</div></div><button type="button" class="btn-action btn-primary" id="team-open-profile">Profilga o‘tish</button>';
+    profCard.querySelector('#team-open-profile').onclick=()=>switchTab('profile');
     container.appendChild(profCard);
 
     // 5. Calendar Sync (iCal / Google Calendar) & Telegram Group Integration Card
@@ -4901,37 +4940,166 @@ window.loadWorkspaceSettingsTab = async function () {
 };
 
 // ===== TAB 7: DEDICATED PROFILE & DEVELOPER HUB =====
+// All self-profile writes share one session-scoped editor. The draft belongs to
+// this authenticated account, never to a workspace, theme or replaced DOM node.
+let profileState = null;
+let profileViewState = null;
+const profileFields = {fullName:'prof-fullname-input', name:'prof-name-input'};
+function profileValues(user) {
+  return {fullName:user?.fullName ?? user?.name ?? '',name:user?.name ?? ''};
+}
+function activeProfileState() {
+  if (!profileState || profileState.epoch !== sessionEpoch || profileState.userId !== currentUserId) {
+    const base = profileValues(currentUser);
+    profileState = {epoch:sessionEpoch,userId:currentUserId,base,draft:{...base},read:0,
+      status:'idle',mutation:null,security:null,error:'',notice:''};
+  }
+  return profileState;
+}
+function profileStateCurrent(state) {
+  return Boolean(token && state===profileState && state.epoch===sessionEpoch && state.userId===currentUserId);
+}
+function captureProfileDraft(state) {
+  if(profileViewState!==state)return;
+  for(const [key,id] of Object.entries(profileFields)){
+    const el=document.getElementById(id);
+    if(el)state.draft[key]=el.value;
+  }
+}
+function applyProfileRead(state, data) {
+  captureProfileDraft(state);
+  const next = profileValues(data);
+  for(const key of Object.keys(profileFields)){
+    if(state.draft[key]===state.base[key])state.draft[key]=next[key];
+  }
+  state.base=next;
+  currentUser=data;
+  updateSidebarUser();
+}
+function profileCanWrite(state) {
+  return profileStateCurrent(state)&&state.status==='ready'&&!state.mutation;
+}
+function profileCanUnlink(state) {
+  const security=state.security;
+  return Boolean(currentUser?.telegramLinked===true && security &&
+    (security.channels.includes('GMAIL') ||
+      (currentUser.credentialsConfigured===true && security.enabled===false)));
+}
+function profileErrorText(error) {
+  return error?.status===409 ? 'Profil yangilanmadi yoki bu login band. Ma’lumotlarni tekshirib qayta urinib ko‘ring.'
+    : error?.status===403 || error?.message==='AUTH' ? 'Ruxsat tasdiqlanmadi. Qayta kiring yoki profilni yangilang.'
+    : 'So‘rov bajarilmadi. Internetni tekshirib, qayta urinib ko‘ring.';
+}
+function profileKpis() {
+  const ws=(typeof allWorkspaces!=='undefined'?allWorkspaces:[]).find(w=>w.id===currentWsId);
+  const scope=ws?.title||ws?.name||'Joriy ish maydoni';
+  // The board loader exposes the last successful, scoped snapshot. During
+  // loading/failure we show unavailable values, not fabricated zeros.
+  const ready=Boolean(currentWsId && (
+    typeof window.profileBoardKnown==='function' ? window.profileBoardKnown()
+      : typeof boardMetadataReady==='function' ? boardMetadataReady()
+      : typeof currentMobileBoardMetadata==='function'
+        && currentMobileBoardMetadata(currentWsId,boardLoadVersion)
+        && boardMetadataState?.status==='ready'));
+  if(!ready)return {scope,known:false,assigned:'—',done:'—',remaining:'—'};
+  const columns=new Map(colsData.map(c=>[c.id,c]));
+  const ownTasks=(tasksData||[]).filter(t=>!t.isArchived &&
+    (!t.workspaceId||t.workspaceId===currentWsId) && columns.has(t.columnId) &&
+    (t.assignees||[]).some(a=>a.id===currentUserId));
+  const done=ownTasks.filter(t=>columns.get(t.columnId)?.isDone===true).length;
+  return {scope,known:true,assigned:ownTasks.length,done,remaining:ownTasks.length-done};
+}
+window.updateProfileKpis=function(){
+  if(currentTab!=='profile')return;
+  const kpi=profileKpis();
+  for(const [id,val] of Object.entries({'profile-kpi-scope':kpi.scope,'profile-kpi-assigned':kpi.assigned,
+    'profile-kpi-done':kpi.done,'profile-kpi-remaining':kpi.remaining,
+    'profile-kpi-known':kpi.known?'Joriy ish maydonining arxivlanmagan vazifalari.':'Doska ma’lumotlari hali tasdiqlanmagan.'})){
+      const el=document.getElementById(id);if(el)el.textContent=String(val);
+  }
+};
+window.openProfileMineBoard=function(){
+  if(!currentWsId)return;
+  switchTab('board');
+  const chip=document.querySelector('#main-filters [data-filter="mine"]');
+  if(chip)setFilter(chip);
+};
+function redrawProfilePreferences(){
+  if(currentTab!=='profile')return;
+  const state=activeProfileState();
+  captureProfileDraft(state);
+  renderProfileView(state);
+}
 window.renderProfileTab = async function () {
-  const container = document.getElementById('profile-container');
-  if (!container) return;
-
+  const state=activeProfileState();
+  if(!profileStateCurrent(state) || !document.getElementById('profile-container'))return;
+  captureProfileDraft(state);
+  if(state.mutation){renderProfileView(state);return;}
+  const read=++state.read;
+  state.status='loading';
+  state.security=null;
+  state.error='';
+  renderProfileView(state);
   try {
-    const meRes = await api('/api/me');
-    if (meRes?.data) currentUser = meRes.data;
-    updateSidebarUser();
-  } catch (e) {}
-
-  const displayName = escapeHtmlText(currentUser?.fullName || currentUser?.name || 'Foydalanuvchi');
-  const username = escapeHtmlText(currentUser?.name || 'user');
-  const initials = getInitials(displayName);
-  const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-  const isAnimDisabled = localStorage.getItem('tc_anim_disabled') === '1';
-  const isGamesEnabled = gamesMenuEnabled();
-
-  // Calculate personal KPIs from tasksData
-  const myTasks = (tasksData || []).filter(t => (t.assignees || []).some(a => a.id === currentUserId));
-  const doneTasks = myTasks.filter(t => {
-    const col = colsData.find(c => c.id === t.columnId);
-    return col ? col.isDone : false;
-  });
-  const inProgressTasks = myTasks.filter(t => !doneTasks.includes(t));
-
+    const {data}=await api('/api/me',{silent:true});
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    if(!data||String(data.id)!==String(state.userId))throw new Error('AUTH');
+    applyProfileRead(state,data);
+    renderProfileView(state);
+    // Verified channels cannot be inferred from the legacy email field.
+    if(data.telegramLinked===true){
+      try {
+        const {data:security}=await api('/api/v2/auth/2fa',{silent:true});
+        if(!profileStateCurrent(state)||read!==state.read)return;
+        if(security&&typeof security.enabled==='boolean'&&Array.isArray(security.channels))state.security=security;
+      } catch {}
+    }
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    captureProfileDraft(state);
+    state.status='ready';
+    renderProfileView(state);
+    if(currentTab==='profile'&&currentUser?.credentialsConfigured===false)authFlow.remind();
+  } catch(error) {
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    captureProfileDraft(state);
+    state.status='error';
+    state.error=profileErrorText(error);
+    renderProfileView(state);
+  }
+};
+function renderProfileView(state) {
+  const container=document.getElementById('profile-container');
+  if(!container||currentTab!=='profile'||!profileStateCurrent(state))return;
+  profileViewState=state;
+  const displayName=escapeHtmlText(currentUser?.fullName||currentUser?.name||'Foydalanuvchi');
+  const username=escapeHtmlText(currentUser?.name||'user');
+  const initials=escapeHtmlText(getInitials(currentUser?.fullName||currentUser?.name||'Foydalanuvchi'));
+  const currentTheme=document.documentElement.getAttribute('data-theme')||'light';
+  const isAnimDisabled=localStorage.getItem('tc_anim_disabled')==='1';
+  const isGamesEnabled=gamesMenuEnabled();
+  const kpi=profileKpis();
+  const writable=profileCanWrite(state);
+  const disabled=writable?'':' disabled';
+  const unlinkAllowed=writable&&profileCanUnlink(state);
+  const unlinkHint=state.security
+    ? 'Telegramni uzishdan oldin boshqa kirish usulini tasdiqlang: Gmail’ni ulang yoki parolni sozlang. Ikki bosqichli himoya yoqilgan bo‘lsa, Gmail kerak.'
+    : 'Kirish usullari tasdiqlanmadi. Profilni yangilang.';
+  // A fully known snapshot is required before credential or identity mutations.
+  const statusText=state.status==='loading'?'Profil ma’lumotlari yangilanmoqda…'
+    : state.status==='error'?'Profil ma’lumotlari yangilanmadi. Ko‘rsatilgan eski ma’lumotlar tasdiqlanmagan.'
+    : state.mutation?'So‘rov bajarilmoqda…':state.notice;
   container.innerHTML = `
     <!-- Card 1: Identity & Role Badge -->
     <div class="profile-card">
+      <div id="profile-status" role="status" aria-live="polite" aria-atomic="true">
+        <span>${escapeHtmlText(statusText)}</span>
+        ${state.error?'<span class="hint"> '+escapeHtmlText(state.error)+'</span>':''}
+        ${state.status==='error'||(state.status==='ready'&&!state.mutation)
+          ? '<button type="button" class="btn-chip-action" data-action="retry-profile">'+(state.status==='error'?'Qayta urinish':'Yangilash')+'</button>':''}
+      </div>
       <div class="profile-card-header">
         <div class="profile-card-title">👤 Shaxsiy Ma’lumotlar va Rol</div>
-        <span class="badge" style="background:var(--accent-soft);color:var(--btn-color);font-weight:700;">${currentUser?.role || 'MEMBER'}</span>
+        <span class="badge" style="background:var(--accent-soft);color:var(--btn-color);font-weight:700;">${escapeHtmlText(currentUser?.role || 'MEMBER')}</span>
       </div>
       <div style="display:flex;align-items:center;gap:14px;">
         <div class="assignee-avatar lg" style="font-size:22px;width:56px;height:56px;">${initials}</div>
@@ -4942,12 +5110,12 @@ window.renderProfileTab = async function () {
       </div>
       <div class="form-row">
         <div class="form-group" style="flex:1;">
-          <label>To‘liq ism</label>
-          <input type="text" id="prof-fullname-input" value="${displayName}" style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
+          <label for="prof-fullname-input">To‘liq ism</label>
+          <input type="text" id="prof-fullname-input" autocomplete="name" value="${escapeHtmlText(state.draft.fullName)}"${state.mutation?' readonly':''} style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
         </div>
         <div class="form-group" style="flex:1;">
-          <label>Username</label>
-          <input type="text" id="prof-name-input" value="${username}" style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
+          <label for="prof-name-input">Foydalanuvchi nomi</label>
+          <input type="text" id="prof-name-input" autocomplete="username" value="${escapeHtmlText(state.draft.name)}"${state.mutation?' readonly':''} style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
         </div>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
@@ -4955,49 +5123,51 @@ window.renderProfileTab = async function () {
           <span style="font-size:12.5px;font-weight:700;">✈️ Telegram Bot:</span>
           <span class="hint" style="font-size:12px;">${currentUser?.telegramLinked ? '✅ Ulangan' : '❌ Ulanmagan'}</span>
         </div>
-        <div style="display:flex;gap:6px;">
+        <div class="profile-action-row">
           ${currentUser?.telegramLinked 
-            ? '<button type="button" class="btn-chip-action" style="color:var(--danger);" data-action="unlink-telegram">Telegramni uzish</button>'
-            : '<button type="button" class="btn-chip-action primary" data-action="link-telegram">🔗 Botga ulash</button>'
+            ? '<button type="button" class="btn-chip-action" style="color:var(--danger);" data-action="unlink-telegram"'+(unlinkAllowed?'':' disabled aria-describedby="profile-unlink-hint"')+'>Telegramni uzish</button>'
+            : '<button type="button" class="btn-chip-action primary" data-action="link-telegram"'+disabled+'>🔗 Botga ulash</button>'
           }
           ${isTma && currentUser?.telegramLinked ? `
-            <button type="button" class="btn-chip-action" data-action="add-telegram-account">Akkaunt qo‘shish</button>
-            <button type="button" class="btn-chip-action" data-action="switch-telegram-account">Akkauntni almashtirish</button>
+            <button type="button" class="btn-chip-action" data-action="add-telegram-account"${disabled}>Akkaunt qo‘shish</button>
+            <button type="button" class="btn-chip-action" data-action="switch-telegram-account"${disabled}>Akkauntni almashtirish</button>
           ` : ''}
-          <button type="button" class="btn-action btn-primary" data-action="save-profile" style="padding:6px 14px;font-size:12.5px;">Saqlash</button>
+          <button type="button" class="btn-action btn-primary" data-action="save-profile"${disabled} style="padding:6px 14px;font-size:12.5px;">Saqlash</button>
         </div>
       </div>
+      ${currentUser?.telegramLinked===true&&!profileCanUnlink(state)?'<div class="hint" id="profile-unlink-hint">'+escapeHtmlText(unlinkHint)+'</div>':''}
     </div>
 
     <div class="profile-card">
-      <button class="btn-action btn-primary" data-action="auth-flow" data-step="settings">${authFlow.t('Akkaunt xavfsizligi','Account security')}</button>
-      <button class="btn-action" data-action="auth-flow" data-step="devices">${authFlow.t('Faol qurilmalar','Active devices')}</button>
-      ${currentUser?.credentialsConfigured === false ? '<button class="btn-action" data-action="auth-flow" data-step="setup">' + authFlow.t('Foydalanuvchi nomi va parolni o‘rnating','Set your username and password') + '</button>' : ''}
+      <button type="button" class="btn-action btn-primary" data-action="auth-flow" data-step="settings"${disabled}>${authFlow.t('Akkaunt xavfsizligi','Account security')}</button>
+      <button type="button" class="btn-action" data-action="auth-flow" data-step="devices"${disabled}>${authFlow.t('Faol qurilmalar','Active devices')}</button>
+      ${currentUser?.credentialsConfigured === false ? '<button type="button" class="btn-action" data-action="auth-flow" data-step="setup"'+disabled+'>' + authFlow.t('Foydalanuvchi nomi va parolni o‘rnating','Set your username and password') + '</button>' : ''}
     </div>
 
     <!-- Card 2: Personal Productivity KPIs -->
     <div class="profile-card">
       <div class="profile-card-header">
         <div class="profile-card-title">📊 Shaxsiy Unumdorlik Ko‘rsatkichlari</div>
-        <span class="badge" style="background:var(--gold-soft);color:var(--gold-deep);font-weight:700;">Live Sprint</span>
+        <span class="badge" style="background:var(--gold-soft);color:var(--gold-deep);font-weight:700;" id="profile-kpi-scope">${escapeHtmlText(kpi.scope)}</span>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:10px;">
+      <div class="hint" id="profile-kpi-known">${kpi.known?'Joriy ish maydonining arxivlanmagan vazifalari.':'Doska ma’lumotlari hali tasdiqlanmagan.'}</div>
+      <div class="profile-kpi-grid">
         <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
-          <div class="kpi-chip-val" style="color:var(--btn-color);font-size:22px;">${myTasks.length}</div>
+          <div id="profile-kpi-assigned" class="kpi-chip-val" style="color:var(--btn-color);font-size:22px;">${kpi.assigned}</div>
           <div class="kpi-chip-lbl" style="font-size:11px;">Menga biriktirilgan</div>
         </div>
         <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
-          <div class="kpi-chip-val" style="color:var(--ok);font-size:22px;">${doneTasks.length}</div>
+          <div id="profile-kpi-done" class="kpi-chip-val" style="color:var(--ok);font-size:22px;">${kpi.done}</div>
           <div class="kpi-chip-lbl" style="font-size:11px;">Bajarilgan</div>
         </div>
         <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
-          <div class="kpi-chip-val" style="color:var(--warn);font-size:22px;">${inProgressTasks.length}</div>
-          <div class="kpi-chip-lbl" style="font-size:11px;">Jarayonda</div>
+          <div id="profile-kpi-remaining" class="kpi-chip-val" style="color:var(--warn);font-size:22px;">${kpi.remaining}</div>
+          <div class="kpi-chip-lbl" style="font-size:11px;">Bajarilmagan</div>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
         <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="mytasks" style="width:100%;justify-content:center;">📋 Mening barcha vazifalarimga o‘tish</button>
-        <button type="button" class="btn-chip-action" data-action="filter" data-filter="mine" style="width:100%;justify-content:center;height:34px;">🎯 Doskada faqat mening vazifalarimni ko‘rish</button>
+        <button type="button" class="btn-chip-action" data-action="profile-board-mine"${currentWsId?'':' disabled'} style="width:100%;justify-content:center;height:34px;">🎯 Doskada faqat mening vazifalarimni ko‘rish</button>
       </div>
     </div>
 
@@ -5036,6 +5206,7 @@ window.renderProfileTab = async function () {
           ${isAnimDisabled ? 'O‘chirilgan' : 'Yoqilgan'}
         </button>
       </div>`}
+      ${typeof Mobile==='undefined'? `
       <div class="setting-toggle-row">
         <div>
           <strong style="font-size:13px;">🎮 Choyxona Arcade menyusi</strong>
@@ -5044,7 +5215,7 @@ window.renderProfileTab = async function () {
         <button type="button" id="profile-games-menu-toggle" class="btn-chip-action ${isGamesEnabled ? 'primary' : ''}" data-action="toggle-games-menu" style="height:32px;">
           ${isGamesEnabled ? 'Yashirish' : 'Ko‘rsatish'}
         </button>
-      </div>
+      </div>` : ''}
     </div>
 
     <!-- Card 4: Security & Developer Tools -->
@@ -5053,10 +5224,10 @@ window.renderProfileTab = async function () {
         <div class="profile-card-title">🛡 Xavfsizlik va Dasturchi Vositalari</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px;">
-        <button type="button" class="btn-chip-action" data-action="open-change-password" style="height:38px;justify-content:flex-start;padding:0 14px;">
+        <button type="button" class="btn-chip-action" data-action="open-change-password"${disabled}${currentUser?.credentialsConfigured===false?' disabled':''} style="height:38px;justify-content:flex-start;padding:0 14px;">
           🔒 Parolni o‘zgartirish (Change Password)
         </button>
-        <button type="button" class="btn-chip-action" data-action="clear-local-cache" style="height:38px;justify-content:flex-start;padding:0 14px;">
+        <button type="button" class="btn-chip-action" data-action="clear-local-cache"${state.mutation?' disabled':''} style="height:38px;justify-content:flex-start;padding:0 14px;">
           🧹 Lokal keshni tozalash va qayta yuklash
         </button>
         <button type="button" class="btn-chip-action" data-action="logout" style="height:38px;justify-content:flex-start;padding:0 14px;color:var(--danger);border-color:rgba(239,68,68,0.3);">
@@ -5065,24 +5236,54 @@ window.renderProfileTab = async function () {
       </div>
     </div>
   `;
-  if (currentTab === 'profile' && currentUser?.credentialsConfigured === false) authFlow.remind();
-};
 
-window.saveProfileData = async function () {
-  const fullEl = document.getElementById('prof-fullname-input');
-  const nameEl = document.getElementById('prof-name-input');
-  const fullName = (fullEl ? fullEl.value : (currentUser?.fullName || '')).trim();
-  const name = (nameEl ? nameEl.value : (currentUser?.name || '')).trim();
-  try {
-    const res = await api('/api/users/me', {
-      method: 'PATCH',
-      body: JSON.stringify({ fullName, name })
-    });
-    currentUser = res?.data || currentUser;
+  for(const [key,id] of Object.entries(profileFields)){
+    const el=document.getElementById(id);
+    if(el)el.oninput=()=>{if(profileStateCurrent(state)&&profileViewState===state)state.draft[key]=el.value;};
+  }
+  container.setAttribute('aria-busy',String(state.status==='loading'||Boolean(state.mutation)));
+}
+// The existing credential-setup flow also updates the username. Merge its
+// server response without discarding the user's unrelated profile draft.
+window.applyProfileUsernameChange=function(data,epoch){
+  if(epoch!==sessionEpoch||!token||!data||String(data.id)!==String(currentUserId))return false;
+  const state=activeProfileState();
+  captureProfileDraft(state);
+  ++state.read;
+  currentUser={...currentUser,...data};
+  state.base=profileValues(currentUser);
+  state.draft.name=state.base.name;
+  updateSidebarUser();
+  if(currentTab==='profile'){renderProfileView(state);void renderProfileTab();}
+  return true;
+};
+window.saveProfileData=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state))return;
+  captureProfileDraft(state);
+  const payload={};
+  for(const key of Object.keys(profileFields)){
+    const value=state.draft[key].trim();
+    if(value!==state.base[key])payload[key]=value;
+  }
+  if(!Object.keys(payload).length){state.notice='O‘zgarish yo‘q.';state.error='';renderProfileView(state);return;}
+  state.mutation='save';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  try{
+    const {data}=await api('/api/users/me',{method:'PATCH',body:JSON.stringify(payload),silent:true},false);
+    if(!profileStateCurrent(state))return;
+    if(!data||String(data.id)!==String(state.userId)){
+      state.status='error';throw new Error('INVALID_RESPONSE');
+    }
+    currentUser={...currentUser,...data};
+    state.base=profileValues(currentUser);state.draft={...state.base};
     updateSidebarUser();
-    showToast("Profil muvaffaqiyatli saqlandi!");
-    haptic('notification', 'success');
-  } catch (err) {}
+    state.notice='Profil saqlandi.';
+  }catch(error){
+    if(profileStateCurrent(state))state.error=profileErrorText(error);
+  }finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);}
+  }
 };
 
 window.changeTelegramAccount = async function (add, button) {
@@ -5101,36 +5302,56 @@ window.changeTelegramAccount = async function (add, button) {
   }
 };
 
-window.linkTelegramAccount = async function () {
-  try {
-    if (isTma) {
-      await api('/api/users/me/telegram', {
-        method: 'POST', body: JSON.stringify({ initData: tg.initData })
-      });
-      await renderProfileTab();
-      showToast("Telegram akkauntga ulandi");
-      return;
+window.linkTelegramAccount=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state)||currentUser?.telegramLinked)return;
+  captureProfileDraft(state);state.mutation='link';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  let refresh=false;
+  try{
+    if(isTma){
+      await api('/api/users/me/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData}),silent:true},false);
+      if(!profileStateCurrent(state))return;
+      refresh=true;state.notice='Telegram akkauntga ulandi.';
+    }else{
+      const {data}=await api('/api/users/me/telegram-link-token',{silent:true},false);
+      if(!profileStateCurrent(state))return;
+      if(data?.link){
+        if(typeof Mobile!=='undefined'&&Mobile.open)await Mobile.open(data.link);
+        else window.open(data.link,'_blank','noopener');
+      }else if(data?.token)fallbackCopy('/start '+data.token);
+      else throw new Error('INVALID_RESPONSE');
+      state.notice='Botda ulanishni tasdiqlang, so‘ng profilni yangilang.';
     }
-    const result = await api('/api/users/me/telegram-link-token');
-    if (result?.data?.link) window.open(result.data.link, '_blank', 'noopener');
-  } catch (e) {}
+  }catch(error){if(profileStateCurrent(state))state.error=profileErrorText(error);}
+  finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);if(refresh)await renderProfileTab();}
+  }
 };
-
-window.unlinkTelegramAccount = async function () {
-  try {
-    await api('/api/users/me/telegram', { method: 'DELETE' });
-    showToast("Telegram hisobi uzildi");
-    if (currentUser) currentUser.telegramLinked = false;
-    if (currentTab === 'profile') renderProfileTab();
-  } catch (e) {}
+window.unlinkTelegramAccount=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state)||!profileCanUnlink(state))return;
+  captureProfileDraft(state);state.mutation='unlink';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  let refresh=false;
+  try{
+    const confirmed=await new Promise(resolve=>tgConfirm('Telegram hisobini uzishni tasdiqlaysizmi?',resolve));
+    if(!confirmed||!profileStateCurrent(state)||!profileCanUnlink(state))return;
+    await api('/api/users/me/telegram',{method:'DELETE',silent:true},false);
+    if(!profileStateCurrent(state))return;
+    currentUser={...currentUser,telegramLinked:false};state.security=null;
+    state.notice='Telegram hisobi uzildi.';refresh=true;
+  }catch(error){if(profileStateCurrent(state)){state.error=profileErrorText(error);state.security=null;}}
+  finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);if(refresh)await renderProfileTab();}
+  }
 };
-
 window.toggleTeaAnimationPreference = function () {
   const enabled = document.documentElement.dataset.eclipseMotion === 'off';
   setEclipseOption('motion', enabled);
   showToast(enabled ? 'Animatsiyalar yoqildi' : 'Animatsiyalar o‘chirildi');
   haptic('impact', 'light');
-  if (currentTab === 'profile') renderProfileTab();
+  if (currentTab === 'profile') redrawProfilePreferences();
 };
 
 window.clearLocalCache = function () {
@@ -5331,16 +5552,20 @@ let wasConnected = false;
 let draggingWorkspace = null;
 let pendingBoardSync = null;
 let syncTimer;
-function queueBoardSync() {
-  if (!token || !currentWsId) return;
-  pendingBoardSync = currentWsId;
+let pendingBoardMetadata=false;
+function queueBoardSync(metadata=true){
+  if(!token||!currentWsId)return;
+  if(pendingBoardSync!==currentWsId)pendingBoardMetadata=false;
+  pendingBoardSync=currentWsId;pendingBoardMetadata=pendingBoardMetadata||metadata;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => {
-    if (draggingWorkspace || !pendingBoardSync) return;
-    const id = pendingBoardSync;
-    pendingBoardSync = null;
-    if (token && currentWsId === id) loadBoard(id);
-  }, 100);
+  syncTimer=setTimeout(()=>{
+    if(draggingWorkspace||!pendingBoardSync)return;
+    const id=pendingBoardSync;
+    if(activeBoardRead?.ws===id&&activeBoardRead.current())return;
+    const refreshMetadata=pendingBoardMetadata;
+    pendingBoardSync=null;pendingBoardMetadata=false;
+    if(token&&currentWsId===id)void loadBoard(id,{reuseMetadata:!refreshMetadata});
+  },120);
 }
 
 let wsSubscribedWsId = null;
@@ -5375,17 +5600,19 @@ window.promptLogout = function () {
 
 window.openChangePasswordModal = function () {
   openCustomModal("Parolni o'zgartirish", (body) => {
+    const epoch=sessionEpoch;
+    const revision=sheetRevision;
     body.innerHTML = `
       <div class="form-group">
-        <label>Joriy parol</label>
+        <label for="cp-old-pass">Joriy parol</label>
         <input type="password" id="cp-old-pass" placeholder="••••••••" autocomplete="current-password">
       </div>
       <div class="form-group">
-        <label>Yangi parol (kamida 8 ta belgi, bosh harf va raqam) *</label>
+        <label for="cp-new-pass">Yangi parol (kamida 8 ta belgi, bosh harf va raqam) *</label>
         <input type="password" id="cp-new-pass" placeholder="••••••••" autocomplete="new-password">
       </div>
       <div class="form-group">
-        <label>Yangi parolni takrorlang *</label>
+        <label for="cp-confirm-pass">Yangi parolni takrorlang *</label>
         <input type="password" id="cp-confirm-pass" placeholder="••••••••" autocomplete="new-password">
       </div>
       <div class="detail-actions">
@@ -5393,10 +5620,12 @@ window.openChangePasswordModal = function () {
         <button type="button" class="btn-action btn-primary" id="btn-submit-change-pass">Parolni saqlash</button>
       </div>
     `;
-    body.querySelector('#btn-submit-change-pass').onclick = async () => {
-      const oldPassword = body.querySelector('#cp-old-pass').value.trim();
-      const newPassword = body.querySelector('#cp-new-pass').value.trim();
-      const confirmPassword = body.querySelector('#cp-confirm-pass').value.trim();
+    const submit=body.querySelector('#btn-submit-change-pass');
+    submit.onclick = async () => {
+      if(submit.disabled||epoch!==sessionEpoch||revision!==sheetRevision)return;
+      const oldPassword = body.querySelector('#cp-old-pass').value;
+      const newPassword = body.querySelector('#cp-new-pass').value;
+      const confirmPassword = body.querySelector('#cp-confirm-pass').value;
 
       if (!oldPassword) return tgAlert('Joriy parolni kiriting.');
       if (!authFlow.validNewPassword(newPassword)) {
@@ -5406,19 +5635,23 @@ window.openChangePasswordModal = function () {
         return tgAlert("Yangi parollar bir-biriga mos kelmadi");
       }
 
+      submit.disabled=true;
       try {
         await api('/api/users/me/change-password', {
           method: 'POST',
-          body: JSON.stringify({ oldPassword, newPassword })
-        });
-        closeSheet();
-        showToast("Maxfiy parol muvaffaqiyatli yangilandi!");
-      } catch (e) {}
+          body: JSON.stringify({ oldPassword, newPassword }), silent:true
+        },false);
+        if(epoch===sessionEpoch)await window.logout("passwordChanged");
+      } catch (e) {
+        if(epoch===sessionEpoch&&revision===sheetRevision)tgAlert(profileErrorText(e));
+      } finally {
+        if(epoch===sessionEpoch&&revision===sheetRevision)submit.disabled=false;
+      }
     };
   });
 };
 
-window.logout = async function () {
+window.logout = async function (reason) {
   if (!token) return;
   ++sessionEpoch;
   chatDrafts.clear();chatSending.clear();
@@ -5429,9 +5662,9 @@ window.logout = async function () {
   clearBoardData();
   closeSheet();
   document.getElementById('app-shell').hidden = true;
-  let next = '#login';
+  let next = reason==='passwordChanged'?'#passwordChanged':'#login';
   try { await browserSession.logout(); }
-  catch { next = '#logoutFailed'; }
+  catch { if(reason!=='passwordChanged')next = '#logoutFailed'; }
   // A fragment change alone retains the signed-in DOM and event handlers.
   history.replaceState(null, '', '/app/' + next);
   location.reload();
@@ -5593,10 +5826,9 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   if (!ev || !ev.type) return;
   if (ev.workspaceId && currentWsId && ev.workspaceId !== currentWsId) return;
 
-  if (draggingWorkspace || document.querySelector('.sortable-ghost')) return queueBoardSync();
-
-  const type = ev.type;
-  const data = ev.data;
+  const type=ev.type,data=ev.data;
+  if(['TASK_CREATED','TASK_UPDATED','TASK_MOVED','TASK_DELETED'].includes(type))rememberBoardChange(type,data,ev.workspaceId||currentWsId);
+  if(draggingWorkspace||document.querySelector('.sortable-ghost'))return queueBoardSync(!/^(TASK_|CHECKLIST_|COMMENT_|WORKLOG_|ATTACHMENT_|DEPENDENCY_)/.test(type));
 
   switch (type) {
     case 'TASK_CREATED':
@@ -5625,7 +5857,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
       }
       break;
     default:
-      if (currentWsId) loadBoard(currentWsId);
+      if(currentWsId)queueBoardSync(!/^(CHECKLIST_|COMMENT_|WORKLOG_|ATTACHMENT_|DEPENDENCY_|COLUMN_)/.test(type));
       break;
   }
 }

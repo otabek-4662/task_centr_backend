@@ -130,9 +130,9 @@ class GlobalTasksAndRelationalUpdateTest {
 
         when(taskRepository.findByIdAndWorkspaceIdWithDetails("task-123", "ws-1"))
                 .thenReturn(Optional.of(task));
-        when(userRepository.findAllById(anySet()))
+        when(userRepository.findAssignableUsers(eq("ws-1"), anyCollection(), anyCollection()))
                 .thenReturn(List.of(newAssignee));
-        when(labelRepository.findAllById(anySet()))
+        when(labelRepository.findByWorkspaceIdAndIdIn(eq("ws-1"), anyCollection()))
                 .thenReturn(List.of(newLabel));
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

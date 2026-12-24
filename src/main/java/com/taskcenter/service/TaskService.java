@@ -170,15 +170,7 @@ public class TaskService {
         authorizationService.checkAccess(workspaceId, currentUser);
 
         List<BoardColumn> cols = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
-        Map<String, List<Task>> byColumn = boardTasksByColumn(workspaceId, sprintId);
-
-        for (BoardColumn col : cols) {
-            List<Task> tasks = byColumn.get(col.getId());
-            if (Boolean.TRUE.equals(col.getIsDone()) && tasks != null && doneLimit != null
-                    && doneLimit > 0 && tasks.size() > doneLimit) {
-                byColumn.put(col.getId(), tasks.subList(0, doneLimit));
-            }
-        }
+        Map<String, List<Task>> byColumn = boardTasksByColumn(workspaceId, sprintId, doneLimit);
         Set<String> creatorIds = byColumn.values().stream().flatMap(List::stream)
                 .map(Task::getCreatedBy)
                 .filter(Objects::nonNull)
@@ -202,16 +194,22 @@ public class TaskService {
         authorizationService.checkAccess(workspaceId, currentUser);
 
         List<BoardColumn> cols = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
-        Map<String, List<Task>> byColumn = boardTasksByColumn(workspaceId, sprintId);
+        Map<String, List<Task>> byColumn = boardTasksByColumn(workspaceId, sprintId, null);
         return cols.stream()
                 .map(c -> BoardInitColumnDto.fromEntity(c, byColumn.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
-    private Map<String, List<Task>> boardTasksByColumn(String workspaceId, String sprintId) {
+    private Map<String, List<Task>> boardTasksByColumn(String workspaceId, String sprintId, Integer doneLimit) {
         String effectiveSprintId = sprintId != null ? sprintId
                 : sprintRepository.findByWorkspaceIdAndStatus(workspaceId, SprintStatus.ACTIVE)
                         .map(Sprint::getId).orElse(null);
+        if (doneLimit != null && doneLimit > 0) {
+            List<String> ids = taskRepository.findVisibleBoardTaskIdsWithDoneLimit(workspaceId, effectiveSprintId, doneLimit);
+            if (ids.isEmpty()) return Map.of();
+            // ID selection is in SQL; the non-paged fetch graph avoids in-memory collection pagination.
+            return BoardTasks.groupByColumn(taskRepository.findByIdIn(ids));
+        }
         return BoardTasks.groupByColumn(taskRepository.findVisibleBoardTasks(workspaceId, effectiveSprintId));
     }
 
@@ -453,111 +451,122 @@ public class TaskService {
         return TaskWorklogDto.fromEntity(worklog, currentUser);
     }
 
+    private Set<String> explicitIds(Set<String> requested) {
+        if (requested == null || requested.isEmpty()) return Set.of();
+        Set<String> ids = new HashSet<>();
+        for (String id : requested) {
+            if (id == null || id.isBlank()) throw invalidRelation();
+            ids.add(id.trim());
+        }
+        return ids;
+    }
+
+    private Set<String> legacyTokens(Set<String> requested, boolean stripAt) {
+        Set<String> tokens = new java.util.LinkedHashSet<>();
+        if (requested == null) return tokens;
+        for (String token : requested) {
+            if (token == null || token.isBlank()) continue;
+            String value = token.trim();
+            if (stripAt && value.startsWith("@")) value = value.substring(1).trim();
+            if (!value.isBlank()) tokens.add(value);
+        }
+        return tokens;
+    }
+
+    private BadRequestException invalidRelation() {
+        // A generic response avoids disclosing whether an ID exists in another workspace.
+        return new BadRequestException("Biriktirilayotgan ma'lumot ushbu workspace ga tegishli emas yoki topilmadi");
+    }
+
+    private String normalizedName(String value) {
+        return value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private boolean looksLikeUuid(String value) {
+        try { return java.util.UUID.fromString(value).toString().equalsIgnoreCase(value); }
+        catch (IllegalArgumentException ignored) { return false; }
+    }
+
     private Set<Direction> resolveDirections(String workspaceId, Set<String> directionIds, Set<String> directionNamesOrIds) {
+        Set<String> ids = explicitIds(directionIds);
+        Set<String> tokens = legacyTokens(directionNamesOrIds, false);
+        if (ids.isEmpty() && tokens.isEmpty()) return new HashSet<>();
+        if (directionRepository == null) throw invalidRelation();
+        Set<String> lookupIds = new HashSet<>(ids);
+        lookupIds.addAll(tokens);
+        Set<String> names = tokens.stream().map(this::normalizedName).collect(Collectors.toSet());
+
+        Map<String, Direction> byId = new HashMap<>();
+        Map<String, Direction> byName = new HashMap<>();
+        for (Direction d : directionRepository.findWorkspaceDirections(workspaceId, lookupIds, names)) {
+            byId.put(d.getId(), d);
+            byName.put(normalizedName(d.getName()), d);
+        }
         Set<Direction> result = new HashSet<>();
-        if (directionRepository == null) {
-            return result;
+        for (String id : ids) {
+            Direction direction = byId.get(id);
+            if (direction == null) throw invalidRelation();
+            result.add(direction);
         }
-
-        if (directionIds != null && !directionIds.isEmpty()) {
-            Set<String> ids = directionIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-            if (!ids.isEmpty()) {
-                result.addAll(directionRepository.findAllById(ids));
+        List<Direction> missing = new ArrayList<>();
+        for (String token : tokens) {
+            Direction direction = byId.get(token);
+            if (direction == null) direction = byName.get(normalizedName(token));
+            if (direction == null) {
+                // A missing UUID must not silently become a direction name.
+                if (looksLikeUuid(token)) throw invalidRelation();
+                direction = Direction.builder().workspaceId(workspaceId).name(token).color("#3B82F6").build();
+                byName.put(normalizedName(token), direction);
+                missing.add(direction);
+            } else if (direction.getId() != null) {
+                result.add(direction);
             }
         }
+        // Preserve legacy auto-create for unknown names; do not flush once per name.
+        if (!missing.isEmpty()) result.addAll(directionRepository.saveAll(missing));
+        return result;
+    }
 
-        if (directionNamesOrIds != null && !directionNamesOrIds.isEmpty()) {
-            for (String item : directionNamesOrIds) {
-                if (item == null || item.isBlank()) {
-                    continue;
-                }
-                String trimmed = item.trim();
-
-                boolean alreadyResolved = result.stream()
-                        .anyMatch(d -> (d.getId() != null && d.getId().equals(trimmed)) ||
-                                       (d.getName() != null && d.getName().equalsIgnoreCase(trimmed)));
-                if (alreadyResolved) {
-                    continue;
-                }
-
-                Optional<Direction> byId = directionRepository.findByIdAndWorkspaceId(trimmed, workspaceId);
-                if (byId != null && byId.isPresent()) {
-                    result.add(byId.get());
-                    continue;
-                }
-
-                Optional<Direction> byName = directionRepository.findByWorkspaceIdAndNameIgnoreCase(workspaceId, trimmed);
-                if (byName != null && byName.isPresent()) {
-                    result.add(byName.get());
-                    continue;
-                }
-
-                Direction newDir = Direction.builder()
-                        .workspaceId(workspaceId)
-                        .name(trimmed)
-                        .color("#3B82F6")
-                        .build();
-                try {
-                    Direction saved = directionRepository.saveAndFlush(newDir);
-                    result.add(saved != null ? saved : newDir);
-                } catch (Exception e) {
-                    Optional<Direction> fallback = directionRepository.findByWorkspaceIdAndNameIgnoreCase(workspaceId, trimmed);
-                    if (fallback != null && fallback.isPresent()) {
-                        result.add(fallback.get());
-                    } else {
-                        result.add(newDir);
-                    }
-                }
+    private Set<User> resolveAssignees(String workspaceId, Set<String> assigneeIds, Set<String> usersOrIdentifiers) {
+        Set<String> ids = explicitIds(assigneeIds);
+        Set<String> tokens = legacyTokens(usersOrIdentifiers, true);
+        if (ids.isEmpty() && tokens.isEmpty()) return new HashSet<>();
+        if (userRepository == null) throw invalidRelation();
+        Set<String> lookupIds = new HashSet<>(ids);
+        lookupIds.addAll(tokens);
+        Set<String> names = tokens.stream().map(this::normalizedName).collect(Collectors.toSet());
+        Map<String, User> byId = new HashMap<>();
+        Map<String, Set<User>> byNameOrEmail = new HashMap<>();
+        for (User user : userRepository.findAssignableUsers(workspaceId, lookupIds, names)) {
+            byId.put(user.getId(), user);
+            if (user.getName() != null) byNameOrEmail.computeIfAbsent(normalizedName(user.getName()), key -> new HashSet<>()).add(user);
+            if (user.getEmail() != null) byNameOrEmail.computeIfAbsent(normalizedName(user.getEmail()), key -> new HashSet<>()).add(user);
+        }
+        Set<User> result = new HashSet<>();
+        for (String id : ids) {
+            User user = byId.get(id);
+            if (user == null) throw invalidRelation();
+            result.add(user);
+        }
+        for (String token : tokens) {
+            User user = byId.get(token);
+            if (user == null) {
+                Set<User> matches = byNameOrEmail.getOrDefault(normalizedName(token), Set.of());
+                if (matches.size() != 1) throw invalidRelation();
+                user = matches.iterator().next();
             }
+            result.add(user);
         }
         return result;
     }
 
-    private Set<User> resolveAssignees(Set<String> assigneeIds, Set<String> usersOrIdentifiers) {
-        Set<User> result = new HashSet<>();
-        if (userRepository == null) {
-            return result;
-        }
-
-        if (assigneeIds != null && !assigneeIds.isEmpty()) {
-            Set<String> ids = assigneeIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-            if (!ids.isEmpty()) {
-                result.addAll(userRepository.findAllById(ids));
-            }
-        }
-
-        if (usersOrIdentifiers != null && !usersOrIdentifiers.isEmpty()) {
-            for (String item : usersOrIdentifiers) {
-                if (item == null || item.isBlank()) {
-                    continue;
-                }
-                String trimmed = item.trim();
-                if (trimmed.startsWith("@")) {
-                    trimmed = trimmed.substring(1).trim();
-                }
-
-                String identifier = trimmed;
-                boolean alreadyResolved = result.stream()
-                        .anyMatch(u -> (u.getId() != null && u.getId().equals(identifier)) ||
-                                       (u.getName() != null && u.getName().equalsIgnoreCase(identifier)) ||
-                                       (u.getEmail() != null && u.getEmail().equalsIgnoreCase(identifier)));
-                if (alreadyResolved) {
-                    continue;
-                }
-
-                Optional<User> byId = userRepository.findById(identifier);
-                if (byId != null && byId.isPresent()) {
-                    result.add(byId.get());
-                    continue;
-                }
-
-                Optional<User> byNameOrEmail = userRepository.findByNameOrEmail(identifier);
-                if (byNameOrEmail != null && byNameOrEmail.isPresent()) {
-                    result.add(byNameOrEmail.get());
-                }
-            }
-        }
-        return result;
+    private Set<Label> resolveLabels(String workspaceId, Set<String> requested) {
+        Set<String> ids = explicitIds(requested);
+        if (ids.isEmpty()) return new HashSet<>();
+        if (labelRepository == null) throw invalidRelation();
+        List<Label> labels = labelRepository.findByWorkspaceIdAndIdIn(workspaceId, ids);
+        if (!labels.stream().map(Label::getId).collect(Collectors.toSet()).equals(ids)) throw invalidRelation();
+        return new HashSet<>(labels);
     }
 
     /**
@@ -621,6 +630,10 @@ public class TaskService {
             sprintId = sprint.getId();
         }
 
+        Set<User> assignees = resolveAssignees(workspaceId, req.getAssigneeIds(), req.getUsers());
+        Set<Label> labels = resolveLabels(workspaceId, req.getLabelIds());
+        Set<Direction> directions = resolveDirections(workspaceId, req.getDirectionIds(), req.getDirection());
+
         String sequentialPublicId = generateSequentialPublicId(workspaceId, workspace);
 
         Task task = Task.builder()
@@ -643,23 +656,9 @@ public class TaskService {
                         req.getRecurrenceInterval()))
                 .build();
 
-        Set<User> assignees = resolveAssignees(req.getAssigneeIds(), req.getUsers());
-        if (!assignees.isEmpty()) {
-            task.getAssignees().addAll(assignees);
-        }
-
-        Set<Direction> directions = resolveDirections(workspaceId, req.getDirectionIds(), req.getDirection());
-        if (!directions.isEmpty()) {
-            task.getDirections().addAll(directions);
-        }
-
-        if (req.getLabelIds() != null && !req.getLabelIds().isEmpty() && labelRepository != null) {
-            Set<String> targetLabelIds = req.getLabelIds().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-            if (!targetLabelIds.isEmpty()) {
-                List<Label> labels = labelRepository.findAllById(targetLabelIds);
-                task.getLabels().addAll(labels);
-            }
-        }
+        task.getAssignees().addAll(assignees);
+        task.getDirections().addAll(directions);
+        task.getLabels().addAll(labels);
 
         Task saved = taskRepository.save(task);
         if (LexoRankUtil.needsRebalancing(saved.getLexoRank())) {
@@ -689,7 +688,8 @@ public class TaskService {
         columnRepository.findByIdAndWorkspaceId(req.columnId(), workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ustun topilmadi: " + req.columnId()));
 
-        if (req.users() != null && !req.users().isEmpty()) {
+        Set<String> requestedUsers = new HashSet<>();
+        if (req.users() != null) {
             for (String userId : req.users()) {
                 if (userId == null || userId.isBlank()) {
                     throw new ValidationException(
@@ -697,14 +697,13 @@ public class TaskService {
                             Map.of("users", "Foydalanuvchi ID si bo'sh bo'lishi mumkin emas")
                     );
                 }
-                Optional<WorkspaceRole> roleOpt = authorizationService.getRole(workspace, userId.trim());
-                if (roleOpt.isEmpty()) {
-                    throw new ValidationException(
-                            "Foydalanuvchi ushbu workspace a'zosi emas: " + userId,
-                            Map.of("users", "Foydalanuvchi ushbu workspace a'zosi emas: " + userId)
-                    );
-                }
+                requestedUsers.add(userId.trim());
             }
+        }
+        Map<String, WorkspaceRole> roles = authorizationService.getRoles(workspace, requestedUsers);
+        if (!roles.keySet().containsAll(requestedUsers)) {
+            throw new ValidationException("Foydalanuvchi ushbu workspace a'zosi emas",
+                    Map.of("users", "Foydalanuvchi ushbu workspace a'zosi emas"));
         }
 
         TaskCreateRequest v1Req = new TaskCreateRequest();
@@ -717,7 +716,7 @@ public class TaskService {
             v1Req.setDirection(new HashSet<>(req.direction()));
         }
         if (req.users() != null) {
-            v1Req.setAssigneeIds(new HashSet<>(req.users()));
+            v1Req.setAssigneeIds(requestedUsers);
         }
 
         TaskDto createdDto = this.createTask(workspaceId, v1Req, currentUser);
@@ -729,7 +728,7 @@ public class TaskService {
         List<TaskUserDto> taskUsers = new ArrayList<>();
         if (createdDto.getAssignees() != null) {
             for (UserDto assignee : createdDto.getAssignees()) {
-                WorkspaceRole wsRole = authorizationService.getRole(workspace, assignee.getId()).orElse(null);
+                WorkspaceRole wsRole = roles.get(assignee.getId());
                 taskUsers.add(new TaskUserDto(
                         assignee.getId(),
                         assignee.getName(),
@@ -760,6 +759,12 @@ public class TaskService {
         authorizationService.checkCanEdit(workspaceId, currentUser);
 
         Task task = getTaskAndValidateWorkspace(id, workspaceId);
+        Set<User> targetUsers = req.getAssigneeIds() != null || req.getUsers() != null
+                ? resolveAssignees(workspaceId, req.getAssigneeIds(), req.getUsers()) : null;
+        Set<Label> targetLabels = req.getLabelIds() != null
+                ? resolveLabels(workspaceId, req.getLabelIds()) : null;
+        Set<Direction> targetDirs = req.getDirectionIds() != null || req.getDirection() != null
+                ? resolveDirections(workspaceId, req.getDirectionIds(), req.getDirection()) : null;
 
         boolean columnChanged = false;
         boolean movedToDone = false;
@@ -855,8 +860,7 @@ public class TaskService {
             }
         }
 
-        if ((req.getAssigneeIds() != null || req.getUsers() != null) && userRepository != null) {
-            Set<User> targetUsers = resolveAssignees(req.getAssigneeIds(), req.getUsers());
+        if (targetUsers != null) {
             Set<String> targetIds = targetUsers.stream().map(User::getId).filter(Objects::nonNull).collect(Collectors.toSet());
             Set<User> existingAssignees = new HashSet<>(task.getAssignees());
             Set<String> existingIds = existingAssignees.stream().map(User::getId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -877,8 +881,7 @@ public class TaskService {
             }
         }
 
-        if ((req.getDirectionIds() != null || req.getDirection() != null) && directionRepository != null) {
-            Set<Direction> targetDirs = resolveDirections(workspaceId, req.getDirectionIds(), req.getDirection());
+        if (targetDirs != null) {
             Set<String> targetDirIds = targetDirs.stream().map(Direction::getId).filter(Objects::nonNull).collect(Collectors.toSet());
             Set<String> existingDirIds = task.getDirections().stream().map(Direction::getId).filter(Objects::nonNull).collect(Collectors.toSet());
 
@@ -888,17 +891,12 @@ public class TaskService {
             }
         }
 
-        if (req.getLabelIds() != null && labelRepository != null) {
-            Set<String> targetLabelIds = req.getLabelIds().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-            Set<Label> existingLabels = new HashSet<>(task.getLabels());
-            Set<String> existingLabelIds = existingLabels.stream().map(Label::getId).collect(Collectors.toSet());
-
+        if (targetLabels != null) {
+            Set<String> targetLabelIds = targetLabels.stream().map(Label::getId).collect(Collectors.toSet());
+            Set<String> existingLabelIds = task.getLabels().stream().map(Label::getId).collect(Collectors.toSet());
             if (!targetLabelIds.equals(existingLabelIds)) {
                 task.getLabels().removeIf(l -> !targetLabelIds.contains(l.getId()));
-                if (!targetLabelIds.isEmpty()) {
-                    List<Label> newLabels = labelRepository.findAllById(targetLabelIds);
-                    task.getLabels().addAll(newLabels);
-                }
+                task.getLabels().addAll(targetLabels);
             }
         }
 
@@ -1072,16 +1070,16 @@ public class TaskService {
 
         Task task = getTaskAndValidateWorkspace(id, workspaceId);
 
-        User assignee = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-
-        boolean isAssigned = task.getAssignees().stream().anyMatch(u -> u.getId().equals(userId));
-        boolean newlyAssigned = false;
-        if (isAssigned) {
-            task.getAssignees().removeIf(u -> u.getId().equals(userId));
+        Optional<User> existing = task.getAssignees().stream()
+                .filter(u -> u.getId().equals(userId)).findFirst();
+        boolean newlyAssigned = existing.isEmpty();
+        User assignee;
+        if (existing.isPresent()) {
+            assignee = existing.get();
+            task.getAssignees().remove(assignee);
         } else {
+            assignee = resolveAssignees(workspaceId, Set.of(userId), null).iterator().next();
             task.getAssignees().add(assignee);
-            newlyAssigned = true;
         }
 
         Task saved = taskRepository.save(task);

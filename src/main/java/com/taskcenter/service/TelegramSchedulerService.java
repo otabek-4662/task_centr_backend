@@ -27,6 +27,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -203,11 +205,27 @@ public class TelegramSchedulerService {
         Map<String, List<TelegramReminderTaskDto>> byUser = tasks.stream()
                 .collect(Collectors.groupingBy(TelegramReminderTaskDto::getUserId));
 
+        // Read reminder claims for all relevant task IDs in bounded batches,
+        // keyed by the exact (userId, taskId) pair. A failed read stops this job
+        // before publishing, allowing the global claim retry path to recover.
+        List<String> taskIds = tasks.stream().map(TelegramReminderTaskDto::getTaskId).distinct().toList();
+        Map<String, Set<String>> sentByUser = new HashMap<>();
+        for (int offset = 0; offset < taskIds.size(); offset += 500) {
+            List<String> batch = taskIds.subList(offset, Math.min(offset + 500, taskIds.size()));
+            for (TelegramReminderLog log : reminderLogRepository.findByTypeAndTaskIdIn(
+                    TelegramReminderLog.ReminderType.DUE_TOMORROW, batch)) {
+                if (byUser.containsKey(log.getUserId())) {
+                    sentByUser.computeIfAbsent(log.getUserId(), ignored -> new HashSet<>()).add(log.getTaskId());
+                }
+            }
+        }
+
         for (Map.Entry<String, List<TelegramReminderTaskDto>> entry : byUser.entrySet()) {
             String userId = entry.getKey();
             Long chatId = entry.getValue().isEmpty() ? null : entry.getValue().get(0).getTelegramChatId();
             try {
-                processReminderForUser(userId, entry.getValue(), userMap, now, tomorrow);
+                processReminderForUser(userId, entry.getValue(), userMap, now, tomorrow,
+                        sentByUser.getOrDefault(userId, Set.of()));
             } catch (Exception e) {
                 log.error("Eslatma yuborishda xato: job=DUE_TOMORROW, userId={}, chatId={}: {}", userId, chatId, e.getMessage(), e);
             }
@@ -268,7 +286,8 @@ public class TelegramSchedulerService {
                                         List<TelegramReminderTaskDto> userTasks,
                                         Map<String, User> userMap,
                                         LocalDateTime now,
-                                        LocalDate tomorrow) {
+                                        LocalDate tomorrow,
+                                        Set<String> sentTaskIds) {
         Long chatId = userTasks.get(0).getTelegramChatId();
         if (chatId == null) return;
 
@@ -281,15 +300,11 @@ public class TelegramSchedulerService {
             return;
         }
 
-        // Hali yuborilmagan tasklarni filtr va log yoz (N+1 oldini olish uchun bulk fetch qilingan)
-        List<String> userTaskIds = userTasks.stream().map(TelegramReminderTaskDto::getTaskId).collect(Collectors.toList());
-        List<TelegramReminderLog> existingLogs = reminderLogRepository.findByUserIdAndTypeAndTaskIdIn(userId, TelegramReminderLog.ReminderType.DUE_TOMORROW, userTaskIds);
-        Set<String> alreadySentTaskIds = existingLogs.stream().map(TelegramReminderLog::getTaskId).collect(Collectors.toSet());
-
+        Set<String> alreadySentTaskIds = new HashSet<>(sentTaskIds);
         List<TelegramReminderTaskDto> newTasks = new ArrayList<>();
         List<TelegramReminderLog> logsToSave = new ArrayList<>();
         for (TelegramReminderTaskDto task : userTasks) {
-            if (alreadySentTaskIds.contains(task.getTaskId())) {
+            if (!alreadySentTaskIds.add(task.getTaskId())) {
                 continue;
             }
             logsToSave.add(TelegramReminderLog.builder()
@@ -305,8 +320,10 @@ public class TelegramSchedulerService {
                 reminderLogRepository.saveAll(logsToSave);
             } catch (org.springframework.dao.DataIntegrityViolationException e) {
                 log.info("Eslatma logi allaqachon mavjud (unique violation): userId={}", userId);
+                return; // Another claim won; do not send a duplicate.
             } catch (Exception e) {
                 log.error("Eslatma logi saqlashda xato: job=DUE_TOMORROW, userId={}, chatId={}: {}", userId, chatId, e.getMessage(), e);
+                return; // Do not publish without persisted deduplication state.
             }
         }
 

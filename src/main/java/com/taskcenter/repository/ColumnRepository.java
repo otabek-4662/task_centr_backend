@@ -10,6 +10,9 @@ import java.util.List;
 public interface ColumnRepository extends JpaRepository<BoardColumn, String> {
     List<BoardColumn> findByWorkspaceIdOrderByOrderAsc(String workspaceId);
 
+    @Query("select c from BoardColumn c where c.workspaceId in :ids and c.isDone = true order by c.workspaceId, c.order, c.id")
+    List<BoardColumn> findDoneColumnsByWorkspaceIds(@Param("ids") java.util.Collection<String> ids);
+
     java.util.Optional<BoardColumn> findByIdAndWorkspaceId(String id, String workspaceId);
 
     @Query("SELECT COALESCE(MAX(c.order), 0) FROM BoardColumn c WHERE c.workspaceId = :workspaceId")

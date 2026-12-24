@@ -5,8 +5,6 @@ import com.taskcenter.model.User;
 import com.taskcenter.model.Workspace;
 import com.taskcenter.repository.TaskRepository;
 import com.taskcenter.repository.UserRepository;
-import com.taskcenter.repository.WorkspaceMemberRepository;
-import com.taskcenter.repository.WorkspaceRepository;
 import com.taskcenter.util.TelegramUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,8 +23,6 @@ public class TelegramNotificationService {
     private final ApplicationEventPublisher eventPublisher;
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
-    private final WorkspaceMemberRepository workspaceMemberRepository;
-    private final WorkspaceRepository workspaceRepository;
     private final Clock clock;
     private final String miniappBaseUrl;
 
@@ -34,15 +30,11 @@ public class TelegramNotificationService {
             ApplicationEventPublisher eventPublisher,
             TaskRepository taskRepository,
             UserRepository userRepository,
-            WorkspaceMemberRepository workspaceMemberRepository,
-            WorkspaceRepository workspaceRepository,
             Clock clock,
             @org.springframework.beans.factory.annotation.Value("${telegram.miniapp.base-url:https://task-centr-backend.onrender.com}") String miniappBaseUrl) {
         this.eventPublisher = eventPublisher;
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
-        this.workspaceMemberRepository = workspaceMemberRepository;
-        this.workspaceRepository = workspaceRepository;
         this.clock = clock;
         this.miniappBaseUrl = miniappBaseUrl;
     }
@@ -57,26 +49,26 @@ public class TelegramNotificationService {
         }
 
         try {
-            // 1. Task ning assignees va watchers larini bitta so'rovda yuklash (N+1 bo'lmasligi uchun)
+            List<User> recipients = WorkspaceMentionRecipients.resolve(userRepository, task.getWorkspaceId(), actor, commentText);
+            sendCommentAndMentionNotifications(task, actor, commentText, recipients);
+        } catch (Exception e) {
+            log.error("Telegram mention recipients unavailable: taskId={}", task.getId(), e);
+        }
+    }
+
+    // The comment service resolves the same scoped users once for both channels.
+    void sendCommentAndMentionNotifications(Task task, User actor, String commentText, List<User> recipients) {
+        if (task == null || actor == null) return;
+        try {
+            // Fetch the task's recipient relations within the existing transaction.
             Task taskWithDetails = taskRepository.findByIdWithAssigneesAndWatchers(task.getId()).orElse(task);
 
             String escapedComment = TelegramUtil.truncateComment(commentText, 100);
             String actorName = actor.getName();
             InlineKeyboardMarkup keyboard = TelegramUtil.createTaskViewKeyboard(taskWithDetails.getId(), taskWithDetails.getTitle(), miniappBaseUrl);
 
-            // 2. Mention larni ajratib olish
-            Set<String> mentionedUsernames = TelegramUtil.extractMentionedUsernames(commentText);
-            mentionedUsernames.remove(actor.getName()); // actor o'zini o'zi mention qilsa e'tiborsiz qoldirish
-
             Map<String, User> mentionRecipients = new HashMap<>();
-            if (!mentionedUsernames.isEmpty()) {
-                List<User> mentionedUsers = userRepository.findByNameIn(mentionedUsernames);
-                for (User u : mentionedUsers) {
-                    if (isWorkspaceMember(taskWithDetails.getWorkspaceId(), u.getId())) {
-                        mentionRecipients.put(u.getId(), u);
-                    }
-                }
-            }
+            for (User recipient : recipients) mentionRecipients.put(recipient.getId(), recipient);
 
             // 3. Watcher va Assignee larni yig'ish
             Map<String, User> commentRecipients = new HashMap<>();
@@ -268,9 +260,4 @@ public class TelegramNotificationService {
         }
     }
 
-    private boolean isWorkspaceMember(String workspaceId, String userId) {
-        if (workspaceId == null || userId == null) return false;
-        return workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId)
-                || workspaceRepository.findById(workspaceId).map(w -> userId.equals(w.getOwnerId())).orElse(false);
-    }
 }

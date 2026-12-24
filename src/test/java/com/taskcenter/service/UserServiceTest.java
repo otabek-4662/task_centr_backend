@@ -59,6 +59,9 @@ class UserServiceTest {
     @Mock
     private TelegramAccounts telegramAccounts;
 
+    @Mock
+    private AuthService authService;
+
     @InjectMocks
     private UserService userService;
 
@@ -99,6 +102,32 @@ class UserServiceTest {
     }
 
     @Test
+    void updateProfile_rejectsNameTooShortAfterTrimming() {
+        User user = User.builder().id("u1").name("oldname").build();
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        UpdateProfileRequest request = new UpdateProfileRequest();
+        request.setName("  x  ");
+        assertThatThrownBy(() -> userService.updateProfile(user, request))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(user.getName()).isEqualTo("oldname");
+    }
+
+    @Test
+    void updateProfile_keepsTaskCountAndCanonicalReturnedName() {
+        User user = User.builder().id("u1").name("oldname").build();
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(userRepository.findByName("newname")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+        when(taskRepository.countAssignedTasksByUserId("u1")).thenReturn(16L);
+        UpdateProfileRequest request = new UpdateProfileRequest();
+        request.setName(" NewName ");
+        UserDto updated = userService.updateProfile(user, request);
+        assertThat(updated.getName()).isEqualTo("newname");
+        assertThat(updated.getTaskCount()).isEqualTo(16L);
+        assertThat(updated.getStatusNickname()).isEqualTo(UserDto.calculateStatusNickname(16));
+    }
+
+    @Test
     void updateProfile_duplicateNameThrowsConflict() {
         User user = User.builder().id("u1").name("oldname").fullName("Old Name").build();
         User existingOther = User.builder().id("u2").name("takenname").build();
@@ -129,6 +158,20 @@ class UserServiceTest {
 
         assertThat(user.getPassword()).isEqualTo("encodedNew");
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void changePassword_preservesWhitespaceAndRevokesCredentials() {
+        User user = User.builder().id("u1").name("user1").password("encodedOld").build();
+        when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(" OldPassword123 ", "encodedOld")).thenReturn(true);
+        when(passwordEncoder.encode(" NewPassword123 ")).thenReturn("encodedNew");
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setOldPassword(" OldPassword123 ");
+        request.setNewPassword(" NewPassword123 ");
+        userService.changePassword(user, request);
+        assertThat(user.getPassword()).isEqualTo("encodedNew");
+        verify(authService).invalidateCredentials(user);
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface LabelRepository extends JpaRepository<Label, String> {
     List<Label> findByWorkspaceId(String workspaceId);
+    List<Label> findByWorkspaceIdAndIdIn(String workspaceId, java.util.Collection<String> ids);
     java.util.Optional<Label> findByIdAndWorkspaceId(String id, String workspaceId);
 
     @Transactional

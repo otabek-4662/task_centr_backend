@@ -32,11 +32,18 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     List<RosterEntry> findRoster(@Param("workspaceId") String workspaceId, @Param("ownerId") String ownerId);
 
     List<WorkspaceMember> findByWorkspaceId(String workspaceId);
+    List<WorkspaceMember> findByWorkspaceIdAndUserIdIn(String workspaceId, java.util.Collection<String> userIds);
     List<WorkspaceMember> findByUserId(String userId);
     boolean existsByWorkspaceIdAndUserId(String workspaceId, String userId);
     Optional<WorkspaceMember> findByWorkspaceIdAndUserId(String workspaceId, String userId);
     int countByWorkspaceId(String workspaceId);
     int countByUserId(String userId);
+
+    @Query("select m.userId, count(m) from WorkspaceMember m where m.userId in :ids group by m.userId")
+    List<Object[]> countGroupedByUserIds(@Param("ids") java.util.Collection<String> ids);
+
+    @Query("select m.workspaceId, count(m) from WorkspaceMember m where m.workspaceId in :ids group by m.workspaceId")
+    List<Object[]> countGroupedByWorkspaceIds(@Param("ids") java.util.Collection<String> ids);
 
     @Transactional
     void deleteByWorkspaceId(String workspaceId);
