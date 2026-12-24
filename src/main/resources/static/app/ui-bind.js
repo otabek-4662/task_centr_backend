@@ -277,6 +277,7 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.composedPath()[0]?.matches?.('[data-auth-field]')) {
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
