@@ -9,8 +9,8 @@
 <link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
 <link rel="preload" as="script" href="/app/auth-flow.js?v=5" data-entry>
-<link rel="preload" as="script" href="/app/ui-bind.js?v=65" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=71" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=66" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=72" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -549,6 +549,10 @@
         </div>
       </div>
 
+      <div id="board-metadata-status" class="hint" style="padding:4px 16px" hidden>
+        <span id="board-metadata-message" role="status"></span>
+        <button type="button" id="board-metadata-retry" class="btn-chip-action" hidden>Qayta urinish</button>
+      </div>
       <div id="board-container" class="ptr-container"></div>
       <button type="button" class="fab" data-action="new-task" aria-label="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg></button>
     </div>

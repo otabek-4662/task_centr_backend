@@ -354,6 +354,7 @@ async function refreshAuthToken() {
 }
 
 async function api(path, opts = {}, retry = true) {
+  const { silent = false, ...fetchOptions } = opts;
   const epoch = sessionEpoch;
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), 50000);
@@ -365,7 +366,7 @@ async function api(path, opts = {}, retry = true) {
       ...(opts.headers || {})
     };
     const res = await fetch(API + path, {
-      ...opts,
+      ...fetchOptions,
       signal: controller.signal,
       headers
     });
@@ -399,7 +400,7 @@ async function api(path, opts = {}, retry = true) {
       } catch (e) {
         if (txt) errMsg = txt;
       }
-      showErrorNotification(errMsg);
+      if (!silent) showErrorNotification(errMsg);
       const err = new Error(errMsg);
       err.status = res.status;
       err.isHandled = true;
@@ -414,10 +415,10 @@ async function api(path, opts = {}, retry = true) {
   } catch (err) {
     clearTimeout(id);
     if (err.name === 'AbortError') {
-      showErrorNotification('So\'rov vaqti tugadi (Timeout)');
+      if (!silent) showErrorNotification('So\'rov vaqti tugadi (Timeout)');
       throw new Error('Timeout');
     }
-    if (!err.isHandled && err.message !== 'AUTH' && err.message !== 'AUTH_FATAL') {
+    if (!silent && !err.isHandled && err.message !== 'AUTH' && err.message !== 'AUTH_FATAL') {
       showErrorNotification(err.message);
       err.isHandled = true;
     }
@@ -647,7 +648,7 @@ async function loadWorkspacesList(preferredWsId = null) {
 function selectWorkspace(wsId) {
   if (!wsId) return;
   reads.delete('workspaces');
-  if (wsId !== currentWsId && currentTaskId) closeSheet();
+  if (wsId !== currentWsId && document.getElementById('bottom-sheet')?.classList.contains('active')) closeSheet();
   const selMobile = document.getElementById('ws');
   const selDesktop = document.getElementById('ws-desktop');
   const statsSel = document.getElementById('stats-ws');
@@ -1279,14 +1280,89 @@ window.handleLogin = async function () {
 };
 
 // ===== Board & Workspace Data Loading =====
+// Optional picker data is authoritative only after all four endpoints succeed
+// for the current session, workspace and board request.
+let boardMetadata = null;
+let taskFormScope = null;
+function boardMetadataCurrent(state=boardMetadata) {
+  return Boolean(state && state===boardMetadata && state.epoch===sessionEpoch &&
+    state.workspaceId===currentWsId && state.version===boardLoadVersion && token);
+}
+function boardMetadataReady() {
+  return boardMetadataCurrent() && boardMetadata.status==='ready';
+}
+function taskFormVisible() {
+  return document.getElementById('bottom-sheet')?.classList.contains('active') &&
+    document.getElementById('task-form-view')?.style.display==='block';
+}
+function updateBoardMetadataNotice() {
+  const notice=document.getElementById('board-metadata-status');
+  const text=document.getElementById('board-metadata-message');
+  const retry=document.getElementById('board-metadata-retry');
+  if(!notice || !text || !retry)return;
+  const current=boardMetadataCurrent();
+  notice.hidden=!current || boardMetadata.status==='ready';
+  if(notice.hidden)return;
+  const pending=boardMetadata.status==='loading';
+  text.textContent=pending
+    ? 'Vazifa tahriri uchun a’zolar, teglar, yo‘nalishlar va sprintlar yuklanmoqda…'
+    : 'Vazifa tahriri uchun ma’lumotlar to‘liq yuklanmadi.';
+  retry.hidden=pending;
+  retry.onclick=()=>{if(boardMetadataCurrent() && boardMetadata.status==='failed')void finishBoardMetadata(startBoardMetadata(currentWsId,boardLoadVersion));};
+}
+function startBoardMetadata(workspaceId,version) {
+  const state={workspaceId,version,epoch:sessionEpoch,status:'loading'};
+  boardMetadata=state;
+  updateBoardMetadataNotice();
+  const paths=[endpoints.members(workspaceId),endpoints.labels(workspaceId),endpoints.directions(workspaceId),endpoints.sprints(workspaceId)];
+  const requests=Promise.all(paths.map(async path=>{
+    try {
+      const result=await api(path,{silent:true});
+      return Array.isArray(result?.data)?result.data:null;
+    } catch { return null; }
+  }));
+  return {state,requests};
+}
+async function finishBoardMetadata({state,requests}) {
+  const [members,labels,directions,sprints]=await requests;
+  if(!boardMetadataCurrent(state))return;
+  if(![members,labels,directions,sprints].every(Array.isArray)){
+    state.status='failed';
+    updateBoardMetadataNotice();
+    return;
+  }
+  workspaceMembers=members.filter(m=>m.name!=='Taklif etilgan');
+  workspaceLabels=labels;
+  workspaceDirections=directions;
+  workspaceSprints=sprints;
+  state.status='ready';
+  // Toolbar filters may update, but an open task form must keep every selection.
+  populateBoardToolbarSelects();
+  renderFormPickers();
+  applyFilters();
+  updateBoardMetadataNotice();
+}
+function requireBoardMetadata() {
+  if(boardMetadataReady())return true;
+  const failed=boardMetadataCurrent() && boardMetadata.status==='failed';
+  showErrorNotification(failed
+    ? 'Tahrirlash uchun ma’lumotlar yetishmaydi. Doskadagi «Qayta urinish»ni bosing.'
+    : 'Ish maydoni ma’lumotlari yuklanmoqda. Bir oz kutib, qayta urinib ko‘ring.');
+  return false;
+}
 function clearBoardData() {
+  boardMetadata=null;
+  taskFormScope=null;
+  updateBoardMetadataNotice();
   colsData = [];
   tasksData = [];
   workspaceMembers = [];
   workspaceLabels = [];
   workspaceDirections = [];
   workspaceSprints = [];
-  document.getElementById('board-container')?.replaceChildren();
+  const board=document.getElementById('board-container');
+  board?.querySelectorAll('.list').forEach(list=>window.Sortable?.get(list)?.destroy());
+  board?.replaceChildren();
   if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);
 }
 
@@ -1314,32 +1390,28 @@ async function loadBoard(wsId) {
     }
   }
 
+  const metadataLoad=startBoardMetadata(wsId,version);
   try {
-    const [colsRes, membersRes, labelsRes, dirsRes, sprintsRes] = await Promise.all([
-      api(endpoints.columns(wsId)),
-      api(endpoints.members(wsId)).catch(() => ({ data: [] })),
-      api(endpoints.labels(wsId)).catch(() => ({ data: [] })),
-      api(endpoints.directions(wsId)).catch(() => ({ data: [] })),
-      api(endpoints.sprints(wsId)).catch(() => ({ data: [] }))
-    ]);
+    const colsRes=await api(endpoints.columns(wsId));
 
-    if (version !== boardLoadVersion || wsId !== currentWsId) return;
-    const columns = colsRes?.data || [];
-    tasksData = columns.flatMap(c => c.tasks || []);
-    colsData = columns.map(({ tasks, ...metadata }) => metadata);
-    workspaceMembers = (membersRes?.data || []).filter(m => m.name !== 'Taklif etilgan');
-    workspaceLabels = labelsRes?.data || [];
-    workspaceDirections = dirsRes?.data || [];
-    workspaceSprints = sprintsRes?.data || [];
+    if (!boardMetadataCurrent(metadataLoad.state)) return;
+    if (!Array.isArray(colsRes?.data)) throw new Error('Doska ma’lumoti to‘liq emas');
+    const columns=colsRes.data;
+    tasksData=columns.flatMap(c=>c.tasks||[]);
+    colsData=columns.map(({tasks,...metadata})=>metadata);
 
-
+    // The board itself depends only on columns. Keep showing it even if optional
+    // picker data is slow or unavailable; form entry stays gated below.
     populateBoardToolbarSelects();
     renderFormPickers();
     renderBoard();
     hideLoader();
     if (currentFilter === 'archived') loadArchivedCards();
+    void finishBoardMetadata(metadataLoad);
   } catch (e) {
-    if (version !== boardLoadVersion || wsId !== currentWsId) return;
+    if (!boardMetadataCurrent(metadataLoad.state)) return;
+    metadataLoad.state.status='failed';
+    updateBoardMetadataNotice();
     if (e.status === 403 || e.status === 404 || e.message === 'AUTH' || !colsData.length) {
       clearBoardData();
       const container = document.getElementById('board-container');
@@ -1389,7 +1461,8 @@ function populateBoardToolbarSelects() {
     lblSel.value = selectedLabelFilter;
   }
 
-  // Form selects (Column & Sprint)
+  // Form selects (Column & Sprint). Never reset an actively edited draft.
+  if (taskFormVisible()) return;
   const fCol = document.getElementById('f-col');
   if (fCol) {
     fCol.innerHTML = '';
@@ -1425,6 +1498,7 @@ function populateBoardToolbarSelects() {
 }
 
 function renderFormPickers() {
+  if (taskFormVisible()) return;
   // Multi-select Assignees
   const picker = document.getElementById('f-assignee-picker');
   if (picker) {
@@ -1620,6 +1694,7 @@ function enableDragging(listEl) {
 }
 
 function attachDragging(listEl) {
+  if(Sortable.get(listEl))return;
   Sortable.create(listEl, {
     group: 'board',
     draggable: '.card',
@@ -1668,8 +1743,19 @@ function renderBoard() {
   }
   const container = document.getElementById('board-container');
   if (!container) return;
-  container.querySelectorAll('.list').forEach(list => window.Sortable?.get(list)?.destroy());
-  container.replaceChildren();
+  const cache=renderBoard.cache||(renderBoard.cache={scope:null,columns:new WeakMap(),cards:new WeakMap()});
+  const scope=JSON.stringify([sessionEpoch,currentWsId]);
+  if(cache.scope!==scope){
+    container.querySelectorAll('.list').forEach(list=>window.Sortable?.get(list)?.destroy());
+    container.replaceChildren();
+    cache.scope=scope;
+  }
+  const oldCols=new Map(),oldCards=new Map(),desiredCols=[];
+  for(const el of container.children){
+    const list=el.querySelector('.list[data-col]');if(list)oldCols.set(list.dataset.col,el);
+    for(const card of list?.querySelectorAll('.card[data-id]')||[])oldCards.set(card.dataset.id,card);
+  }
+  const taskIndex=new Map(tasksData.map(t=>[String(t.id),t]));
 
   const tasksByColumn = new Map();
   for (const task of tasksData) {
@@ -1689,8 +1775,15 @@ function renderBoard() {
       colTasks.sort((a, b) => (a.lexoRank || '').localeCompare(b.lexoRank || ''));
     }
 
+    const columnKey=JSON.stringify([c,columnIndex===0,columnIndex===colsData.length-1]);
+    let colEl=oldCols.get(String(c.id));
+    let rebuilt=false;
+    if(!colEl||cache.columns.get(colEl)!==columnKey){
+      const draft=colEl?.querySelector('.composer-input')?.value;
+      const oldList=colEl?.querySelector('.list');
+      if(oldList)window.Sortable?.get(oldList)?.destroy();
     const colColor = c.isDone ? '#10b981' : getColColor(c.title || c.id);
-    const colEl = document.createElement('div');
+    colEl = document.createElement('div');
     colEl.className = 'col';
     colEl.dataset.tone = eclipseColumnTone(c);
     colEl.style.setProperty('--col-color', colColor);
@@ -1732,8 +1825,29 @@ function renderBoard() {
       menu.setAttribute('aria-expanded', String(open));
     };
     colEl.querySelector('.col-title-text').textContent = c.title;
+
+    const colAddBtn = colEl.querySelector('.col-add-task-btn');
+    if (colAddBtn) colAddBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
+    const colSortToggle = colEl.querySelector('.col-sort-toggle');
+    if (colSortToggle) colSortToggle.onclick = (e) => { e.stopPropagation(); cycleSortColumn(c.id); };
+    colEl.querySelector('.del-btn').onclick = (e) => { e.stopPropagation(); promptDeleteColumn(c.id); };
+
+
+      colEl.querySelector('.list').dataset.col=c.id;
+    const qInp = colEl.querySelector('.composer-input');
+    if (qInp) qInp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) quickAddTask(qInp, c.id); };
+    const expandBtn = colEl.querySelector('.composer-expand-btn');
+    if (expandBtn) expandBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
+
+
+      if(draft!=null&&qInp)qInp.value=draft;
+      cache.columns.set(colEl,columnKey);
+      rebuilt=true;
+    }
     const countEl = colEl.querySelector('.col-count');
+    countEl.style.background='';countEl.style.color='';countEl.title='';delete countEl.dataset.wip;
     if (c.wipLimit && c.wipLimit > 0) {
+      countEl.dataset.wip=c.wipLimit;
       countEl.textContent = `${colTasks.length}/${c.wipLimit}`;
       if (colTasks.length > c.wipLimit) {
         countEl.style.background = '#ef4444';
@@ -1743,40 +1857,62 @@ function renderBoard() {
     } else {
       countEl.textContent = colTasks.length;
     }
-    const colAddBtn = colEl.querySelector('.col-add-task-btn');
-    if (colAddBtn) colAddBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
-    const colSortToggle = colEl.querySelector('.col-sort-toggle');
-    if (colSortToggle) colSortToggle.onclick = (e) => { e.stopPropagation(); cycleSortColumn(c.id); };
-    colEl.querySelector('.del-btn').onclick = (e) => { e.stopPropagation(); promptDeleteColumn(c.id); };
 
-    const listEl = colEl.querySelector('.list');
-    listEl.dataset.col = c.id;
-
-    if (colTasks.length === 0) {
-      listEl.innerHTML = '<div class="empty-placeholder">Hozircha vazifa yo‘q</div>';
-    } else {
-      colTasks.forEach(t => listEl.appendChild(createCard(t)));
+    const listEl=colEl.querySelector('.list'),desiredCards=[];
+    for(const task of colTasks){
+      const key=boardCardSignature(task,taskIndex);
+      let card=oldCards.get(String(task.id));
+      if(!card||cache.cards.get(card)!==key){card=createCard(task,taskIndex);cache.cards.set(card,key);}
+      desiredCards.push(card);
     }
-
-    const qInp = colEl.querySelector('.composer-input');
-    if (qInp) qInp.onkeydown = (e) => { if (e.key === 'Enter') quickAddTask(qInp, c.id); };
-    const expandBtn = colEl.querySelector('.composer-expand-btn');
-    if (expandBtn) expandBtn.onclick = (e) => { e.stopPropagation(); openSheet('create', null, c.id); };
-
-    container.appendChild(colEl);
-
-    enableDragging(listEl);
+    if(!desiredCards.length){
+      const placeholder=listEl.querySelector('.empty-placeholder')||document.createElement('div');
+      placeholder.className='empty-placeholder';placeholder.textContent='Hozircha vazifa yo‘q';desiredCards.push(placeholder);
+    }
+    reconcileBoardChildren(listEl,desiredCards);
+    desiredCols.push(colEl);
+    if(rebuilt)colEl.dataset.pendingDrag='true';
   });
 
-  const addColCard = document.createElement('button');
+  let addColCard=container.querySelector('.add-column-card');
+  if(!addColCard){
+  addColCard = document.createElement('button');
   addColCard.type = 'button';
   addColCard.className = 'col add-column-card';
   addColCard.style = 'justify-content:center;align-items:center;cursor:pointer;opacity:0.75;background:transparent;border:2px dashed var(--line);min-height:180px;';
   addColCard.innerHTML = `<div style="font-weight:700;color:var(--btn-color);">+ Yangi ustun qo'shish</div>`;
   addColCard.onclick = () => promptAddColumn();
-  container.appendChild(addColCard);
 
+  }
+  desiredCols.push(addColCard);
+  const retainedCols=new Set(desiredCols);
+  for(const col of container.children){
+    if(!retainedCols.has(col)){
+      const list=col.querySelector('.list');
+      if(list)window.Sortable?.get(list)?.destroy();
+    }
+  }
+  reconcileBoardChildren(container,desiredCols);
+  for(const col of desiredCols){
+    if(col.dataset.pendingDrag==='true'){delete col.dataset.pendingDrag;enableDragging(col.querySelector('.list'));}
+  }
   applyFilters();
+}
+
+function reconcileBoardChildren(parent,desired){
+  const wanted=new Set(desired);
+  for(const node of Array.from(parent.children))if(!wanted.has(node))node.remove();
+  let next=parent.firstElementChild;
+  for(const node of desired){
+    if(node!==next)parent.insertBefore(node,next);
+    next=node.nextElementSibling;
+  }
+}
+function boardCardSignature(t,index){
+  return JSON.stringify([t.publicId,t.title,t.priority,t.dueDate,t.isOverdue,t.totalChecklistItems,
+    t.completedChecklistItems,t.loggedHours,t.estimatedHours,t.recurrenceRule,t.parentId,
+    index.get(String(t.parentId))?.publicId,(t.directions||[]).map(d=>d.name),
+    (t.labels||[]).map(l=>l.name),(t.assignees||[]).slice(0,3).map(a=>a.fullName||a.name)]);
 }
 
 let changingColumnOrder = false;
@@ -1809,7 +1945,7 @@ function eclipseColumnTone(column) {
   return tones[Array.from(String(column.id)).reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % tones.length];
 }
 
-function createCard(t) {
+function createCard(t,taskIndex) {
   const card = document.createElement('div');
   card.className = 'card';
   card.dataset.id = t.id;
@@ -1900,7 +2036,7 @@ function createCard(t) {
   }
 
   if (t.parentId) {
-    const parentTask = tasksData.find(pt => pt.id === t.parentId);
+    const parentTask = taskIndex?taskIndex.get(String(t.parentId)):tasksData.find(pt => pt.id === t.parentId);
     const bPar = document.createElement('span');
     bPar.className = 'badge direction';
     bPar.textContent = `🔗 ${parentTask ? (parentTask.publicId || 'Sub-task') : 'Sub-task'}`;
@@ -1985,9 +2121,10 @@ window.applyFilters = function () {
   selectedDirectionFilter = document.getElementById('filter-direction')?.value || '';
   selectedLabelFilter = document.getElementById('filter-label')?.value || '';
 
+  const taskIndex = new Map(tasksData.map(t => [String(t.id), t]));
   document.querySelectorAll('#board-container .card').forEach(card => {
     const taskId = card.dataset.id;
-    const task = tasksData.find(t => t.id === taskId);
+    const task = taskIndex.get(taskId);
     if (!task) return;
 
     let match = true;
@@ -2047,7 +2184,7 @@ window.applyFilters = function () {
     if (list) {
       const count = Array.from(list.children).filter(c => c.style.display !== 'none' && c.classList.contains('card')).length;
       const countBadge = col.querySelector('.col-count');
-      if (countBadge) countBadge.textContent = count;
+      if (countBadge) countBadge.textContent = countBadge.dataset.wip ? count + '/' + countBadge.dataset.wip : count;
     }
   });
 };
@@ -2262,6 +2399,7 @@ function taskScopeGuard(taskId = currentTaskId) {
 }
 const pendingTaskUploads=new Set();
 function hideAllSheetViews() {
+  taskFormScope=null;
   ++sheetRevision;
   ['task-form-view', 'task-detail-view', 'quick-action-view', 'custom-modal-view'].forEach(id => {
     const el = document.getElementById(id);
@@ -2318,8 +2456,17 @@ async function getOrFetchTask(taskId) {
 }
 
 window.openSheet = async function (mode, taskId = null, defaultColId = null) {
+  const formMode=mode==='create'||mode==='edit';
+  if(formMode && !requireBoardMetadata())return;
   haptic('impact', 'light');
   hideAllSheetViews();
+  if(formMode){
+    // The previous sheet is hidden: rebuild from the latest authoritative state
+    // before restoring the task's currently selected metadata.
+    populateBoardToolbarSelects();
+    renderFormPickers();
+    taskFormScope={epoch:sessionEpoch,workspaceId:currentWsId};
+  }
   document.getElementById('sheet-overlay').classList.add('active');
   document.getElementById('bottom-sheet').classList.add('active');
   pushSheetState();
@@ -2383,6 +2530,14 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     document.getElementById('f-col').value = task.columnId;
 
     const assignedIds = new Set((task.assignees || []).map(a => a.id));
+    // A completed sprint is intentionally absent from the create picker. Editing
+    // a task already in one must not drop that association.
+    const sprintSelect=document.getElementById('f-sprint');
+    if(task.sprintId && ![...sprintSelect.options].some(o=>o.value===String(task.sprintId))){
+      const sprint=workspaceSprints.find(item=>item.id===task.sprintId);
+      sprintSelect.appendChild(new Option(sprint?.name||'Joriy sprint',task.sprintId));
+      sprintSelect.value=task.sprintId;
+    }
     document.querySelectorAll('#f-assignee-picker .member-avatar').forEach(a => {
       a.classList.toggle('active', assignedIds.has(a.dataset.id));
     });
@@ -2520,6 +2675,7 @@ window.switchDetailSubtab = function (subtab) {
 };
 
 window.closeSheet = function (fromPopState = false) {
+  taskFormScope=null;
   ++sheetRevision;
   currentTaskId=null;
   document.getElementById('sheet-overlay').classList.remove('active');
@@ -2557,6 +2713,8 @@ window.addEventListener('popstate', () => {
 let savingTask = false;
 window.saveTask = async function () {
   if (savingTask) return;
+  if(!taskFormVisible() || taskFormScope?.epoch!==sessionEpoch ||
+      taskFormScope?.workspaceId!==currentWsId || !requireBoardMetadata())return;
   const workspaceId = currentWsId;
   const id = document.getElementById('f-id').value;
   let colId = document.getElementById('f-col').value;
@@ -3829,39 +3987,53 @@ window.sendChatMessage = async function () {
 };
 
 // ===== TAB 5: ANALYTICS, VELOCITY & CSV EXPORT =====
+function statsWorkspaceId(){
+  const selected=document.getElementById('stats-ws')?.value;
+  return [selected,currentWsId].find(id=>id&&allWorkspaces.some(w=>w.id===id))||null;
+}
+function statsStatus(container,message,retry){
+  container.replaceChildren();
+  const label=document.createElement('div');label.className='hint';label.textContent=message;label.role='status';
+  container.append(label);
+  if(retry){const btn=document.createElement('button');btn.type='button';btn.className='btn-action btn-soft';btn.textContent='Qayta urinish';btn.onclick=guardAction(btn,retry);container.append(btn);}
+}
 window.loadStats = async function () {
-  const current = latestRead('stats');
-  const wsId = document.getElementById('stats-ws')?.value || currentWsId;
-  if (!wsId) return;
-  const container = document.getElementById('stats-container');
-  container.innerHTML = '<div class="skeleton card" style="height:120px;margin-bottom:12px;"></div><div class="skeleton card" style="height:180px;"></div>';
-
-  try {
-    const [reportRes, colsRes, velocityRes, activitiesRes] = await Promise.all([
-      api(`/api/workspaces/${wsId}/reports/summary`).catch(() => null),
-      api(endpoints.columns(wsId)),
-      api(`/api/workspaces/${wsId}/sprints/velocity`).catch(() => null),
-      api(`/api/workspaces/${wsId}/activities?size=8`).catch(() => null)
-    ]);
-
-    if (!current() || wsId !== (document.getElementById('stats-ws')?.value || currentWsId)) return;
-    const cols = colsRes?.data || [];
-    let allTasks = [];
-    cols.forEach(c => { if (c.tasks) allTasks.push(...c.tasks.filter(t => !t.isArchived)); });
-
-    const rep = reportRes?.data;
-    const total = rep ? rep.totalTasks : allTasks.length;
-    const doneColIds = new Set(cols.filter(c => c.isDone === true).map(c => c.id));
-    const firstColId = cols.find(c => !c.isDone)?.id;
-
-    const completed = rep ? rep.doneTasks : allTasks.filter(t => doneColIds.has(t.columnId)).length;
-    const notStarted = rep?.todoTasks ?? allTasks.filter(t => firstColId && t.columnId === firstColId && !doneColIds.has(t.columnId)).length;
-    const inProgress = Math.max(0, total - completed - notStarted);
-    const overdue = allTasks.filter(t => t.isOverdue && !doneColIds.has(t.columnId)).length;
-    const pct = rep ? Math.round(rep.completionPercentage || 0) : (total ? Math.round((completed / total) * 100) : 0);
-    const totalHours = Math.round(allTasks.reduce((s, t) => s + (t.loggedHours || 0), 0) * 10) / 10;
-
-    container.innerHTML = `
+  const latest=latestRead('stats'), wsId=statsWorkspaceId();
+  const current=()=>latest()&&wsId===statsWorkspaceId()&&currentTab==='stats';
+  const container=document.getElementById('stats-container');
+  if(!container)return;
+  if(!wsId){
+    statsStatus(container,'Ish maydoni hali tanlanmagan yoki yuklanmagan.',async()=>{await loadWorkspacesList();if(currentTab==='stats')await loadStats();});
+    return;
+  }
+  container.replaceChildren();
+  const makeSlot=(parent=container)=>{const slot=document.createElement('div');slot.setAttribute('aria-live','polite');parent.append(slot);return slot;};
+  const overviewSlot=makeSlot();
+  const chartRow=document.createElement('div');chartRow.className='analytics-two-col';container.append(chartRow);
+  const donutSlot=makeSlot(chartRow), prioritySlot=makeSlot(chartRow);
+  const detailSlot=makeSlot(), velocitySlot=makeSlot(), reportSlot=makeSlot(), activitySlot=makeSlot();
+  const state={report:{pending:true},columns:{pending:true},velocity:{pending:true},activity:{pending:true}};
+  const validNumber=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+  const validReport=r=>!!r&&[r.totalTasks,r.doneTasks,r.todoTasks,r.inProgressTasks,r.completionPercentage].every(validNumber)&&Array.isArray(r.workload);
+  function renderOverview(){
+    if(!current())return;
+    const rep=state.report.data, hasCols=Array.isArray(state.columns.data);
+    if(!rep&&!hasCols){
+      donutSlot.replaceChildren();
+      statsStatus(overviewSlot,state.report.pending||state.columns.pending?'Asosiy statistika yuklanmoqda…':'Qisman ma’lumot: asosiy statistika yuklanmadi.',state.report.pending||state.columns.pending?null:async()=>{await Promise.allSettled([loadReport(),loadColumns()])});
+      return;
+    }
+    const cols=state.columns.data||[],allTasks=cols.flatMap(c=>(c.tasks||[]).filter(t=>!t.isArchived));
+    const doneColIds=new Set(cols.filter(c=>c.isDone===true).map(c=>c.id));
+    const firstColId=cols.find(c=>!c.isDone)?.id;
+    const total=rep?rep.totalTasks:allTasks.length;
+    const completed=rep?rep.doneTasks:allTasks.filter(t=>doneColIds.has(t.columnId)).length;
+    const notStarted=rep?rep.todoTasks:allTasks.filter(t=>firstColId&&t.columnId===firstColId&&!doneColIds.has(t.columnId)).length;
+    const inProgress=rep?rep.inProgressTasks:Math.max(0,total-completed-notStarted);
+    const overdue=hasCols?allTasks.filter(t=>t.isOverdue&&!doneColIds.has(t.columnId)).length:'—';
+    const pct=rep?Math.round(rep.completionPercentage):(total?Math.round(completed/total*100):0);
+    const totalHours=hasCols?Math.round(allTasks.reduce((sum,t)=>sum+(t.loggedHours||0),0)*10)/10:'—';
+    overviewSlot.innerHTML = `
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-num" data-count="${total}">${total}</div>
@@ -3884,14 +4056,14 @@ window.loadStats = async function () {
           <div class="stat-label">Muddati o‘tgan</div>
         </div>
         <div class="stat-card">
-          <div class="stat-num">${totalHours} soat</div>
+          <div class="stat-num">${totalHours==='—'?totalHours:totalHours+' soat'}</div>
           <div class="stat-label">Qayd etilgan ish vaqti</div>
         </div>
       </div>
-      <div class="analytics-two-col" id="analytics-top-charts"></div>
+
     `;
 
-    const topCharts = container.querySelector('#analytics-top-charts');
+    donutSlot.replaceChildren();
 
     // 1. SVG Donut Chart: Vazifalar holati bo'yicha ulush
     const donutCard = document.createElement('div');
@@ -3926,8 +4098,63 @@ window.loadStats = async function () {
         </div>
       </div>
     `;
-    topCharts.appendChild(donutCard);
+    donutSlot.appendChild(donutCard);
 
+
+    const stamp=document.createElement('div');stamp.className='hint';
+    stamp.textContent='Ma’lumot olindi: '+new Date(rep?state.report.timestamp:state.columns.timestamp).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    overviewSlot.prepend(stamp);
+  }
+  function renderReport(){
+    if(!current())return;
+    const rep=state.report.data;
+    if(!rep){
+      statsStatus(reportSlot,state.report.pending?'Jamoa hisoboti yuklanmoqda…':'Qisman ma’lumot: Jamoa hisoboti hozircha mavjud emas.',state.report.pending?null:loadReport);
+      return;
+    }
+    reportSlot.replaceChildren();
+    // 5. Workload List
+    const workloadSection = document.createElement('div');
+    workloadSection.className = 'chart-section';
+    workloadSection.innerHTML = `<div class="chart-title"><span>Jamoa a’zolari samaradorligi</span></div><div class="workload-list"></div>`;
+    const workloadList = workloadSection.querySelector('.workload-list');
+    const workloads = rep?.workload || [];
+
+    if (workloads.length) {
+      workloads.forEach(w => {
+        const totW = w.totalAssignedTasks || 0;
+        const doneW = w.completedTasks || 0;
+        const wPct = totW > 0 ? Math.round((doneW / totW) * 100) : 0;
+        const item = document.createElement('div');
+        item.className = 'workload-item';
+        item.innerHTML = `
+          <div class="assignee-avatar" style="margin-left:0;">${escapeHtmlText(getInitials(w.userFullName || w.userName))}</div>
+          <div style="flex:1;min-width:0;">
+            <div class="wl-name"></div>
+            <div class="horiz-bar-track" style="height:6px;margin-top:4px;"><div class="horiz-bar-fill" style="width:${wPct}%;background:var(--ok)"></div></div>
+          </div>
+          <div class="wl-count">${doneW} / ${totW} (${wPct}%)</div>
+        `;
+        item.querySelector('.wl-name').textContent = w.userFullName || w.userName;
+        workloadList.appendChild(item);
+      });
+    } else {
+      workloadList.innerHTML = '<div class="hint">Hozircha a’zolarga vazifalar biriktirilmagan</div>';
+    }
+    reportSlot.appendChild(workloadSection);
+
+
+  }
+  function renderColumns(){
+    if(!current())return;
+    if(!Array.isArray(state.columns.data)){
+      prioritySlot.replaceChildren();
+      statsStatus(detailSlot,state.columns.pending?'Ustunlar va ish vaqti yuklanmoqda…':'Qisman ma’lumot: ustunlar va ish vaqti yuklanmadi.',state.columns.pending?null:loadColumns);
+      return;
+    }
+    detailSlot.replaceChildren();
+    prioritySlot.replaceChildren();
+    const cols=state.columns.data,allTasks=cols.flatMap(c=>(c.tasks||[]).filter(t=>!t.isArchived)),total=allTasks.length;
     // 2. Priority Breakdown Horizontal Bars
     const prioCounts = { URGENT: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
     allTasks.forEach(t => {
@@ -3955,7 +4182,7 @@ window.loadStats = async function () {
       `;
       pList.appendChild(row);
     });
-    topCharts.appendChild(prioCard);
+    prioritySlot.appendChild(prioCard);
 
     // 3. Column distribution chart
     const chartSection = document.createElement('div');
@@ -3978,8 +4205,16 @@ window.loadStats = async function () {
       barCol.querySelector('.bar-label').textContent = c.title;
       barChart.appendChild(barCol);
     });
-    container.appendChild(chartSection);
+    detailSlot.appendChild(chartSection);
 
+
+  }
+  function renderVelocity(){
+    if(!current())return;
+    const velocityRes=state.velocity.data;
+    if(!velocityRes){statsStatus(velocitySlot,state.velocity.pending?'Sprint tezligi yuklanmoqda…':'Qisman ma’lumot: sprint tezligi yuklanmadi.',state.velocity.pending?null:loadVelocity);return;}
+    velocitySlot.replaceChildren();
+    if(!velocityRes.data.sprints.length){statsStatus(velocitySlot,'Sprint hisoboti hali bo‘sh.');return;}
     // 4. Sprint Velocity chart
     const velocities = velocityRes?.data?.sprints || [];
     if (velocities.length > 0) {
@@ -4001,39 +4236,17 @@ window.loadStats = async function () {
         bc.querySelector('.bar-label').textContent = v.sprintName;
         vChart.appendChild(bc);
       });
-      container.appendChild(velSec);
+      velocitySlot.appendChild(velSec);
     }
 
-    // 5. Workload List
-    const workloadSection = document.createElement('div');
-    workloadSection.className = 'chart-section';
-    workloadSection.innerHTML = `<div class="chart-title"><span>Jamoa a’zolari samaradorligi</span></div><div class="workload-list"></div>`;
-    const workloadList = workloadSection.querySelector('.workload-list');
-    const workloads = rep?.workload || [];
 
-    if (workloads.length) {
-      workloads.forEach(w => {
-        const totW = w.totalAssignedTasks || 0;
-        const doneW = w.completedTasks || 0;
-        const wPct = totW > 0 ? Math.round((doneW / totW) * 100) : 0;
-        const item = document.createElement('div');
-        item.className = 'workload-item';
-        item.innerHTML = `
-          <div class="assignee-avatar" style="margin-left:0;">${getInitials(w.userFullName || w.userName)}</div>
-          <div style="flex:1;min-width:0;">
-            <div class="wl-name"></div>
-            <div class="horiz-bar-track" style="height:6px;margin-top:4px;"><div class="horiz-bar-fill" style="width:${wPct}%;background:var(--ok)"></div></div>
-          </div>
-          <div class="wl-count">${doneW} / ${totW} (${wPct}%)</div>
-        `;
-        item.querySelector('.wl-name').textContent = w.userFullName || w.userName;
-        workloadList.appendChild(item);
-      });
-    } else {
-      workloadList.innerHTML = '<div class="hint">Hozircha a’zolarga vazifalar biriktirilmagan</div>';
-    }
-    container.appendChild(workloadSection);
-
+  }
+  function renderActivities(){
+    if(!current())return;
+    const activitiesRes=state.activity.data;
+    if(!activitiesRes){statsStatus(activitySlot,state.activity.pending?'Harakatlar tarixi yuklanmoqda…':'Qisman ma’lumot: harakatlar tarixi yuklanmadi.',state.activity.pending?null:loadActivity);return;}
+    activitySlot.replaceChildren();
+    if(!(activitiesRes.data.content||activitiesRes.data).length){statsStatus(activitySlot,'Hozircha harakatlar tarixi bo‘sh.');return;}
     // 6. Recent Workspace Activity Feed
     const acts = activitiesRes?.data?.content || activitiesRes?.data || [];
     if (acts.length > 0) {
@@ -4045,7 +4258,7 @@ window.loadStats = async function () {
         const row = document.createElement('div');
         row.className = 'workload-item';
         row.innerHTML = `
-          <div class="assignee-avatar" style="margin-left:0;">${getInitials(a.userFullName || a.userName || 'T')}</div>
+          <div class="assignee-avatar" style="margin-left:0;">${escapeHtmlText(getInitials(a.userFullName || a.userName || 'T'))}</div>
           <div style="flex:1;min-width:0;font-size:13px;">
             <strong>${escapeHtmlText(a.userFullName || a.userName || 'Tizim')}</strong>
             <span class="hint"> • ${escapeHtmlText(a.actionType || '')}</span>
@@ -4054,12 +4267,23 @@ window.loadStats = async function () {
         `;
         aList.appendChild(row);
       });
-      container.appendChild(actSec);
+      activitySlot.appendChild(actSec);
     }
-  } catch (e) {
-    if (!current()) return;
-    container.innerHTML = `<div class="empty-placeholder">Hisobotni yuklashda xatolik yuz berdi</div>`;
+
   }
+  async function request(key,path,validate,render){
+    if(!current())return;
+    const pending={pending:true};state[key]=pending;render();
+    let data;
+    try{data=validate(await api(path,{silent:true}));}catch{}
+    if(!current()||state[key]!==pending)return;
+    state[key]={pending:false,data,timestamp:Date.now()};render();
+  }
+  const loadReport=()=>request('report','/api/workspaces/'+wsId+'/reports/summary',r=>validReport(r?.data)?r.data:null,()=>{renderOverview();renderReport();});
+  const loadColumns=()=>request('columns',endpoints.columns(wsId),r=>Array.isArray(r?.data)?r.data:null,()=>{renderOverview();renderColumns();});
+  const loadVelocity=()=>request('velocity','/api/workspaces/'+wsId+'/sprints/velocity',r=>Array.isArray(r?.data?.sprints)?r:null,renderVelocity);
+  const loadActivity=()=>request('activity','/api/workspaces/'+wsId+'/activities?size=8',r=>Array.isArray(r?.data?.content||r?.data)?r:null,renderActivities);
+  await Promise.allSettled([loadReport(),loadColumns(),loadVelocity(),loadActivity()]);
 };
 
 // ===== Live Pomodoro / Focus Timer & Task Dependencies & PDF Export =====
