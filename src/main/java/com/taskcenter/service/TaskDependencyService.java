@@ -66,26 +66,27 @@ public class TaskDependencyService {
         if (task == null || task.getId() == null) {
             return;
         }
-        List<TaskDependency> downstream = taskDependencyRepository.findByDependsOnTaskId(task.getId());
-        for (TaskDependency dep : downstream) {
-            Optional<Task> targetOpt = taskRepository.findById(dep.getTaskId());
-            if (targetOpt.isEmpty() || targetOpt.get().getDeletedAt() != null) {
-                continue;
-            }
-            Task target = targetOpt.get();
-            List<Task> remaining = getUnfinishedBlockers(target);
-            if (remaining.isEmpty()) {
-                log.info("Task {} is now unblocked because blocker {} was completed", target.getPublicId(), task.getPublicId());
-                if (telegramNotificationService != null && target.getAssignees() != null) {
-                    for (User assignee : target.getAssignees()) {
-                        if (assignee != null && assignee.getTelegramChatId() != null) {
-                            try {
-                                String msg = "🔓 <b>Vazifa blokdan chiqdi!</b>\n\n[" + target.getPublicId() + "] " + target.getTitle()
-                                        + " vazifasi endi bajarishga tayyor (Blocker [" + task.getPublicId() + "] yakunlandi).";
-                                telegramNotificationService.sendMessage(assignee.getTelegramChatId(), msg);
-                            } catch (Exception ignored) {}
-                        }
-                    }
+        List<Task> downstream = taskRepository.findUnblockedDownstreamTasks(task.getWorkspaceId(), task.getId());
+        if (downstream.isEmpty()) return;
+        Set<String> recipients = new HashSet<>();
+        if (telegramNotificationService != null) {
+            downstream.forEach(target -> target.getAssignees().stream()
+                    .filter(u -> u != null && u.canAuthenticate() && u.getTelegramChatId() != null)
+                    .map(User::getId).forEach(recipients::add));
+        }
+        Set<String> eligible = recipients.isEmpty() ? Set.of()
+                : authorizationService.getRoles(authorizationService.requireWorkspace(task.getWorkspaceId()), recipients).keySet();
+        for (Task target : downstream) {
+            log.info("Task {} is now unblocked because blocker {} was completed", target.getPublicId(), task.getPublicId());
+            if (telegramNotificationService == null) continue;
+            for (User assignee : target.getAssignees()) {
+                if (assignee != null && assignee.canAuthenticate() && eligible.contains(assignee.getId())
+                        && assignee.getTelegramChatId() != null) {
+                    try {
+                        String msg = "🔓 <b>Vazifa blokdan chiqdi!</b>\n\n[" + target.getPublicId() + "] " + target.getTitle()
+                                + " vazifasi endi bajarishga tayyor (Blocker [" + task.getPublicId() + "] yakunlandi).";
+                        telegramNotificationService.sendMessage(assignee.getTelegramChatId(), msg);
+                    } catch (Exception ignored) {}
                 }
             }
         }

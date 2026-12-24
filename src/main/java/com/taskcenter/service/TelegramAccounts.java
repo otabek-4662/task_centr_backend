@@ -116,10 +116,26 @@ public class TelegramAccounts {
     public void unlink(String id, Long expectedChat) {
         User account = locked(id);
         if (expectedChat != null && !expectedChat.equals(account.getTelegramChatId())) throw unavailable();
-        if (account.isAuthTwoFactorEnabled() && !Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM account_identity_links WHERE user_id=? AND channel='GMAIL')",
-                Boolean.class, id))) {
-            throw new ConflictException("Avval Gmail biriktiring yoki ikki bosqichli tasdiqlashni o‘chiring");
+        // Keep DELETE idempotent for accounts that are already unlinked. For linked accounts,
+        // a usable password (without mandatory 2FA) can recover via the v2 VERIFY_CHANNEL step.
+        // Otherwise a verified, currently available Gmail identity must remain. Never use the
+        // legacy email projection as proof of a verified channel.
+        if (account.getTelegramChatId() != null) {
+            boolean hasVerifiedGmail = Boolean.TRUE.equals(db.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM account_identity_links WHERE user_id=? AND channel='GMAIL' AND verified_at IS NOT NULL)",
+                    Boolean.class, id));
+            boolean emailEnabled = controls.enabled(Key.EMAIL);
+            // A verified but disabled Gmail channel cannot satisfy device proof and also
+            // prevents the no-channel VERIFY_CHANNEL branch from being offered on login.
+            boolean canRecoverByPassword = !hasVerifiedGmail && !account.isAuthTwoFactorEnabled()
+                    && account.getPassword() != null && !account.getPassword().isBlank()
+                    && Boolean.TRUE.equals(account.getAuthCredentialsConfigured())
+                    && (emailEnabled || controls.enabled(Key.TELEGRAM));
+            if (!(hasVerifiedGmail && emailEnabled) && !canRecoverByPassword) {
+                throw new ConflictException("AUTH_CHANNEL_REQUIRED",
+                        "Telegramni uzishdan oldin Gmail biriktiring yoki parol o‘rnating. "
+                                + "Ikki bosqichli tasdiqlash yoqilgan bo‘lsa, Gmail talab qilinadi.");
+            }
         }
         account.setTelegramChatId(null);
         account.setTelegramLinkToken(null);

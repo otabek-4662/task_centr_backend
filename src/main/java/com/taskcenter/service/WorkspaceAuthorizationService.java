@@ -69,6 +69,20 @@ public class WorkspaceAuthorizationService {
         return getRoleCached(workspaceId, userId);
     }
 
+    // Mutation and notification fan-out need a single fresh, scoped membership query.
+    public java.util.Map<String, WorkspaceRole> getRoles(Workspace workspace, java.util.Set<String> userIds) {
+        java.util.Map<String, WorkspaceRole> result = new java.util.HashMap<>();
+        if (workspace == null || userIds.isEmpty()) return result;
+        if (userIds.contains(workspace.getOwnerId())) result.put(workspace.getOwnerId(), WorkspaceRole.OWNER);
+        java.util.Set<String> remaining = new java.util.HashSet<>(userIds);
+        remaining.remove(workspace.getOwnerId());
+        if (!remaining.isEmpty()) {
+            memberRepository.findByWorkspaceIdAndUserIdIn(workspace.getId(), remaining)
+                    .forEach(member -> result.put(member.getUserId(), member.getRole()));
+        }
+        return result;
+    }
+
     private Optional<WorkspaceRole> getRoleCached(String workspaceId, String userId) {
         String cacheKey = workspaceId + ":" + userId;
         Cache cache = (cacheManager != null) ? cacheManager.getCache("workspaceRoles") : null;

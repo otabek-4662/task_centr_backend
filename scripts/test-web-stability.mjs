@@ -202,9 +202,12 @@ try {
     await page.locator('#f-title').fill('Yangilangan nom');
     await page.evaluate(()=>window.saveTask());
     assert.equal(savedPayload.title,'Yangilangan nom');
-    assert.deepEqual(savedPayload.assigneeIds,['u1']);
-    assert.deepEqual(savedPayload.directionIds,['dir1']);
-    assert.deepEqual(savedPayload.labelIds,['label1']);
+    assert.equal(Object.hasOwn(savedPayload,'assigneeIds'),false);
+    assert.equal(Object.hasOwn(savedPayload,'directionIds'),false);
+    assert.equal(Object.hasOwn(savedPayload,'labelIds'),false);
+    assert.equal(await page.evaluate(()=>tasksData.find(t=>t.id==='one').assignees[0].id),'u1');
+    assert.equal(await page.evaluate(()=>tasksData.find(t=>t.id==='one').directions[0].id),'dir1');
+    assert.equal(await page.evaluate(()=>tasksData.find(t=>t.id==='one').labels[0].id),'label1');
     assert.equal(calls.filter(x=>x.method==='DELETE'&&x.path.includes('/sprints/')).length,0);
     await f.finish();
    }finally{await f.context.close();}

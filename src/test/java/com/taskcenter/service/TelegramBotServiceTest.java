@@ -360,6 +360,31 @@ class TelegramBotServiceTest {
     }
 
     @Test
+    void unlinkConfirmation_rejectedLastChannelSendsHelpfulMessage() throws Exception {
+        Update update = new Update();
+        CallbackQuery callback = new CallbackQuery();
+        callback.setId("callback");
+        callback.setData("UNLINK_YES_u1");
+        Message message = mock(Message.class);
+        Chat chat = new Chat();
+        chat.setType("private");
+        when(message.getChat()).thenReturn(chat);
+        when(message.getChatId()).thenReturn(555L);
+        callback.setMessage(message);
+        update.setCallbackQuery(callback);
+        User user = User.builder().id("u1").telegramChatId(555L).build();
+        when(userRepository.findByTelegramChatId(555L)).thenReturn(Optional.of(user));
+        doThrow(new com.taskcenter.exception.ConflictException("Avval Gmail biriktiring"))
+                .when(telegramAccounts).unlink("u1", 555L);
+
+        telegramBotService.onUpdateReceived(update);
+
+        ArgumentCaptor<SendMessage> captor = ArgumentCaptor.forClass(SendMessage.class);
+        verify(telegramBotService).execute(captor.capture());
+        assertThat(captor.getValue().getText()).contains("Gmail").doesNotContain("muvaffaqiyatli uzildi");
+    }
+
+    @Test
     void initCommands_success() throws Exception {
         // execute is mocked to return null normally, so this shouldn't throw
         telegramBotService.initCommands();

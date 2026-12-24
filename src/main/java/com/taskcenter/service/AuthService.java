@@ -386,7 +386,7 @@ public class AuthService {
             throw new BadRequestException("Ushbu token allaqachon ishlatilgan");
         }
         resetToken.setUsed(true);
-        replacePassword(user, request.getNewPassword().trim());
+        replacePassword(user, request.getNewPassword());
     }
 
     void replacePassword(User user, String password) {

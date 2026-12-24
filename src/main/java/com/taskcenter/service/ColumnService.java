@@ -173,20 +173,26 @@ public class ColumnService {
             if (item == null || item.getId() == null || item.getId().isBlank() || item.getOrder() == null
                     || item.getOrder() < 0 || updates.put(item.getId(), item.getOrder()) != null) throw invalidOrder();
         }
+        List<BoardColumn> allColumns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
+        Map<String, BoardColumn> byId = allColumns.stream()
+                .collect(java.util.stream.Collectors.toMap(BoardColumn::getId, c -> c));
         var positions = new java.util.HashSet<Integer>();
-        for (var column : columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId)) {
+        for (var column : allColumns) {
             Integer order = updates.getOrDefault(column.getId(), column.getOrder());
             if (!positions.add(order)) throw invalidOrder();
         }
-
-        List<ColumnDto> result = new ArrayList<>();
-        for (ColumnReorderItem item : items) {
-            BoardColumn column = getColumnAndValidateWorkspace(item.getId(), workspaceId);
-
-            column.setOrder(item.getOrder());
-            result.add(ColumnDto.fromEntity(columnRepository.save(column)));
+        if (!byId.keySet().containsAll(updates.keySet())) {
+            throw new ResourceNotFoundException("Column topilmadi");
         }
-        
+
+        List<BoardColumn> changed = new ArrayList<>();
+        for (ColumnReorderItem item : items) {
+            BoardColumn column = byId.get(item.getId());
+            column.setOrder(item.getOrder());
+            changed.add(column);
+        }
+        List<ColumnDto> result = reorderedColumnDtos(workspaceId, changed);
+
         webSocketNotifier.notifyWorkspace(workspaceId, WebSocketEvent.builder()
                 .type("COLUMNS_REORDERED")
                 .workspaceId(workspaceId)
@@ -201,17 +207,17 @@ public class ColumnService {
     public List<ColumnDto> reorderColumnsByIds(String workspaceId, List<String> columnIds, User currentUser) {
         authorizationService.checkAdmin(workspaceId, currentUser);
         authorizationService.lockForMutation(workspaceId);
-        validatePermutation(workspaceId, columnIds);
+        List<BoardColumn> allColumns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
+        Map<String, BoardColumn> byId = validatePermutation(allColumns, columnIds);
 
-        List<ColumnDto> result = new ArrayList<>();
+        List<BoardColumn> changed = new ArrayList<>();
         for (int i = 0; i < columnIds.size(); i++) {
-            String colId = columnIds.get(i);
-            BoardColumn column = getColumnAndValidateWorkspace(colId, workspaceId);
-
+            BoardColumn column = byId.get(columnIds.get(i));
             column.setOrder(i + 1);
-            result.add(ColumnDto.fromEntity(columnRepository.save(column)));
+            changed.add(column);
         }
-        
+        List<ColumnDto> result = reorderedColumnDtos(workspaceId, changed);
+
         webSocketNotifier.notifyWorkspace(workspaceId, WebSocketEvent.builder()
                 .type("COLUMNS_REORDERED")
                 .workspaceId(workspaceId)
@@ -233,7 +239,10 @@ public class ColumnService {
             throw new com.taskcenter.exception.BadRequestException("Standart (isDefault) ustunlarni o'chirish mumkin emas");
         }
 
-        taskRepository.deleteByColumnId(id);
+        // Archiving does not make a column empty. Never cascade-delete tasks via this endpoint.
+        if (taskRepository.existsByWorkspaceIdAndColumnId(workspaceId, id)) {
+            throw new com.taskcenter.exception.BadRequestException("Ustunda vazifalar bor. Avval ularni boshqa ustunga ko‘chiring.");
+        }
         columnRepository.deleteById(id);
         
         webSocketNotifier.notifyWorkspace(workspaceId, WebSocketEvent.builder()
@@ -243,12 +252,26 @@ public class ColumnService {
                 .build());
     }
 
-    private void validatePermutation(String workspaceId, List<String> ids) {
+    private Map<String, BoardColumn> validatePermutation(List<BoardColumn> columns, List<String> ids) {
         if (ids == null || ids.isEmpty()) throw invalidOrder();
-        var columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
+        Map<String, BoardColumn> byId = columns.stream()
+                .collect(java.util.stream.Collectors.toMap(BoardColumn::getId, c -> c));
         var supplied = new java.util.HashSet<>(ids);
         if (columns.size() != ids.size() || ids.size() != supplied.size()
-                || columns.stream().anyMatch(column -> !supplied.contains(column.getId()))) throw invalidOrder();
+                || !byId.keySet().equals(supplied)) throw invalidOrder();
+        return byId;
+    }
+
+    // Save/flush after validating all items, then hydrate cards in one scoped read.
+    // The legacy REST and COLUMNS_REORDERED payload still contain the same full task arrays.
+    private List<ColumnDto> reorderedColumnDtos(String workspaceId, List<BoardColumn> changed) {
+        List<BoardColumn> saved = columnRepository.saveAll(changed);
+        List<String> changedIds = saved.stream().map(BoardColumn::getId).toList();
+        Map<String, List<Task>> tasksByColumn = BoardTasks.groupByColumn(
+                taskRepository.findVisibleTasksForColumns(workspaceId, changedIds));
+        return saved.stream().map(column -> ColumnDto.fromEntity(column,
+                tasksByColumn.getOrDefault(column.getId(), List.of()).stream().map(TaskDto::fromEntity).toList()))
+                .toList();
     }
 
     private com.taskcenter.exception.BadRequestException invalidOrder() {

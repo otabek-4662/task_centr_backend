@@ -50,23 +50,30 @@ public class NotificationService {
         notificationRepository.markAllAsReadByUserId(currentUser.getId());
     }
 
+    @Transactional(readOnly = true)
+    public List<User> resolveMentionRecipients(String workspaceId, User actor, String message) {
+        return WorkspaceMentionRecipients.resolve(userRepository, workspaceId, actor, message);
+    }
+
     @Transactional
-    public void createMentionNotification(String actorName, String mentionedUsername, String message, String refId) {
-        userRepository.findByName(mentionedUsername).ifPresent(recipient -> {
-            Notification notification = Notification.builder()
+    public void createMentionNotifications(User actor, List<User> recipients, String message, String refId) {
+        if (recipients.isEmpty()) return;
+        List<Notification> pending = new ArrayList<>();
+        for (User recipient : recipients) {
+            pending.add(Notification.builder()
                     .userId(recipient.getId())
-                    .title("Sizni " + actorName + " eslab o'tdi")
+                    .title("Sizni " + actor.getName() + " eslab o'tdi")
                     .message(message)
                     .type("MENTION")
                     .referenceId(refId)
-                    .build();
-            Notification saved = notificationRepository.save(notification);
-            
-            webSocketNotifier.notifyUser(recipient.getId(), WebSocketEvent.builder()
-                    .type("NEW_NOTIFICATION")
-                    .data(toDto(saved))
                     .build());
-        });
+        }
+        for (Notification notification : notificationRepository.saveAll(pending)) {
+            webSocketNotifier.notifyUser(notification.getUserId(), WebSocketEvent.builder()
+                    .type("NEW_NOTIFICATION")
+                    .data(toDto(notification))
+                    .build());
+        }
     }
 
     @Transactional

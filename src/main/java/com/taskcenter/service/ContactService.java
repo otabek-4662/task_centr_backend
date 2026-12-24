@@ -38,9 +38,7 @@ public class ContactService {
         return contacts.stream()
                 .map(uc -> {
                     User u = uc.getContactUser();
-                    boolean online = onlineUsernames != null
-                            ? onlineUsernames.contains(u.getName())
-                            : presenceService.isOnline(u.getName());
+                    boolean online = onlineUsernames.contains(u.getName());
                     return toDto(u, online);
                 })
                 .collect(Collectors.toList());
@@ -79,7 +77,8 @@ public class ContactService {
         try {
             return presenceService.getOnlineUsers();
         } catch (Exception e) {
-            return null;
+            // Presence is advisory. Do not retry N peers after a failed batch.
+            return Collections.emptySet();
         }
     }
 

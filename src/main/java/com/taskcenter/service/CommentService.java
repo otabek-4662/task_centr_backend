@@ -10,13 +10,14 @@ import com.taskcenter.model.Task;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.CommentRepository;
 import com.taskcenter.repository.TaskRepository;
-import com.taskcenter.util.TelegramUtil;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class CommentService {
@@ -61,12 +62,15 @@ public class CommentService {
                 .build();
 
         Comment saved = commentRepository.save(comment);
-        processMentions(req.getContent(), currentUser, taskId);
+        List<User> mentions = processMentions(req.getContent(), currentUser, taskId, workspaceId);
         
         Task task = taskRepository.findByIdWithDetails(taskId).orElse(null);
         if (task != null) {
-            notificationService.notifyWatchers(task.getWatchers(), currentUser.getId(), "Yangi izoh", currentUser.getName() + " vazifaga izoh qoldirdi", taskId);
-            telegramNotificationService.sendCommentAndMentionNotifications(task, currentUser, req.getContent());
+            Set<String> mentionedIds = mentions.stream().map(User::getId).collect(Collectors.toSet());
+            Set<User> watchers = task.getWatchers() == null ? Set.of() : task.getWatchers().stream()
+                    .filter(watcher -> !mentionedIds.contains(watcher.getId())).collect(Collectors.toSet());
+            notificationService.notifyWatchers(watchers, currentUser.getId(), "Yangi izoh", currentUser.getName() + " vazifaga izoh qoldirdi", taskId);
+            telegramNotificationService.sendCommentAndMentionNotifications(task, currentUser, req.getContent(), mentions);
         }
         
         return CommentDto.fromEntity(saved);
@@ -90,7 +94,7 @@ public class CommentService {
 
         comment.setContent(req.getContent());
         Comment updated = commentRepository.save(comment);
-        processMentions(req.getContent(), currentUser, taskId);
+        processMentions(req.getContent(), currentUser, taskId, workspaceId);
         return CommentDto.fromEntity(updated);
     }
 
@@ -119,12 +123,9 @@ public class CommentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Task topilmadi: " + taskId));
     }
 
-    private void processMentions(String content, User author, String taskId) {
-        Set<String> mentionedUsers = TelegramUtil.extractMentionedUsernames(content);
-        for (String username : mentionedUsers) {
-            if (!username.equals(author.getName())) {
-                notificationService.createMentionNotification(author.getName(), username, content, taskId);
-            }
-        }
+    private List<User> processMentions(String content, User author, String taskId, String workspaceId) {
+        List<User> recipients = notificationService.resolveMentionRecipients(workspaceId, author, content);
+        notificationService.createMentionNotifications(author, recipients, content, taskId);
+        return recipients;
     }
 }

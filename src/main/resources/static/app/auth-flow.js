@@ -504,9 +504,9 @@
         const name = value('name').trim();
         if (name.length < 3) return notice(t('Login kamida 3 ta belgidan iborat bo‘lsin.','Enter at least 3 characters.'));
         const settings = await request('2fa',null,'GET',true);
-        await request('/api/users/me',{name},'PATCH',true);
-        currentUser.name = name;
-        document.getElementById('prof-name-input').value = name;
+        const epoch=sessionEpoch;
+        const updated=await request('/api/users/me',{name},'PATCH',true);
+        if(!window.applyProfileUsernameChange(updated,epoch))throw {status:409};
         return start('SET_PASSWORD',{channels:settings.channels});
       }
       case 'telegramLink': {

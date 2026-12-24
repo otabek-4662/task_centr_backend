@@ -2,6 +2,7 @@
 (function () {
   'use strict';
 
+  let boardSearchTimer;
   function call(name) {
     var fn = window[name];
     if (typeof fn !== 'function') {
@@ -81,6 +82,12 @@
       case 'add-telegram-account':
       case 'switch-telegram-account':
         call('changeTelegramAccount', el.dataset.action === 'add-telegram-account', el);
+        break;
+      case 'retry-profile':
+        call('renderProfileTab');
+        break;
+      case 'profile-board-mine':
+        call('openProfileMineBoard');
         break;
       case 'save-profile':
         call('saveProfileData');
@@ -329,7 +336,7 @@
   });
 
   document.addEventListener('input', function (e) {
-    if (e.target.id === 'search-input') call('applyFilters');
+    if (e.target.id === 'search-input') {clearTimeout(boardSearchTimer);boardSearchTimer=setTimeout(()=>call('applyFilters'),105);}
   });
 
   // This is a jump command, not a saved filter. Keep arrow-key navigation native.

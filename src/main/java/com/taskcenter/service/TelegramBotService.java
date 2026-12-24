@@ -1476,8 +1476,12 @@ public class TelegramBotService extends TelegramLongPollingBot {
                 sendMessage(chatId, "⚠️ Xatolik: Ruxsat yo'q.");
                 return;
             }
-            telegramAccounts.unlink(user.getId(), chatId);
-            sendMessage(chatId, "Telegram akkauntingiz tizimdan muvaffaqiyatli uzildi. Qayta ulash uchun web ilovadan token oling.");
+            try {
+                telegramAccounts.unlink(user.getId(), chatId);
+                sendMessage(chatId, "Telegram akkauntingiz tizimdan muvaffaqiyatli uzildi. Qayta ulash uchun web ilovadan token oling.");
+            } catch (com.taskcenter.exception.ConflictException e) {
+                sendMessage(chatId, "⚠️ " + e.getMessage());
+            }
         } else if (callData.equals("UNLINK_NO")) {
             sendMessage(chatId, "Amaliyot bekor qilindi.");
         } else {

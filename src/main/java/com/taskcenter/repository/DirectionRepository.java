@@ -17,6 +17,12 @@ public interface DirectionRepository extends JpaRepository<Direction, String> {
     Optional<Direction> findByIdAndWorkspaceId(String id, String workspaceId);
     List<Direction> findAllByIdIn(Collection<String> ids);
 
+    @Query("SELECT d FROM Direction d WHERE d.workspaceId = :workspaceId " +
+           "AND (d.id IN :ids OR LOWER(d.name) IN :names)")
+    List<Direction> findWorkspaceDirections(@Param("workspaceId") String workspaceId,
+                                            @Param("ids") Collection<String> ids,
+                                            @Param("names") Collection<String> names);
+
     boolean existsByWorkspaceIdAndNameIgnoreCase(String workspaceId, String name);
     Optional<Direction> findByWorkspaceIdAndNameIgnoreCase(String workspaceId, String name);
 

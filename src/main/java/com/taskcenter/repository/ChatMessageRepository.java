@@ -68,26 +68,23 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
             Pageable pageable
     );
 
-    /**
-     * PostgreSQL DISTINCT ON yordamida har bir suhbatdosh bilan faqat ENG OXIRGI
-     * shaxsiy xabarni bazadan oladi — barcha DM tarixini xotiraga (RAM) tortmaydi.
-     */
-    @Query(value = "SELECT * FROM (" +
-           "  SELECT DISTINCT ON (LEAST(m.sender_id, m.recipient_id), GREATEST(m.sender_id, m.recipient_id)) m.* " +
+    // Page-like two-step fetch: first select only the latest message per partner, then
+    // load those messages with to-one relations. Never materialize the whole DM history.
+    @Query(value = "SELECT latest.id FROM (" +
+           "  SELECT DISTINCT ON (LEAST(m.sender_id, m.recipient_id), GREATEST(m.sender_id, m.recipient_id)) m.id, m.created_at " +
            "  FROM chat_messages m " +
            "  WHERE m.type = 'DIRECT' AND m.deleted_at IS NULL " +
            "    AND (m.sender_id = :userId OR m.recipient_id = :userId) " +
-           "  ORDER BY LEAST(m.sender_id, m.recipient_id), GREATEST(m.sender_id, m.recipient_id), m.created_at DESC" +
-           ") latest ORDER BY latest.created_at DESC",
+           "  ORDER BY LEAST(m.sender_id, m.recipient_id), GREATEST(m.sender_id, m.recipient_id), m.created_at DESC, m.id DESC" +
+           ") latest ORDER BY latest.created_at DESC, latest.id DESC",
            nativeQuery = true)
-    List<ChatMessage> findLatestDirectMessagesPerConversation(@Param("userId") String userId);
+    List<String> findLatestDirectMessageIdsPerConversation(@Param("userId") String userId);
 
-    // Fallback (H2 testlar yoki legacy chaqiruvlar uchun)
     @EntityGraph(attributePaths = {"sender", "recipient", "replyTo"})
-    @Query("SELECT m FROM ChatMessage m WHERE m.type = 'DIRECT' " +
-           "AND (m.senderId = :userId OR m.recipientId = :userId) " +
-           "ORDER BY m.createdAt DESC, m.id DESC")
-    List<ChatMessage> findAllDirectMessagesForUser(@Param("userId") String userId);
+    @Query("SELECT m FROM ChatMessage m WHERE m.id IN :ids AND m.type = 'DIRECT' " +
+           "AND (m.senderId = :userId OR m.recipientId = :userId)")
+    List<ChatMessage> findConversationMessagesByIds(@Param("userId") String userId,
+                                                      @Param("ids") List<String> ids);
 
     // DM da o'qilmagan xabarlarni hisoblash
     @Query("SELECT COUNT(m) FROM ChatMessage m WHERE m.type = 'DIRECT' " +

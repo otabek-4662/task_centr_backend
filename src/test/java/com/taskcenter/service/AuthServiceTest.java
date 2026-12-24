@@ -146,11 +146,11 @@ class AuthServiceTest {
         when(passwordResetTokenRepository.findByToken("valid-token")).thenReturn(Optional.of(token));
         when(userRepository.findForSecurityChange("u1")).thenReturn(Optional.of(user));
         when(passwordResetTokenRepository.claim("legacy")).thenReturn(1);
-        when(passwordEncoder.encode("newPassword123")).thenReturn("newEnc");
+        when(passwordEncoder.encode(" newPassword123 ")).thenReturn("newEnc");
 
         com.taskcenter.dto.ResetPasswordRequest req = new com.taskcenter.dto.ResetPasswordRequest();
         req.setToken("valid-token");
-        req.setNewPassword("newPassword123");
+        req.setNewPassword(" newPassword123 ");
 
         authService.resetPassword(req);
 

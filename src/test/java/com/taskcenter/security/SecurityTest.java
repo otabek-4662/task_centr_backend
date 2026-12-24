@@ -163,6 +163,53 @@ class SecurityTest {
         return com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.data.token");
     }
 
+    @Autowired
+    private jakarta.persistence.EntityManager em;
+
+    @Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private com.taskcenter.repository.UserRepository users;
+
+    @Test
+    void profilePasswordChangePreservesWhitespaceAndRevokesEverySession() throws Exception {
+        var registration = mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"profile_password_change\",\"password\":\" OldPassword123 \"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        var trustedDevice = com.taskcenter.base.SessionFixture.device(registration);
+        var login = mvc.perform(post("/api/auth/login").cookie(trustedDevice)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"profile_password_change\",\"password\":\" OldPassword123 \"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String[] tokens = {
+                com.jayway.jsonpath.JsonPath.read(registration.getContentAsString(), "$.data.token"),
+                com.jayway.jsonpath.JsonPath.read(login.getContentAsString(), "$.data.token")};
+        String[] refresh = {
+                com.jayway.jsonpath.JsonPath.read(registration.getContentAsString(), "$.data.refreshToken"),
+                com.jayway.jsonpath.JsonPath.read(login.getContentAsString(), "$.data.refreshToken")};
+        mvc.perform(post("/api/users/me/change-password")
+                        .header("Authorization", "Bearer " + tokens[0])
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"oldPassword\":\" OldPassword123 \",\"newPassword\":\" NewPassword123 \"}"))
+                .andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        for (String token : tokens) {
+            mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized());
+        }
+        for (String token : refresh) {
+            mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"refreshToken\":\"" + token + "\"}"))
+                    .andExpect(status().isNotFound());
+        }
+        var user = users.findByName("profile_password_change").orElseThrow();
+        assertThat(passwordEncoder.matches(" NewPassword123 ", user.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches("NewPassword123", user.getPassword())).isFalse();
+    }
+
     @Test
     void telegramLinking_meShowsFlag_tokenHasShape_unlinkAllowedForUser() throws Exception {
         String jwt = registerAndGetToken("tglinkuser");

@@ -11,7 +11,8 @@ final class BoardTasks {
 
     static Map<String, List<Task>> groupByColumn(List<Task> tasks) {
         Map<String, List<Task>> byColumn = tasks.stream().collect(Collectors.groupingBy(Task::getColumnId));
-        Comparator<Task> byRank = Comparator.comparing(Task::getLexoRank, Comparator.nullsLast(Comparator.naturalOrder()));
+        Comparator<Task> byRank = Comparator.comparing(Task::getLexoRank, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Task::getId, Comparator.nullsLast(Comparator.naturalOrder()));
         byColumn.values().forEach(column -> column.sort(byRank));
         return byColumn;
     }

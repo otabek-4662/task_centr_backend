@@ -6,8 +6,6 @@ import com.taskcenter.model.User;
 import com.taskcenter.model.Workspace;
 import com.taskcenter.repository.TaskRepository;
 import com.taskcenter.repository.UserRepository;
-import com.taskcenter.repository.WorkspaceMemberRepository;
-import com.taskcenter.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,10 +36,6 @@ class TelegramNotificationServiceTest {
     private TaskRepository taskRepository;
     @Mock
     private UserRepository userRepository;
-    @Mock
-    private WorkspaceMemberRepository workspaceMemberRepository;
-    @Mock
-    private WorkspaceRepository workspaceRepository;
 
     private Clock fixedClock;
     private TelegramNotificationService service;
@@ -58,8 +52,6 @@ class TelegramNotificationServiceTest {
                 eventPublisher,
                 taskRepository,
                 userRepository,
-                workspaceMemberRepository,
-                workspaceRepository,
                 fixedClock,
                 "https://test.url"
         );
@@ -164,10 +156,7 @@ class TelegramNotificationServiceTest {
                 .build();
 
         when(taskRepository.findByIdWithAssigneesAndWatchers("t1")).thenReturn(Optional.of(task));
-        when(userRepository.findByNameIn(any())).thenReturn(List.of(memberUser, strangerUser));
-        when(workspaceMemberRepository.existsByWorkspaceIdAndUserId("ws-1", "m1")).thenReturn(true);
-        when(workspaceMemberRepository.existsByWorkspaceIdAndUserId("ws-1", "s1")).thenReturn(false);
-        when(workspaceRepository.findById("ws-1")).thenReturn(Optional.empty());
+        when(userRepository.findWorkspaceMentionRecipients(eq("ws-1"), eq("actor"), any())).thenReturn(List.of(memberUser));
 
         service.sendCommentAndMentionNotifications(task, actor, "Salom @ali va @stranger va @otabek!");
 
@@ -195,8 +184,7 @@ class TelegramNotificationServiceTest {
                 .build();
 
         when(taskRepository.findByIdWithAssigneesAndWatchers("t1")).thenReturn(Optional.of(task));
-        when(userRepository.findByNameIn(any())).thenReturn(List.of(user1));
-        when(workspaceMemberRepository.existsByWorkspaceIdAndUserId("ws-1", "u1")).thenReturn(true);
+        when(userRepository.findWorkspaceMentionRecipients(eq("ws-1"), eq("actor"), any())).thenReturn(List.of(user1));
 
         service.sendCommentAndMentionNotifications(task, actor, "Salom @ali, buni tekshirib ko'r");
 

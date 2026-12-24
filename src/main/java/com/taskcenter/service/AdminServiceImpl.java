@@ -25,7 +25,11 @@ import java.lang.management.ManagementFactory;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -116,8 +120,11 @@ public class AdminServiceImpl implements AdminService {
     @Transactional(readOnly = true)
     public Page<AdminUserDto> getUsers(String search, Pageable pageable) {
         Page<User> usersPage = userRepository.searchUsers(search, pageable);
+        if (usersPage.isEmpty()) return new org.springframework.data.domain.PageImpl<>(List.of(), usersPage.getPageable(), usersPage.getTotalElements());
+        Set<String> userIds = usersPage.stream().map(User::getId).collect(Collectors.toSet());
+        Map<String, Integer> counts = groupedCounts(workspaceMemberRepository.countGroupedByUserIds(userIds));
         return usersPage.map(u -> {
-            int wsCount = workspaceMemberRepository.countByUserId(u.getId());
+            int wsCount = counts.getOrDefault(u.getId(), 0);
             return AdminUserDto.builder()
                     .id(u.getId())
                     .name(u.getName())
@@ -167,16 +174,18 @@ public class AdminServiceImpl implements AdminService {
     @Transactional(readOnly = true)
     public Page<AdminWorkspaceDto> getWorkspaces(String search, Pageable pageable) {
         Page<Workspace> workspacesPage = workspaceRepository.searchWorkspaces(search, pageable);
+        if (workspacesPage.isEmpty()) return new org.springframework.data.domain.PageImpl<>(List.of(), workspacesPage.getPageable(), workspacesPage.getTotalElements());
+        Set<String> workspaceIds = workspacesPage.stream().map(Workspace::getId).collect(Collectors.toSet());
+        Set<String> ownerIds = workspacesPage.stream().map(Workspace::getOwnerId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<String, Integer> memberCounts = groupedCounts(workspaceMemberRepository.countGroupedByWorkspaceIds(workspaceIds));
+        Map<String, Integer> taskCounts = groupedCounts(taskRepository.countGroupedByWorkspaceIds(workspaceIds));
+        Map<String, User> owners = ownerIds.isEmpty() ? Map.of() : userRepository.findByIdIn(ownerIds).stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
         return workspacesPage.map(w -> {
-            int memberCount = workspaceMemberRepository.countByWorkspaceId(w.getId());
-            int taskCount = (int) taskRepository.countAllByWorkspaceId(w.getId());
-            String ownerName = "Noma'lum";
-            if (w.getOwnerId() != null) {
-                Optional<User> ownerOpt = userRepository.findById(w.getOwnerId());
-                if (ownerOpt.isPresent()) {
-                    ownerName = ownerOpt.get().getFullName() != null ? ownerOpt.get().getFullName() : ownerOpt.get().getName();
-                }
-            }
+            int memberCount = memberCounts.getOrDefault(w.getId(), 0);
+            int taskCount = taskCounts.getOrDefault(w.getId(), 0);
+            User owner = w.getOwnerId() == null ? null : owners.get(w.getOwnerId());
+            String ownerName = owner == null ? "Noma'lum" : owner.getFullName() != null ? owner.getFullName() : owner.getName();
             return AdminWorkspaceDto.builder()
                     .id(w.getId())
                     .name(w.getTitle())
@@ -188,6 +197,12 @@ public class AdminServiceImpl implements AdminService {
                     .createdAt(w.getCreatedAt())
                     .build();
         });
+    }
+
+    private static Map<String, Integer> groupedCounts(List<Object[]> rows) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Object[] row : rows) counts.put((String) row[0], ((Number) row[1]).intValue());
+        return counts;
     }
 
     @Override
