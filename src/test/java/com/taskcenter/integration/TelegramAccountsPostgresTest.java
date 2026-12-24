@@ -84,7 +84,7 @@ class TelegramAccountsPostgresTest {
         assertEquals(profile.id(), db.queryForObject("SELECT telegram_chat_id FROM users WHERE id=?", Long.class, id));
         assertEquals(1L, db.queryForObject("SELECT count(*) FROM account_identity_links WHERE user_id=? AND channel='TELEGRAM'", Long.class, id));
         assertNotNull(db.queryForObject("SELECT link_verified_auth_identity(?, 'GMAIL', ?, ?)",
-                Integer.class, id, "fixture-unlink@gmail.com", com.taskcenter.util.AppTime.nowUtc()));
+                Integer.class, id, "fixtureunlink@gmail.com", com.taskcenter.util.AppTime.nowUtc()));
         accounts.unlink(id, null);
         assertNull(db.queryForObject("SELECT telegram_chat_id FROM users WHERE id=?", Long.class, id));
         assertEquals(0L, db.queryForObject("SELECT count(*) FROM account_identity_links WHERE user_id=? AND channel='TELEGRAM'", Long.class, id));

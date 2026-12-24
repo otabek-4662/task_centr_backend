@@ -412,9 +412,31 @@ class GmailAccountPostgresTest extends AuthPostgresTest {
         send(setup.route("verify"), Map.of("proof", proof(setup), "newPassword", NEW), a.access(), setup.cookie())
                 .andExpect(status().isOk());
         var flow = begin(CHANGE, change("pending@gmail.com", NEW), a.access());
+        String pendingProof = proof(flow);
         send("/api/users/me/change-password", Map.of("oldPassword", NEW, "newPassword", PASSWORD), a.access())
                 .andExpect(status().isOk());
-        verifyFlow(flow, proof(flow), a.access()).andExpect(status().isBadRequest());
+        // Profile password changes now revoke the current session and refresh token.
+        me(a).andExpect(status().isUnauthorized());
+        verifyFlow(flow, pendingProof, a.access()).andExpect(status().isUnauthorized());
+        send("/api/v1/auth/refresh", Map.of("refreshToken", a.refresh()), null)
+                .andExpect(status().is4xxClientError());
+
+        // Reauthenticate with the new password. Even a fresh valid session must not
+        // be able to consume a proof bound to the earlier password/account epoch.
+        at(181); // Gmail cooldown has elapsed, but the original proof has not expired.
+        var login = send(API + "/login", Map.of("name", "setup-gmail", "password", PASSWORD), null, a.device())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nextAction").value("VERIFY_DEVICE"));
+        String loginId = data(login).get("flowId").asText();
+        var device = new Flow("/login", loginId, login.andReturn().getResponse().getCookie("__Host-login-" + loginId));
+        send(device.route("send"), Map.of("channel", "GMAIL", "method", "LINK"), null, device.cookie())
+                .andExpect(status().isAccepted());
+        var verified = verifyFlow(device, proof(device), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.id").value(a.id()));
+        String newAccess = data(verified).get("token").asText();
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + newAccess))
+                .andExpect(status().isOk());
+        verifyFlow(flow, pendingProof, newAccess).andExpect(status().isBadRequest());
         assertThat(address(a)).isEqualTo("own@gmail.com");
     }
 
