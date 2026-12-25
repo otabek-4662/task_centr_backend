@@ -173,7 +173,8 @@ public class SecurityConfig {
     @org.springframework.core.annotation.Order(1)
     public SecurityFilterChain appFilterChain(HttpSecurity http) throws Exception {
         String[] frontendPaths = Stream.concat(
-                Stream.of("/", "/auth/verify", "/app", "/app/", "/app/index.html"),
+                Stream.of("/", "/auth/verify", "/app", "/app/", "/app/index.html",
+                        "/app/telegram-return.html", "/app/telegram-return.js"),
                 WebMvcConfig.ROOT_ASSET_PATHS.stream().flatMap(path -> Stream.of(path, "/app" + path))
         ).toArray(String[]::new);
 

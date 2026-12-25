@@ -86,6 +86,18 @@ class AppWebAccessTest {
         assertAsset(prefix + "serif.woff2", "font/woff2");
     }
 
+    @Test
+    void androidReturnAssetsArePublicAndCannotBeWritten() {
+        assertAsset("/app/telegram-return.html", "text/html");
+        assertAsset("/app/telegram-return.js", "text/javascript", "application/javascript");
+        ResponseEntity<String> page = http.getForEntity("/app/telegram-return.html", String.class);
+        assertThat(page.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(page.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(page.getHeaders().getFirst("Content-Security-Policy")).contains("script-src 'self'");
+        assertThat(http.postForEntity("/app/telegram-return.html", null, String.class).getStatusCode())
+                .isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
+    }
+
     private void assertAsset(String path, String... mediaTypes) {
         ResponseEntity<byte[]> get = http.getForEntity(path, byte[].class);
         ResponseEntity<byte[]> head = http.exchange(path, HttpMethod.HEAD, HttpEntity.EMPTY, byte[].class);
