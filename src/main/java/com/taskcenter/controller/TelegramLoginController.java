@@ -16,6 +16,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,7 @@ import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
+@Slf4j
 @Tag(name = "Telegram Auth")
 @RequestMapping("/api/v2/auth/telegram")
 public class TelegramLoginController {
@@ -64,7 +66,11 @@ public class TelegramLoginController {
         try {
             var result = oidc.exchange(code, state, browserState);
             if (result.androidCode() != null) {
-                return redirect(URI.create("choylashamiz://telegram?code=" + result.androidCode()),
+                // A browser can refuse an automatic custom-scheme redirect. A same-origin
+                // landing page gives the user an explicit app-launch gesture; the code is
+                // kept in the fragment, not sent to the static resource or request logs.
+                log.info("Telegram Android return issued");
+                return redirect(URI.create("/app/telegram-return.html#code=" + result.androidCode()),
                         cookie("", Duration.ZERO));
             }
             flow = login.browser(result.profile());
@@ -86,6 +92,7 @@ public class TelegramLoginController {
     public ResponseEntity<ApiResponse<BrowserChoice>> androidExchange(@Valid @RequestBody AndroidExchange request) {
         var flow = login.browser(oidc.redeemAndroid(request.code(), request.verifier()));
         var choice = new BrowserChoice(flow.flowId(), flow.accounts());
+        log.info("Telegram Android exchange completed");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE,
                         scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString())

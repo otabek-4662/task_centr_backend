@@ -95,7 +95,7 @@ class TelegramAndroidHandoffTest {
         server.verify();
         assertThat(redirect.getHeaders("Set-Cookie")).singleElement().asString()
                 .contains("__Secure-tg_state=", "Max-Age=0").doesNotContain("__Secure-tg_choice");
-        assertThat(redirect.getRedirectedUrl()).matches("choylashamiz://telegram[?]code=" + TelegramOidc.ANDROID_VALUE);
+        assertThat(redirect.getRedirectedUrl()).matches("/app/telegram-return.html#code=" + TelegramOidc.ANDROID_VALUE);
         verifyNoInteractions(accounts, auth);
         return redirect.getRedirectedUrl().split("=", 2)[1];
     }
