@@ -6,7 +6,6 @@ import com.taskcenter.exception.ForbiddenException;
 import com.taskcenter.exception.ResourceNotFoundException;
 import com.taskcenter.model.ChatMessage;
 import com.taskcenter.model.ChatMessageType;
-import com.taskcenter.model.MessageReadStatus;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.ChatMessageRepository;
 import com.taskcenter.repository.MessageReadStatusRepository;
@@ -38,6 +37,9 @@ public class ChatService {
     private final com.taskcenter.repository.MessageReactionRepository reactionRepository;
 
     private final ChatFiles files;
+    private final ChatRoomNotificationService roomNotifications;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ChatSendIdempotency idempotency;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ChatAbuseLimits abuse;
 
     public ChatService(ChatFiles files, ChatMessageRepository chatMessageRepository,
                        MessageReadStatusRepository readStatusRepository,
@@ -46,6 +48,15 @@ public class ChatService {
                        ChatPresenceService presenceService,
                        NotificationRepository notificationRepository,
                        com.taskcenter.repository.MessageReactionRepository reactionRepository) {
+        this(files,chatMessageRepository,readStatusRepository,userRepository,messagingTemplate,presenceService,notificationRepository,reactionRepository,null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatService(ChatFiles files, ChatMessageRepository chatMessageRepository,MessageReadStatusRepository readStatusRepository,
+        UserRepository userRepository,SimpMessagingTemplate messagingTemplate,ChatPresenceService presenceService,
+        NotificationRepository notificationRepository,com.taskcenter.repository.MessageReactionRepository reactionRepository,
+        ChatRoomNotificationService roomNotifications) {
+        this.roomNotifications=roomNotifications;
         this.files = files;
         this.chatMessageRepository = chatMessageRepository;
         this.readStatusRepository = readStatusRepository;
@@ -60,6 +71,7 @@ public class ChatService {
 
     @Transactional
     public ChatMessageDto sendPublicMessage(String senderId, SendPublicMessageRequest req) {
+        if(abuse!=null) abuse.check(senderId,ChatAbuseLimits.Kind.SEND);
         User sender = getUser(senderId);
 
         if ((req.getContent() == null || req.getContent().trim().isEmpty()) 
@@ -67,12 +79,16 @@ public class ChatService {
             throw new BadRequestException("Xabar matni yoki fayl biriktirilgan bo'lishi shart");
         }
 
+        String fingerprint=ChatSendIdempotency.validateAndFingerprint(ChatMessageType.PUBLIC,"global",req.getContent(),req.getReplyToId(),req.getAttachments(),req.getClientMessageId());
+        var previous=idempotency==null?null:idempotency.previous(senderId,req.getClientMessageId(),fingerprint);
+        if(previous!=null) return toDto(previous);
         ChatMessage message = ChatMessage.builder()
+                .clientMessageId(req.getClientMessageId()).clientPayloadHash(fingerprint)
                 .senderId(sender.getId())
                 .sender(sender)
                 .content(req.getContent() != null ? req.getContent().trim() : "")
                 .type(ChatMessageType.PUBLIC)
-                .replyToId(req.getReplyToId())
+                .replyToId(req.getReplyToId()==null||req.getReplyToId().isBlank()?null:req.getReplyToId())
                 .build();
 
         if (req.getAttachments() != null && !req.getAttachments().isEmpty()) {
@@ -91,6 +107,7 @@ public class ChatService {
         ChatMessageDto dto = toDto(saved);
 
         publish("/topic/public-chat", dto);
+        if (roomNotifications!=null) roomNotifications.notifyMessage(ChatMessageType.PUBLIC,ChatRoomStateService.GLOBAL,senderId,saved.getContent());
 
         return dto;
     }
@@ -101,22 +118,31 @@ public class ChatService {
             throw new BadRequestException("O'zingizga shaxsiy xabar yubora olmaysiz");
         }
 
+        if(abuse!=null) abuse.check(senderId,ChatAbuseLimits.Kind.SEND);
         User sender = getUser(senderId);
         User recipient = getUser(req.getRecipientId());
+        if (!recipient.canAuthenticate() || userRepository.chatBlocked(senderId,recipient.getId())) throw new ForbiddenException("Ushbu foydalanuvchiga xabar yuborib bo‘lmaydi");
 
         if ((req.getContent() == null || req.getContent().trim().isEmpty()) 
             && (req.getAttachments() == null || req.getAttachments().isEmpty())) {
             throw new BadRequestException("Xabar matni yoki fayl biriktirilgan bo'lishi shart");
         }
 
+        String fingerprint=ChatSendIdempotency.validateAndFingerprint(ChatMessageType.DIRECT,recipient.getId(),req.getContent(),req.getReplyToId(),req.getAttachments(),req.getClientMessageId());
+        var previous=idempotency==null?null:idempotency.previous(senderId,req.getClientMessageId(),fingerprint);
+        if(previous!=null) {
+            if(chatMessageRepository.isHidden(senderId,previous.getId())) throw new com.taskcenter.exception.ConflictException("MESSAGE_RETRY_GONE","Xabar mavjud emas");
+            return toDto(previous);
+        }
         ChatMessage message = ChatMessage.builder()
+                .clientMessageId(req.getClientMessageId()).clientPayloadHash(fingerprint)
                 .senderId(sender.getId())
                 .sender(sender)
                 .recipientId(recipient.getId())
                 .recipient(recipient)
                 .content(req.getContent() != null ? req.getContent().trim() : "")
                 .type(ChatMessageType.DIRECT)
-                .replyToId(req.getReplyToId())
+                .replyToId(req.getReplyToId()==null||req.getReplyToId().isBlank()?null:req.getReplyToId())
                 .build();
 
         if (req.getAttachments() != null && !req.getAttachments().isEmpty()) {
@@ -125,7 +151,7 @@ public class ChatService {
 
         if (req.getReplyToId() != null && !req.getReplyToId().isBlank()) {
             ChatMessage replyTo = getMessage(req.getReplyToId());
-            if (!sameConversation(message, replyTo)) {
+            if (!sameConversation(message, replyTo) || chatMessageRepository.isHidden(senderId,replyTo.getId())) {
                 throw new BadRequestException("Javob shu suhbatdagi xabarga tegishli bo‘lishi kerak");
             }
             message.setReplyTo(replyTo);
@@ -137,7 +163,10 @@ public class ChatService {
         publishToUser(recipient.getId(), "/queue/private-chat", dto);
         publishToUser(sender.getId(), "/queue/private-chat", dto);
 
-        if (!presenceService.isOnline(recipient.getUsername())) {
+        var mode=userRepository.directNotificationMode(recipient.getId(),senderId).orElse(com.taskcenter.model.ChatRoomState.NotificationMode.ALL);
+        boolean wantsNotice=mode==com.taskcenter.model.ChatRoomState.NotificationMode.ALL ||
+            (mode==com.taskcenter.model.ChatRoomState.NotificationMode.MENTIONS && ChatRoomNotificationService.mentions(saved.getContent()).contains(recipient.getName().toLowerCase(java.util.Locale.ROOT)));
+        if (wantsNotice && !presenceService.isOnline(recipient.getUsername())) {
             Notification notification = Notification.builder()
                     .userId(recipient.getId())
                     .title("Yangi xabar")
@@ -172,8 +201,13 @@ public class ChatService {
             throw new ForbiddenException("Faqat o'z xabaringizni tahrirlashingiz mumkin");
         }
 
+        if (req == null || req.getContent() == null || req.getContent().isBlank() || req.getContent().length() > 2000) {
+            throw new BadRequestException("Xabar matni 1–2000 belgidan iborat bo‘lishi kerak");
+        }
+        if (message.getCreatedAt()!=null && com.taskcenter.util.AppTime.nowUtc().isAfter(message.getCreatedAt().plusHours(48)))
+            throw new ForbiddenException("Xabarni 48 soatdan keyin tahrirlab bo‘lmaydi");
         message.setContent(req.getContent().trim());
-        message.setEditedAt(LocalDateTime.now());
+        message.setEditedAt(com.taskcenter.util.AppTime.nowUtc());
 
         ChatMessage saved = chatMessageRepository.save(message);
         ChatMessage loaded = chatMessageRepository.findWithDetailsById(saved.getId())
@@ -235,20 +269,41 @@ public class ChatService {
     public Page<ChatMessageDto> getDirectMessages(String currentUserId, String otherUserId, Pageable pageable) {
         // History remains scoped to this participant pair after an account is removed.
         Page<ChatMessage> page = chatMessageRepository.findDirectMessages(currentUserId, otherUserId, ChatMessageType.DIRECT, pageable);
-        return mapPageWithBatchReadCounts(page, pageable);
+        return redactHiddenReplies(mapPageWithBatchReadCounts(page, pageable),currentUserId);
     }
 
-    private Page<ChatMessageDto> mapPageWithBatchReadCounts(Page<ChatMessage> page, Pageable pageable) {
+    Page<ChatMessageDto> mapPageWithBatchReadCounts(Page<ChatMessage> page, Pageable pageable) {
         List<ChatMessage> content = page.getContent();
         if (content.size() <= 1) {
             return page.map(this::toDto);
         }
+        loadCollections(content);
         Map<String, Long> readCounts = fetchBatchReadCounts(content);
         var people = historyUsers(content);
         List<ChatMessageDto> dtos = content.stream()
                 .map(msg -> toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L), people))
                 .collect(Collectors.toList());
         return new PageImpl<>(dtos, pageable, page.getTotalElements());
+    }
+
+    private Page<ChatMessageDto> redactHiddenReplies(Page<ChatMessageDto> page,String actor) {
+        redactHiddenReplies(page.getContent(),actor);return page;
+    }
+    private void redactHiddenReplies(java.util.Collection<ChatMessageDto> dtos,String actor) {
+        Set<String> replies=dtos.stream().map(ChatMessageDto::getReplyTo).filter(Objects::nonNull)
+                .map(ChatMessageDto.ReplyInfo::getId).collect(Collectors.toSet());
+        if(replies.isEmpty()) return;
+        var hidden=chatMessageRepository.hiddenIds(actor,replies);
+        if(hidden!=null&&!hidden.isEmpty()) dtos.forEach(dto->{if(dto.getReplyTo()!=null&&hidden.contains(dto.getReplyTo().getId()))dto.setReplyTo(null);});
+    }
+
+    private void loadCollections(Collection<ChatMessage> messages) {
+        List<String> ids = messages.stream().map(ChatMessage::getId).filter(Objects::nonNull).distinct().toList();
+        for (int offset=0;offset<ids.size();offset+=500) {
+            var batch=ids.subList(offset,Math.min(offset+500,ids.size()));
+            chatMessageRepository.fetchAttachmentsForMessages(batch);
+            chatMessageRepository.fetchReactionsForMessages(batch);
+        }
     }
 
     private Map<String, Long> fetchBatchReadCounts(Collection<ChatMessage> messages) {
@@ -291,12 +346,7 @@ public class ChatService {
             throw new ForbiddenException("Bu shaxsiy xabarni o'qilgan deb belgilashga ruxsat yo'q");
         }
 
-        if (!readStatusRepository.existsByMessageIdAndUserId(messageId, userId)) {
-            MessageReadStatus status = MessageReadStatus.builder()
-                    .messageId(messageId)
-                    .userId(userId)
-                    .build();
-            readStatusRepository.save(status);
+        if (readStatusRepository.insertIfAbsent(UUID.randomUUID().toString(),messageId,userId)>0) {
 
             User sender = userRepository.findById(message.getSenderId()).orElse(null);
             if (sender == null) return;
@@ -354,6 +404,7 @@ public class ChatService {
             return Collections.emptyList();
         }
 
+        loadCollections(latestPerPartner.values());
         var partnerUserMap = historyUsers(latestPerPartner.values());
 
         // Grouped lookup is supported on both production and test databases.
@@ -368,7 +419,7 @@ public class ChatService {
         Map<String, Long> readCounts = fetchBatchReadCounts(latestPerPartner.values());
         Set<String> onlineUsernames = safeGetOnlineUsers();
 
-        return latestPerPartner.values().stream().map(msg -> {
+        var result=latestPerPartner.values().stream().map(msg -> {
             String otherUserId = msg.getSenderId().equals(currentUserId)
                     ? msg.getRecipientId()
                     : msg.getSenderId();
@@ -388,6 +439,8 @@ public class ChatService {
                     .lastMessageAt(msg.getCreatedAt())
                     .build();
         }).collect(Collectors.toList());
+        redactHiddenReplies(result.stream().map(ConversationDto::getLastMessage).toList(),currentUserId);
+        return result;
     }
 
     // ==================== FOYDALANUVCHILAR RO'YXATI ====================
@@ -399,8 +452,18 @@ public class ChatService {
         Set<String> online = users.size() > 1 ? safeGetOnlineUsers() : null;
         for (ChatUserDto user : users) {
             user.setOnline(online != null ? online.contains(user.getName()) : presenceService.isOnline(user.getName()));
+            user.setEmail(null);
         }
         return users;
+    }
+
+    @Transactional(readOnly=true)
+    public Page<ChatUserDto> searchChatUsers(String actor,String query,Pageable page) {
+        if(query==null||query.length()>80) throw new BadRequestException("Qidiruv matni yaroqsiz");
+        String term=query.strip().toLowerCase(Locale.ROOT);if(term.startsWith("@")) term=term.substring(1);
+        String pattern="%"+term.replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        return userRepository.searchChatPeople(actor,pattern,org.springframework.data.domain.PageRequest.of(page.getPageNumber(),Math.min(page.getPageSize(),100)))
+            .map(u->{u.setEmail(null);return u;});
     }
 
     private Set<String> safeGetOnlineUsers() {
@@ -416,7 +479,7 @@ public class ChatService {
     @Transactional(readOnly = true)
     public Page<ChatMessageDto> searchAllMessages(String currentUserId, String query, Pageable pageable) {
         Page<ChatMessage> page = chatMessageRepository.searchAllMessages(currentUserId, query, pageable);
-        return mapPageWithBatchReadCounts(page, pageable);
+        return redactHiddenReplies(mapPageWithBatchReadCounts(page, pageable),currentUserId);
     }
 
     @Transactional(readOnly = true)
@@ -431,7 +494,7 @@ public class ChatService {
         // History remains scoped to this participant pair after an account is removed.
         Page<ChatMessage> page = chatMessageRepository.searchDirectMessages(
                 currentUserId, otherUserId, query, ChatMessageType.DIRECT, pageable);
-        return mapPageWithBatchReadCounts(page, pageable);
+        return redactHiddenReplies(mapPageWithBatchReadCounts(page, pageable),currentUserId);
     }
 
     // ==================== TYPING INDICATOR ====================
@@ -447,6 +510,8 @@ public class ChatService {
             publish("/topic/typing", event);
         } else if (recipientId != null) {
             User recipient = getUser(recipientId);
+            var sender=userRepository.findByName(senderUsername);
+            if(sender.isEmpty()||userRepository.chatBlocked(sender.get().getId(),recipient.getId())) return;
             publishToUser(
                     recipient.getId(), "/queue/typing", event);
         }
@@ -456,7 +521,18 @@ public class ChatService {
 
     @Transactional
     public ChatMessageDto toggleReaction(String messageId, String userId, String emoji) {
-        ChatMessage message = getMessage(messageId);
+        ChatMessage visible = getMessage(messageId);
+        if (visible.getType() == ChatMessageType.DIRECT &&
+                !Objects.equals(visible.getSenderId(),userId) && !Objects.equals(visible.getRecipientId(),userId)) {
+            throw new ForbiddenException("Bu shaxsiy xabarga reaksiya bildirishga ruxsat yo‘q");
+        }
+        if (emoji == null || emoji.isBlank() || emoji.length() > 50) {
+            throw new BadRequestException("Reaksiya yaroqsiz");
+        }
+        // Serialize toggles on the same message so concurrent reactions cannot
+        // violate the unique message/user constraint.
+        ChatMessage message = chatMessageRepository.lockForReaction(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Xabar topilmadi"));
         User user = getUser(userId);
 
         Optional<com.taskcenter.model.MessageReaction> existing = reactionRepository
@@ -526,8 +602,11 @@ public class ChatService {
     }
 
     private ChatMessage getMessage(String messageId) {
-        return chatMessageRepository.findById(messageId)
+        ChatMessage message = chatMessageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Xabar topilmadi: " + messageId));
+        if (message.getType()!=ChatMessageType.PUBLIC && message.getType()!=ChatMessageType.DIRECT)
+            throw new ForbiddenException("Bu xabar uchun xona API sini ishlating");
+        return message;
     }
 
     private ChatUserDto toUserDto(User user, boolean online) {
@@ -535,13 +614,12 @@ public class ChatService {
                 .id(user.getId())
                 .name(user.getName())
                 .fullName(user.getFullName())
-                .email(user.getEmail())
                 .online(online)
                 .lastSeenAt(user.getLastSeenAt())
                 .build();
     }
 
-    private ChatMessageDto toDto(ChatMessage message) {
+    ChatMessageDto toDto(ChatMessage message) {
         long readCount = 0;
         try {
             readCount = readStatusRepository.countByMessageId(message.getId());
@@ -647,6 +725,8 @@ public class ChatService {
     static boolean sameConversation(ChatMessage message, ChatMessage reply) {
         if (reply == null || reply.getDeletedAt() != null || message.getType() != reply.getType()) return false;
         if (message.getType() == ChatMessageType.PUBLIC) return reply.getRecipientId() == null;
+        if (message.getType()==ChatMessageType.GROUP || message.getType()==ChatMessageType.WORKSPACE)
+            return message.getRoomId()!=null && message.getRoomId().equals(reply.getRoomId());
         String from = message.getSenderId();
         String to = message.getRecipientId();
         return message.getType() == ChatMessageType.DIRECT && from != null && to != null

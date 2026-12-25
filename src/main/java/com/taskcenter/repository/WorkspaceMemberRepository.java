@@ -47,4 +47,7 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     @Transactional
     void deleteByWorkspaceId(String workspaceId);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from WorkspaceMember m where m.workspaceId=:workspaceId and m.userId=:userId")
+    Optional<WorkspaceMember> lockForChat(@Param("workspaceId") String workspaceId,@Param("userId") String userId);
 }

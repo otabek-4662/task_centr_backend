@@ -276,11 +276,11 @@ class ChatServiceTest {
                 .type(ChatMessageType.DIRECT).build();
         when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
         when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
+        when(readStatusRepository.insertIfAbsent(anyString(),eq("private"),eq(recipient.getId()))).thenReturn(1);
 
         chatService.markAsRead("private", recipient.getId());
 
-        verify(readStatusRepository).save(argThat(status ->
-                status.getMessageId().equals("private") && status.getUserId().equals(recipient.getId())));
+        verify(readStatusRepository).insertIfAbsent(anyString(),eq("private"),eq(recipient.getId()));
     }
 
     @Test
@@ -289,11 +289,35 @@ class ChatServiceTest {
                 .id("public").senderId(sender.getId()).type(ChatMessageType.PUBLIC).build();
         when(chatMessageRepository.findById("public")).thenReturn(Optional.of(message));
         when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
+        when(readStatusRepository.insertIfAbsent(anyString(),eq("public"),eq(recipient.getId()))).thenReturn(1);
 
         chatService.markAsRead("public", recipient.getId());
 
-        verify(readStatusRepository).save(argThat(status ->
-                status.getMessageId().equals("public") && status.getUserId().equals(recipient.getId())));
+        verify(readStatusRepository).insertIfAbsent(anyString(),eq("public"),eq(recipient.getId()));
+    }
+
+    @Test
+    void duplicateReceiptDoesNotPublishAgain() {
+        ChatMessage message=ChatMessage.builder().id("private").senderId(sender.getId())
+                .recipientId(recipient.getId()).type(ChatMessageType.DIRECT).build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
+        when(readStatusRepository.insertIfAbsent(anyString(),eq("private"),eq(recipient.getId()))).thenReturn(0);
+        chatService.markAsRead("private",recipient.getId());
+        verifyNoInteractions(messagingTemplate);
+    }
+
+    @Test
+    void participantReactionUsesLockAndReturnsMessage() {
+        ChatMessage message=ChatMessage.builder().id("private").senderId(sender.getId()).sender(sender)
+                .recipientId(recipient.getId()).recipient(recipient).type(ChatMessageType.DIRECT).content("hello").build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(message));
+        when(chatMessageRepository.lockForReaction("private")).thenReturn(Optional.of(message));
+        when(userRepository.findById(recipient.getId())).thenReturn(Optional.of(recipient));
+        when(chatMessageRepository.findWithDetailsById("private")).thenReturn(Optional.of(message));
+        var result=chatService.toggleReaction("private",recipient.getId(),"👍");
+        assertThat(result.getContent()).isEqualTo("hello");
+        verify(chatMessageRepository).lockForReaction("private");
+        verify(reactionRepository).save(any());
     }
 
     @Test
@@ -339,7 +363,7 @@ class ChatServiceTest {
     @DisplayName("Chat foydalanuvchilarini olish (o'zidan tashqari, online holati bilan)")
     void testGetChatUsers() {
         when(userRepository.findChatUsers("user-1")).thenReturn(List.of(
-                ChatUserDto.builder().id(recipient.getId()).name(recipient.getName()).build()));
+                ChatUserDto.builder().id(recipient.getId()).name(recipient.getName()).email(recipient.getEmail()).build()));
         when(presenceService.isOnline("vali")).thenReturn(true);
 
         List<ChatUserDto> users = chatService.getChatUsers("user-1");
@@ -348,6 +372,7 @@ class ChatServiceTest {
         assertThat(users.get(0).getId()).isEqualTo("user-2");
         assertThat(users.get(0).getName()).isEqualTo("vali");
         assertThat(users.get(0).isOnline()).isTrue();
+        assertThat(users.get(0).getEmail()).isNull();
     }
 
     // ==================== QIDIRUV ====================
@@ -373,6 +398,46 @@ class ChatServiceTest {
 
         assertThat(results.getContent()).hasSize(1);
         assertThat(results.getContent().get(0).getContent()).contains("Salom");
+    }
+
+    @Test
+    void unrelatedUserCannotReactToOrReceiveDirectMessage() {
+        ChatMessage msg = ChatMessage.builder().id("private").senderId(sender.getId()).recipientId(recipient.getId())
+                .type(ChatMessageType.DIRECT).content("private").build();
+        when(chatMessageRepository.findById("private")).thenReturn(Optional.of(msg));
+        lenient().when(userRepository.findById("unrelated-user")).thenReturn(Optional.of(User.builder().id("unrelated-user").name("outsider").build()));
+        assertThatThrownBy(() -> chatService.toggleReaction("private", "unrelated-user", "👍"))
+                .isInstanceOf(ForbiddenException.class);
+        verifyNoInteractions(reactionRepository, messagingTemplate);
+        verify(chatMessageRepository, never()).findWithDetailsById(any());
+    }
+
+    @Test
+    void editServiceRejectsBlankAndOversizedEvenWhenCalledViaWebSocket() {
+        ChatMessage msg = ChatMessage.builder().id("public").senderId(sender.getId())
+                .type(ChatMessageType.PUBLIC).content("original").build();
+        when(chatMessageRepository.findById("public")).thenReturn(Optional.of(msg));
+        lenient().when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv->inv.getArgument(0));
+        assertThatThrownBy(() -> chatService.editMessage("public", sender.getId(), new EditMessageRequest("   ")))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> chatService.editMessage("public", sender.getId(), new EditMessageRequest("x".repeat(2001))))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(msg.getContent()).isEqualTo("original");
+        verify(chatMessageRepository, never()).save(any());
+        verifyNoInteractions(messagingTemplate);
+    }
+
+    @Test
+    void blockedRecipientCannotReceiveNewDirectMessage() {
+        recipient.setBlocked(true);
+        when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
+        when(userRepository.findById(recipient.getId())).thenReturn(Optional.of(recipient));
+        lenient().when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv->{ChatMessage m=inv.getArgument(0);m.setId("blocked");return m;});
+        assertThatThrownBy(() -> chatService.sendDirectMessage(sender.getId(),
+                new SendDirectMessageRequest(recipient.getId(), "hello", null, null)))
+                .isInstanceOf(ForbiddenException.class);
+        verify(chatMessageRepository, never()).save(any());
+        verifyNoInteractions(messagingTemplate);
     }
 
     @Test

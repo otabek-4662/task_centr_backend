@@ -28,6 +28,16 @@ public class SendPublicMessageRequest {
     @Schema(description = "Javob beriladigan xabar IDsi (ixtiyoriy)", example = "msg-12345", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String replyToId;
 
+    @jakarta.validation.constraints.Pattern(regexp="[A-Za-z0-9_-]{1,80}")
+    @Schema(description="Retry uchun ixtiyoriy, yuboruvchi doirasida noyob identifikator")
+    private String clientMessageId;
+
+    public SendPublicMessageRequest(String content, java.util.List<FileUploadResponse> attachments, String replyToId) {
+        this.content=content;
+        this.attachments=attachments;
+        this.replyToId=replyToId;
+    }
+
     @jakarta.validation.constraints.AssertTrue(message = "Xabar matni yoki fayl biriktirilgan bo'lishi shart")
     @Schema(hidden = true)
     public boolean isValidMessage() {

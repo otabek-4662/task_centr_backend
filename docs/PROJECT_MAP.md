@@ -2,14 +2,22 @@
 
 > Ushbu hujjatda model fayllari, controllerlar, asosiy servislar, repozitoriylar va Flyway migratsiyalari ro‘yxati berilgan.
 
-## 1. Model fayllari (`model/*.java`) — Jami: 45 ta
+## 1. Model fayllari (`model/*.java`) — Jami: 53 ta
 
 - `Attachment.java`
 - `AuthDevice.java`
 - `AuthSession.java`
 - `BoardColumn.java`
+- `ChatBlock.java`
+- `ChatGroup.java`
+- `ChatGroupMember.java`
+- `ChatHiddenMessage.java`
 - `ChatMessage.java`
 - `ChatMessageType.java`
+- `ChatModerationEntry.java`
+- `ChatPinnedMessage.java`
+- `ChatReport.java`
+- `ChatRoomState.java`
 - `Comment.java`
 - `Direction.java`
 - `EmailDeliveryStatus.java`
@@ -50,8 +58,9 @@
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 40 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 48 ta
 
+- `AdminChatReportController.java`
 - `AdminController.java`
 - `AttachmentController.java`
 - `AuthController.java`
@@ -59,7 +68,14 @@
 - `BoardController.java`
 - `BrowserSessionController.java`
 - `CalendarController.java`
+- `ChatBlockController.java`
 - `ChatController.java`
+- `ChatConversationListController.java`
+- `ChatMessageToolsController.java`
+- `ChatModerationController.java`
+- `ChatRoomController.java`
+- `ChatRoomMessageController.java`
+- `ChatRoomStateController.java`
 - `ChatWebSocketController.java`
 - `ColumnController.java`
 - `CommentController.java`
@@ -93,7 +109,7 @@
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 58 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 68 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
@@ -106,8 +122,18 @@
 - `BoardTasks.java`
 - `CacheInvalidationService.java`
 - `CalendarAndReportService.java`
+- `ChatAbuseLimits.java`
+- `ChatBlockService.java`
+- `ChatConversationListService.java`
 - `ChatFiles.java`
+- `ChatMessageToolsService.java`
+- `ChatModerationHistory.java`
 - `ChatPresenceService.java`
+- `ChatRoomMessageService.java`
+- `ChatRoomNotificationService.java`
+- `ChatRoomService.java`
+- `ChatRoomStateService.java`
+- `ChatSendIdempotency.java`
 - `ChatService.java`
 - `ColumnService.java`
 - `CommentService.java`
@@ -154,10 +180,18 @@
 - `WorkspaceMentionRecipients.java`
 - `WorkspaceService.java`
 
-## 4. Repositoriylar (`repository/*.java`) — Jami: 29 ta
+## 4. Repositoriylar (`repository/*.java`) — Jami: 37 ta
 
 - `AttachmentRepository.java`
+- `ChatBlockRepository.java`
+- `ChatGroupMemberRepository.java`
+- `ChatGroupRepository.java`
 - `ChatMessageRepository.java`
+- `ChatMessageToolsRepository.java`
+- `ChatModerationRepository.java`
+- `ChatPinnedMessageRepository.java`
+- `ChatReportRepository.java`
+- `ChatRoomStateRepository.java`
 - `ColumnRepository.java`
 - `CommentRepository.java`
 - `DirectionRepository.java`
@@ -186,7 +220,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 68 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 74 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -256,3 +290,9 @@
 - `V71__gmail_account_flows.sql`
 - `V72__account_retirement.sql`
 - `V73__private_uploads_and_auth_flows.sql`
+- `V74__chat_groups_and_members.sql`
+- `V75__chat_room_message_scope.sql`
+- `V76__chat_blocks.sql`
+- `V77__chat_room_states.sql`
+- `V78__chat_message_tools.sql`
+- `V79__chat_delivery_safeguards.sql`

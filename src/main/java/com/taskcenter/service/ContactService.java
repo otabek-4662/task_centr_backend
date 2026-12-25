@@ -46,10 +46,13 @@ public class ContactService {
 
     @Transactional
     public ChatUserDto addContact(User currentUser, AddContactRequest request) {
-        String query = request.getUsernameOrEmail().trim();
+        String raw = request.getUsernameOrEmail().trim();
+        String query = raw.startsWith("@") ? raw.substring(1).trim() : raw;
+        if(query.isBlank())throw new BadRequestException("Login yoki emailni kiriting");
         User targetUser = userRepository.findByNameOrEmail(query)
                 .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi: " + query));
 
+        if (!targetUser.canAuthenticate() || userRepository.chatBlocked(currentUser.getId(),targetUser.getId())) throw new ResourceNotFoundException("Foydalanuvchi topilmadi");
         if (targetUser.getId().equals(currentUser.getId())) {
             throw new BadRequestException("O'zingizni kontakt sifatida qo'sha olmaysiz");
         }
@@ -87,7 +90,6 @@ public class ContactService {
                 .id(user.getId())
                 .name(user.getName())
                 .fullName(user.getFullName() != null ? user.getFullName() : user.getName())
-                .email(user.getEmail())
                 .online(online)
                 .lastSeenAt(user.getLastSeenAt())
                 .build();

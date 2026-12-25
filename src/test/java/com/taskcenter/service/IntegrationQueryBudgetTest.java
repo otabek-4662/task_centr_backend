@@ -4,6 +4,9 @@ import com.taskcenter.dto.TelegramReminderTaskDto;
 import com.taskcenter.model.ChatMessage;
 import com.taskcenter.model.ChatMessageType;
 import com.taskcenter.model.TelegramReminderLog;
+import com.taskcenter.model.MessageAttachment;
+import com.taskcenter.model.MessageReaction;
+import org.springframework.data.domain.PageRequest;
 import com.taskcenter.model.User;
 import com.taskcenter.repository.*;
 import jakarta.persistence.EntityManager;
@@ -70,6 +73,55 @@ class IntegrationQueryBudgetTest {
         });
         System.out.println("AUDIT_CONVERSATION_STATEMENTS=" + statements);
         assertThat(statements).isLessThanOrEqualTo(10);
+    }
+
+    @Test
+    void publicAndDirectHistoryCollectionQueryBudgetDoesNotGrowPerMessage() {
+        User owner = user("history-owner");
+        User peer = user("history-peer");
+        for (var type : List.of(ChatMessageType.PUBLIC, ChatMessageType.DIRECT)) {
+            for (int i=0;i<105;i++) {
+                ChatMessage m=ChatMessage.builder().senderId(owner.getId())
+                        .recipientId(type==ChatMessageType.DIRECT?peer.getId():null)
+                        .type(type).content("history-"+i).createdAt(LocalDateTime.of(2026,12,25,1,0).plusSeconds(i)).build();
+                em.persist(m);
+                em.persist(MessageAttachment.builder().message(m).fileUrl("/api/files/chat-attachments/f-"+i)
+                        .fileType("image/png").fileSize(10L).build());
+                em.persist(MessageReaction.builder().messageId(m.getId()).userId(peer.getId()).emoji("👍").build());
+            }
+        }
+        em.flush();em.clear();
+        var service=new ChatService(null,messages,reads,users,null,null,null,null);
+        for (var type : List.of(ChatMessageType.PUBLIC, ChatMessageType.DIRECT)) {
+            for (int count : new int[]{10,100}) {
+                em.clear();var stats=em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();stats.clear();
+                var result=type==ChatMessageType.PUBLIC?service.getPublicMessages(PageRequest.of(0,count)):
+                        service.getDirectMessages(owner.getId(),peer.getId(),PageRequest.of(0,count));
+                long sql=stats.getPrepareStatementCount();
+                assertThat(result.getContent()).hasSize(count).allSatisfy(m-> {
+                    assertThat(m.getAttachments()).hasSize(1);
+                    assertThat(m.getReactions()).hasSize(1);
+                });
+                System.out.printf("CHAT_HISTORY type=%s count=%d sql=%d%n", type,count,sql);
+                assertThat(sql).isLessThanOrEqualTo(8);
+            }
+        }
+    }
+
+    @Test
+    void receiptInsertIsIdempotentAndChecksDirectVisibility() {
+        User owner=user("receipt-owner"), peer=user("receipt-peer"), outsider=user("receipt-outsider");
+        ChatMessage m=ChatMessage.builder().senderId(owner.getId()).recipientId(peer.getId())
+                .type(ChatMessageType.DIRECT).content("synthetic").build();
+        em.persist(m);em.flush();em.clear();
+        em.createNativeQuery("SET MODE PostgreSQL").executeUpdate();
+        try{
+            assertThat(reads.insertIfAbsent("r-forged",m.getId(),outsider.getId())).isZero();
+            assertThat(reads.insertIfAbsent("r-one",m.getId(),peer.getId())).isEqualTo(1);
+            assertThat(reads.insertIfAbsent("r-duplicate",m.getId(),peer.getId())).isZero();
+            assertThat(reads.countByMessageId(m.getId())).isEqualTo(1);
+            assertThat(reads.markAllAsRead(peer.getId(),owner.getId())).isZero();
+        }finally{em.createNativeQuery("SET MODE REGULAR").executeUpdate();}
     }
 
     @Test

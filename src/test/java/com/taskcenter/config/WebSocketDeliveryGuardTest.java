@@ -98,4 +98,19 @@ class WebSocketDeliveryGuardTest {
         org.junit.jupiter.api.Assertions.assertSame(frame, guard.beforeHandle(frame, null, null));
         org.junit.jupiter.api.Assertions.assertNull(guard.beforeHandle(frame, null, null));
     }
+
+    @Test void groupSubscriptionLosesAccessImmediatelyAfterMembershipRemoval() {
+        var users=mock(UserRepository.class);var workspaces=mock(WorkspaceRepository.class);
+        var rooms=mock(com.taskcenter.service.ChatRoomService.class);
+        var guard=new WebSocketDeliveryGuard(users,null,activeSessions(),workspaces,rooms);
+        User user=User.builder().id("a").name("reader").build();
+        var principal=new UsernamePasswordAuthenticationToken(user,null,user.getAuthorities());
+        guard.onConnected(new SessionConnectedEvent(this,message(SimpMessageType.CONNECT_ACK),principal));
+        when(users.findById("a")).thenReturn(Optional.of(user));
+        when(rooms.canReceive(com.taskcenter.model.ChatMessageType.GROUP,"g","a")).thenReturn(true,false);
+        var frame=delivery("/topic/chat-room/GROUP/g");
+        org.junit.jupiter.api.Assertions.assertSame(frame,guard.beforeHandle(frame,null,null));
+        org.junit.jupiter.api.Assertions.assertNull(guard.beforeHandle(frame,null,null));
+        org.junit.jupiter.api.Assertions.assertNull(guard.beforeHandle(delivery("/topic/chat-room/GROUP/g/extra"),null,null));
+    }
 }

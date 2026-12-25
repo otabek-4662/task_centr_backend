@@ -181,6 +181,12 @@ public class ChatController {
         return ApiResponse.success("ok", users);
     }
 
+    @GetMapping("/users/search")
+    public ApiResponse<Page<ChatUserDto>> searchChatUsers(@AuthenticationPrincipal User currentUser,@RequestParam(defaultValue="") String query,
+            @ParameterObject @PageableDefault(size=30) Pageable page) {
+        return ApiResponse.success("ok",chatService.searchChatUsers(currentUser.getId(),query,page));
+    }
+
     @Operation(
             operationId = "getOnlineChatUsers",
             summary = "Hozir online foydalanuvchilar ro'yxati",

@@ -17,8 +17,10 @@
     e.preventDefault();
     call('handleLogin');
   });
+  document.addEventListener('change',function(e){if(e.target.id==='chat-file-input')call('selectChatFiles',e.target);});
   document.addEventListener('input', function (e) {
     if (e.target.form?.id === 'entry-form') clearEntryError(e.target);
+    if (e.target.id === 'chat-directory-query') call('searchChatDirectory',e.target.value);
   });
   document.addEventListener('click', function (e) {
     const telegramLink = e.target.closest('#telegram-web-login');
@@ -72,6 +74,25 @@
         break;
       case 'clear-local-cache':
         call('clearLocalCache');
+        break;
+      case 'chat-back': call('chatBack'); break;
+      case 'chat-fold': call('toggleChatFold'); break;
+      case 'chat-theme': call('toggleChatTone'); break;
+      case 'chat-quick-toggle': call('toggleChatQuickStatus'); break;
+      case 'chat-new-group': call('openChatGroupCreate'); break;
+      case 'chat-find-user': call('openChatFindUser'); break;
+      case 'chat-find-group': call('openChatFindGroup'); break;
+      case 'chat-room-details': call('openChatRoomDetails'); break;
+      case 'chat-unread': call('toggleChatListFilter','unread'); break;
+      case 'chat-archive': call('toggleChatListFilter','archive'); break;
+      case 'search-chat':
+        call('openChatSearch');
+        break;
+      case 'chat-file-pick':
+        call('pickChatFile');
+        break;
+      case 'chat-file-download':
+        call('downloadChatAttachment',el.dataset.fileUrl);
         break;
       case 'copy-code':
         call('copyCodeSnippet', el);

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "chat_messages", indexes = {
+@Table(name = "chat_messages", uniqueConstraints=@UniqueConstraint(columnNames={"sender_id","client_message_id"}), indexes = {
     @Index(name = "idx_chat_messages_public", columnList = "type, created_at"),
     @Index(name = "idx_chat_messages_sender_recipient", columnList = "sender_id, recipient_id, created_at"),
     @Index(name = "idx_chat_messages_recipient_created", columnList = "recipient_id, created_at"),
@@ -40,6 +40,15 @@ public class ChatMessage {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recipient_id", insertable = false, updatable = false)
     private User recipient;
+
+    @Column(name="client_message_id",length=80,updatable=false)
+    private String clientMessageId;
+
+    @Column(name="client_payload_hash",length=64,updatable=false)
+    private String clientPayloadHash;
+
+    @Column(name = "room_id")
+    private String roomId;
 
     @Column(name = "reply_to_id")
     private String replyToId;

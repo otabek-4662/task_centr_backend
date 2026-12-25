@@ -32,13 +32,19 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
     private final UserRepository userRepository;
     private final AuthSessionService sessions;
     private final PlatformControlService controls;
+    private final com.taskcenter.service.ChatRoomService rooms;
     private final Map<String, Account> accountBySession = new ConcurrentHashMap<>();
 
     private record Account(String id, long authEpoch, Instant legacyAccessExpiresAt, UUID authSession) {}
 
-    @org.springframework.beans.factory.annotation.Autowired
     public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls, AuthSessionService sessions,
                                   WorkspaceRepository workspaces) {
+        this(userRepository,controls,sessions,workspaces,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public WebSocketDeliveryGuard(UserRepository userRepository,PlatformControlService controls,AuthSessionService sessions,
+                                  WorkspaceRepository workspaces,com.taskcenter.service.ChatRoomService rooms) {
+        this.rooms=rooms;
         this.workspaces = workspaces;
         this.userRepository = userRepository;
         this.sessions = sessions;
@@ -87,6 +93,10 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
         if (user.needsVerifiedChannelForSession(account.legacyAccessExpiresAt())) return null;
         String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
         if (destination == null) return null;
+        if (destination.startsWith(ChatRoomTopic.PREFIX)) {
+            var room=ChatRoomTopic.parse(destination);
+            if (rooms==null||room==null||!rooms.canReceive(room.kind(),room.id(),account.id())) return null;
+        }
         if (destination.startsWith("/topic/workspace/")) {
             String workspaceId = WebSocketAuthInterceptor.extractWorkspaceId(destination);
             if (workspaceId == null || !workspaces.canReceive(workspaceId, account.id())) return null;

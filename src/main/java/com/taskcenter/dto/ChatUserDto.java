@@ -25,7 +25,7 @@ public class ChatUserDto {
             example = "Elshod Karimov", requiredMode = Schema.RequiredMode.REQUIRED)
     private String fullName;
 
-    @Schema(description = "Foydalanuvchi email manzili", example = "elshod@example.com", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Eski moslik maydoni; boshqa foydalanuvchilarning emaili chatda qaytarilmaydi (null).", deprecated = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String email;
 
     @Schema(description = "Foydalanuvchi hozir onlayn bo'lsa true", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
