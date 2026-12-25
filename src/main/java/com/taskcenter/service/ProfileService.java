@@ -240,6 +240,7 @@ public class ProfileService {
           select id,
             case when name_audience='ALL' or (name_audience='CONTACTS' and contact_access) or (name_audience='WORKSPACE' and workspace_access) then name end as name,
             case when full_audience='ALL' or (full_audience='CONTACTS' and contact_access) or (full_audience='WORKSPACE' and workspace_access) then full_name end as full_name,
+            case when online_audience='ALL' or (online_audience='CONTACTS' and contact_access) or (online_audience='WORKSPACE' and workspace_access) then true else false end as presence_allowed,
             case when online_audience='ALL' or (online_audience='CONTACTS' and contact_access) or (online_audience='WORKSPACE' and workspace_access) then profile_online else false end as profile_online,
             case when seen_audience='ALL' or (seen_audience='CONTACTS' and contact_access) or (seen_audience='WORKSPACE' and workspace_access) then last_seen_at end as seen_at
                     from (
@@ -272,6 +273,42 @@ public class ProfileService {
         return ChatUserDto.builder().id(r.getString("id")).name(name==null?"":name)
             .fullName(full!=null?full:name==null?"":name).online(r.getBoolean("profile_online"))
             .lastSeenAt(seen==null?null:seen.toLocalDateTime()).build();
+    }
+    /** Known contacts/conversations retain their established identity, but never bypass activity visibility. */
+    public record LegacyPresence(boolean online, LocalDateTime lastSeenAt) {}
+    @Transactional(readOnly=true)
+    public Map<String,LegacyPresence> legacyPresence(String actor,Collection<String> subjectIds) {
+        if(subjectIds.isEmpty()) return Map.of();
+        var ids=new ArrayList<>(new LinkedHashSet<>(subjectIds));
+        Map<String,LegacyPresence> result=new HashMap<>();
+        for(int offset=0;offset<ids.size();offset+=250){
+            var batch=ids.subList(offset,Math.min(ids.size(),offset+250));
+            jdbc.query("select id,profile_online,seen_at "+DIRECTORY_FROM+" where id in (:ids)",
+                Map.of("actor",actor,"ids",batch),r->{
+                    var seen=r.getTimestamp("seen_at");
+                    result.put(r.getString("id"),new LegacyPresence(r.getBoolean("profile_online"),seen==null?null:seen.toLocalDateTime()));
+                });
+        }
+        return result;
+    }
+    @Transactional(readOnly=true)
+    public Set<String> legacyOnline(String actor) {
+        limits.check(actor,ChatAbuseLimits.Kind.READ);
+        Set<String> result=new HashSet<>(jdbc.queryForList("select name "+DIRECTORY_FROM+
+                " where profile_online=true and name is not null",Map.of("actor",actor),String.class));
+        // Preserve the legacy caller's own presence without exposing another account.
+        users.findById(actor).filter(User::canAuthenticate).ifPresent(u->{
+            if(presence.findById(actor).map(UserPresence::isOnline).orElse(false))result.add(u.getName());
+        });
+        return result;
+    }
+    /** Both username and presence must be visible, for online AND offline events. */
+    @Transactional(readOnly=true)
+    public boolean canReceiveLegacyPresence(String actor,String username){
+        if(username==null||username.isBlank()||username.length()>255)return false;
+        Long count=jdbc.queryForObject("select count(*) "+DIRECTORY_FROM+
+            " where name=:username and presence_allowed=true",Map.of("actor",actor,"username",username),Long.class);
+        return count!=null&&count>0;
     }
     /** Original list contract (no paging), but only discoverable profiles and allowed metadata. */
     @Transactional(readOnly=true)

@@ -85,8 +85,9 @@ public class ChatRoomService {
         var group=lock(id);
         var access=access(group,active(id,actor));
         if (!access.canInvite()) throw denied();
-        requireActiveAccount(target);
-        if (users.chatBlocked(actor,target)) throw denied();
+        var locked=ChatBlockService.lockUsers(users,actor,target);
+        if(locked.get(actor)==null||!locked.get(actor).canAuthenticate()||locked.get(target)==null||
+                !locked.get(target).canAuthenticate()||users.chatBlocked(actor,target))throw denied();
         var member=member(id,target);
         if (member.getState()==ACTIVE || member.getState()==INVITED) return;
         member.setState(INVITED); member.setInvitedById(actor); member.setRole(MEMBER); member.setRights(0); member.setJoinedAt(null);
@@ -100,7 +101,11 @@ public class ChatRoomService {
         lock(id);
         var member=members.findByGroupIdAndUserId(id,actor).orElseThrow(ChatRoomService::denied);
         if (member.getState()==ACTIVE) return;
-        if (member.getState()!=INVITED || (member.getInvitedById()!=null&&users.chatBlocked(actor,member.getInvitedById()))) throw denied();
+        if(member.getState()!=INVITED)throw denied();
+        if(member.getInvitedById()!=null){
+            ChatBlockService.lockUsers(users,actor,member.getInvitedById());
+            if(users.chatBlocked(actor,member.getInvitedById()))throw denied();
+        }
         activate(member); members.save(member);changed(id,actor);
     }
 

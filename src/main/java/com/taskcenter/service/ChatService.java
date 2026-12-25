@@ -128,9 +128,10 @@ public class ChatService {
         }
 
         if(abuse!=null) abuse.check(senderId,ChatAbuseLimits.Kind.SEND);
-        User sender = getUser(senderId);
-        User recipient = getUser(req.getRecipientId());
-        if (!recipient.canAuthenticate() || userRepository.chatBlocked(senderId,recipient.getId())) throw new ForbiddenException("Ushbu foydalanuvchiga xabar yuborib bo‘lmaydi");
+        var locked=ChatBlockService.lockUsers(userRepository,senderId,req.getRecipientId());
+        User sender=locked.get(senderId),recipient=locked.get(req.getRecipientId());
+        if(sender==null||recipient==null)throw new ResourceNotFoundException("Foydalanuvchi topilmadi");
+        if (!sender.canAuthenticate()||!recipient.canAuthenticate() || userRepository.chatBlocked(senderId,recipient.getId())) throw new ForbiddenException("Ushbu foydalanuvchiga xabar yuborib bo‘lmaydi");
 
         if ((req.getContent() == null || req.getContent().trim().isEmpty()) 
             && (req.getAttachments() == null || req.getAttachments().isEmpty())) {
@@ -426,7 +427,9 @@ public class ChatService {
         }
 
         Map<String, Long> readCounts = fetchBatchReadCounts(latestPerPartner.values());
-        Set<String> onlineUsernames = safeGetOnlineUsers();
+        Set<String> onlineUsernames = profileDirectory==null?safeGetOnlineUsers():Set.of();
+        Map<String,ProfileService.LegacyPresence> visiblePresence=profileDirectory==null?Map.of():
+                profileDirectory.legacyPresence(currentUserId,latestPerPartner.keySet());
 
         var result=latestPerPartner.values().stream().map(msg -> {
             String otherUserId = msg.getSenderId().equals(currentUserId)
@@ -439,10 +442,15 @@ public class ChatService {
 
             ChatMessageDto lastMsgDto = toDtoWithReadCount(msg, readCounts.getOrDefault(msg.getId(), 0L), partnerUserMap);
             boolean isOnline = !deleted && onlineUsernames.contains(otherUser.getName());
+            ChatUserDto peer=deleted ? ChatUserDto.builder().id(otherUserId).name(User.DELETED_NAME)
+                            .fullName(User.DELETED_NAME).build() : toUserDto(otherUser, isOnline);
+            if(profileDirectory!=null){
+                var allowed=visiblePresence.get(otherUserId);
+                peer.setOnline(allowed!=null&&allowed.online());
+                peer.setLastSeenAt(allowed==null?null:allowed.lastSeenAt());
+            }
 
-            return ConversationDto.builder()
-                    .user(deleted ? ChatUserDto.builder().id(otherUserId).name(User.DELETED_NAME)
-                            .fullName(User.DELETED_NAME).build() : toUserDto(otherUser, isOnline))
+            return ConversationDto.builder().user(peer)
                     .lastMessage(lastMsgDto)
                     .unreadCount(unread)
                     .lastMessageAt(msg.getCreatedAt())
@@ -475,6 +483,11 @@ public class ChatService {
         String pattern="%"+term.replace("!","!!").replace("%","!%").replace("_","!_")+"%";
         return userRepository.searchChatPeople(actor,pattern,org.springframework.data.domain.PageRequest.of(page.getPageNumber(),Math.min(page.getPageSize(),100)))
             .map(u->{u.setEmail(null);return u;});
+    }
+
+    @Transactional(readOnly=true)
+    public Set<String> getVisibleOnlineUsers(String actor){
+        return profileDirectory==null?Set.of():profileDirectory.legacyOnline(actor);
     }
 
     private Set<String> safeGetOnlineUsers() {

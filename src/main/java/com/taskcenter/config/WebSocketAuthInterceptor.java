@@ -116,7 +116,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                         && !destination.startsWith("/user/queue/"))) {
                     throw new IllegalArgumentException("Invalid STOMP destination");
                 }
-                if(chatLimits!=null && (destination.startsWith("/app/chat.")||destination.startsWith("/topic/public-chat")||destination.startsWith(ChatRoomTopic.PREFIX)||destination.startsWith("/user/queue/chat")||destination.equals("/user/queue/private-chat"))) {
+                if(chatLimits!=null && (destination.startsWith("/app/chat.")||destination.startsWith("/topic/public-chat")||destination.equals("/topic/presence")||destination.startsWith(ChatRoomTopic.PREFIX)||destination.startsWith("/user/queue/chat")||destination.equals("/user/queue/private-chat"))) {
                     chatLimits.check(user.getId(),destination.equals("/app/chat.typing")?com.taskcenter.service.ChatAbuseLimits.Kind.TYPING:com.taskcenter.service.ChatAbuseLimits.Kind.STOMP);
                 }
                 validateWorkspaceDestinationAccess(destination, user);

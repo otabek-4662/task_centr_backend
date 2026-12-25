@@ -42,6 +42,9 @@ class ChatTwoClientRealtimeTest {
     @Autowired JwtTokenProvider jwt;
     @Autowired TestRestTemplate http;
     @Autowired SimpUserRegistry registry;
+    @Autowired com.taskcenter.service.ProfileService profiles;
+    @Autowired com.taskcenter.service.ChatService chat;
+    @Autowired com.taskcenter.service.ChatBlockService blocks;
 
     private record Actor(String id, String token) {}
     private Actor actor(String name) {
@@ -80,6 +83,37 @@ class ChatTwoClientRealtimeTest {
         assertThat(event).isNotNull();
         assertThat(event.toString()).contains("ROOM_CHANGED",room).doesNotContain("private fixture");
     }
+    @Test void globalPresenceChecksLiveVisibilityAndBlocksAtBrokerDelivery() throws Exception {
+        Actor subject=actor("presence-subject"), viewer=actor("presence-viewer");
+        String name=users.findById(subject.id()).orElseThrow().getName();
+        var client=new WebSocketStompClient(new StandardWebSocketClient());
+        client.setMessageConverter(new MappingJackson2MessageConverter());client.start();
+        StompSession session=null;
+        var all=com.taskcenter.model.UserProfile.Audience.ALL;
+        var self=com.taskcenter.model.UserProfile.Audience.SELF;
+        try {
+            session=connect(client,viewer);
+            var inbox=subscribe(session,viewer,"/topic/presence");
+            chat.broadcastOnlineStatus(name,true);
+            assertThat(inbox.poll(1,TimeUnit.SECONDS)).isNull();
+            profiles.update(subject.id(),new com.taskcenter.dto.ProfileDto.Patch(null,null,null,null,Map.of("online",all)));
+            chat.broadcastOnlineStatus(name,true);
+            var event=inbox.poll(5,TimeUnit.SECONDS);
+            assertThat(event).isNotNull();
+            assertThat(event.at("/data/username").asText()).isEqualTo(name);
+            profiles.update(subject.id(),new com.taskcenter.dto.ProfileDto.Patch(null,null,null,null,Map.of("name",self)));
+            chat.broadcastOnlineStatus(name,false);
+            assertThat(inbox.poll(1,TimeUnit.SECONDS)).isNull();
+            profiles.update(subject.id(),new com.taskcenter.dto.ProfileDto.Patch(null,null,null,null,Map.of("name",all)));
+            blocks.block(subject.id(),viewer.id());
+            chat.broadcastOnlineStatus(name,true);
+            assertThat(inbox.poll(1,TimeUnit.SECONDS)).isNull();
+        } finally {
+            if(session!=null&&session.isConnected())session.disconnect();
+            client.stop();
+        }
+    }
+
     @Test void groupMessageReconnectAndMembershipRevocation() throws Exception {
         Actor owner=actor("rt-owner"),peer=actor("rt-peer");
         String room=ok(owner,HttpMethod.POST,"/api/chat/rooms/groups",Map.of("title","Closed fixture","description","",

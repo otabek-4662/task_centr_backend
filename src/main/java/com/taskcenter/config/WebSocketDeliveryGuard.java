@@ -33,17 +33,25 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
     private final AuthSessionService sessions;
     private final PlatformControlService controls;
     private final com.taskcenter.service.ChatRoomService rooms;
+    private final com.taskcenter.service.ProfileService profiles;
+    private static final com.fasterxml.jackson.databind.ObjectMapper PRESENCE_JSON=new com.fasterxml.jackson.databind.ObjectMapper();
     private final Map<String, Account> accountBySession = new ConcurrentHashMap<>();
 
     private record Account(String id, long authEpoch, Instant legacyAccessExpiresAt, UUID authSession) {}
 
     public WebSocketDeliveryGuard(UserRepository userRepository, PlatformControlService controls, AuthSessionService sessions,
                                   WorkspaceRepository workspaces) {
-        this(userRepository,controls,sessions,workspaces,null);
+        this(userRepository,controls,sessions,workspaces,null,null);
+    }
+    public WebSocketDeliveryGuard(UserRepository userRepository,PlatformControlService controls,AuthSessionService sessions,
+                                  WorkspaceRepository workspaces,com.taskcenter.service.ChatRoomService rooms) {
+        this(userRepository,controls,sessions,workspaces,rooms,null);
     }
     @org.springframework.beans.factory.annotation.Autowired
     public WebSocketDeliveryGuard(UserRepository userRepository,PlatformControlService controls,AuthSessionService sessions,
-                                  WorkspaceRepository workspaces,com.taskcenter.service.ChatRoomService rooms) {
+                                  WorkspaceRepository workspaces,com.taskcenter.service.ChatRoomService rooms,
+                                  com.taskcenter.service.ProfileService profiles) {
+        this.profiles=profiles;
         this.rooms=rooms;
         this.workspaces = workspaces;
         this.userRepository = userRepository;
@@ -93,6 +101,7 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
         if (user.needsVerifiedChannelForSession(account.legacyAccessExpiresAt())) return null;
         String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
         if (destination == null) return null;
+        if (destination.equals("/topic/presence")&&!canDeliverPresence(message,user))return null;
         if (destination.startsWith(ChatRoomTopic.PREFIX)) {
             var room=ChatRoomTopic.parse(destination);
             if (rooms==null||room==null||!rooms.canReceive(room.kind(),room.id(),account.id())) return null;
@@ -102,5 +111,19 @@ public class WebSocketDeliveryGuard implements ExecutorChannelInterceptor {
             if (workspaceId == null || !workspaces.canReceive(workspaceId, account.id())) return null;
         }
         return message;
+    }
+    private boolean canDeliverPresence(Message<?> message,User viewer){
+        if(profiles==null)return false;
+        try{
+            Object payload=message.getPayload();
+            com.fasterxml.jackson.databind.JsonNode event;
+            if(payload instanceof byte[] bytes&&bytes.length<=4096)event=PRESENCE_JSON.readTree(bytes);
+            else if(payload instanceof String text&&text.length()<=4096)event=PRESENCE_JSON.readTree(text);
+            else return false;
+            var data=event.path("data");
+            var name=data.path("username");
+            if(!"PRESENCE".equals(event.path("type").asText())||!name.isTextual()||!data.path("online").isBoolean())return false;
+            return viewer.getName().equals(name.asText())||profiles.canReceiveLegacyPresence(viewer.getId(),name.asText());
+        }catch(Exception error){return false;}
     }
 }

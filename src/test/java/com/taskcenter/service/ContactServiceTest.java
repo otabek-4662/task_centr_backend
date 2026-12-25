@@ -61,6 +61,8 @@ class ContactServiceTest {
                 .email("akmal@example.com")
                 .lastSeenAt(LocalDateTime.now().minusMinutes(2))
                 .build();
+        lenient().when(userRepository.findForSecurityChange(currentUser.getId())).thenReturn(Optional.of(currentUser));
+        lenient().when(userRepository.findForSecurityChange(contactUser.getId())).thenReturn(Optional.of(contactUser));
     }
 
     @Test

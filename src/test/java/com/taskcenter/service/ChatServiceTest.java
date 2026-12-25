@@ -143,8 +143,8 @@ class ChatServiceTest {
     void testSendDirectMessage() {
         SendDirectMessageRequest request = new SendDirectMessageRequest("user-2", "Salom Vali!", null, null);
 
-        when(userRepository.findById("user-1")).thenReturn(Optional.of(sender));
-        when(userRepository.findById("user-2")).thenReturn(Optional.of(recipient));
+        when(userRepository.findForSecurityChange("user-1")).thenReturn(Optional.of(sender));
+        when(userRepository.findForSecurityChange("user-2")).thenReturn(Optional.of(recipient));
         when(readStatusRepository.countByMessageId(any())).thenReturn(0L);
         when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> {
             ChatMessage msg = invocation.getArgument(0);
@@ -430,8 +430,8 @@ class ChatServiceTest {
     @Test
     void blockedRecipientCannotReceiveNewDirectMessage() {
         recipient.setBlocked(true);
-        when(userRepository.findById(sender.getId())).thenReturn(Optional.of(sender));
-        when(userRepository.findById(recipient.getId())).thenReturn(Optional.of(recipient));
+        when(userRepository.findForSecurityChange(sender.getId())).thenReturn(Optional.of(sender));
+        when(userRepository.findForSecurityChange(recipient.getId())).thenReturn(Optional.of(recipient));
         lenient().when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv->{ChatMessage m=inv.getArgument(0);m.setId("blocked");return m;});
         assertThatThrownBy(() -> chatService.sendDirectMessage(sender.getId(),
                 new SendDirectMessageRequest(recipient.getId(), "hello", null, null)))

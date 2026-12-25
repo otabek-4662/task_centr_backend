@@ -574,6 +574,18 @@ class RegistrationVerificationPostgresTest extends AuthPostgresTest {
     @Autowired ChatFiles chatFiles;
     @Autowired ChatService chat;
 
+    @Autowired ChatBlockService blocks;
+    @Autowired org.springframework.transaction.PlatformTransactionManager pairTransactions;
+
+    @Test
+    void blockAndDirectSendAreSerializedOnActualPostgres() throws Exception {
+        String a=data(submit(V1+"/register",credentials("pair-race-owner",PASSWORD),null)
+                .andExpect(status().isCreated())).at("/user/id").asText();
+        String b=data(submit(V1+"/register",credentials("pair-race-peer",PASSWORD),null)
+                .andExpect(status().isCreated())).at("/user/id").asText();
+        ChatBlockRaceTest.assertBlockWins(blocks,chat,pairTransactions,a,b);
+    }
+
     @Test
     void attachmentIsClaimedOnceAndOnlyReadableInsideTheConversation() throws Exception {
         var first = data(submit(V1 + "/register", credentials("file-owner", PASSWORD), null)

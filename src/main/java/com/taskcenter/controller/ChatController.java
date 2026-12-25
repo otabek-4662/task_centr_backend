@@ -2,7 +2,6 @@ package com.taskcenter.controller;
 
 import com.taskcenter.dto.*;
 import com.taskcenter.model.User;
-import com.taskcenter.service.ChatPresenceService;
 import com.taskcenter.service.ChatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -27,11 +26,8 @@ import java.util.Set;
 public class ChatController {
 
     private final ChatService chatService;
-    private final ChatPresenceService presenceService;
-
-    public ChatController(ChatService chatService, ChatPresenceService presenceService) {
+    public ChatController(ChatService chatService) {
         this.chatService = chatService;
-        this.presenceService = presenceService;
     }
 
     // ==================== XABAR YUBORISH ====================
@@ -193,8 +189,8 @@ public class ChatController {
             description = "Ayni vaqtda WebSocket yoki tizimda faol (online) bo'lgan foydalanuvchilar ID lari to'plamini beradi."
     )
     @GetMapping("/online")
-    public ApiResponse<Set<String>> getOnlineUsers() {
-        Set<String> online = presenceService.getOnlineUsers();
+    public ApiResponse<Set<String>> getOnlineUsers(@AuthenticationPrincipal User currentUser) {
+        Set<String> online = chatService.getVisibleOnlineUsers(currentUser.getId());
         return ApiResponse.success("ok", online);
     }
 
