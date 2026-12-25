@@ -316,6 +316,22 @@ class SecurityTest {
     }
 
     @Test
+    void sakuraStaticAssets_arePublicReadOnlyAndExactlyAllowlisted() throws Exception {
+        mvc.perform(get("/app/sakura/scene.js"))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("Content-Security-Policy"));
+        mvc.perform(get("/app/sakura/poster.webp"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/webp"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head("/app/sakura/poster.webp"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/app/sakura/scene.js"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/app/sakura/scene.source.js"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void favicon_isPublic_notForbidden() throws Exception {
         mvc.perform(get("/favicon.ico"))
                 .andExpect(status().is(org.hamcrest.Matchers.not(403)));

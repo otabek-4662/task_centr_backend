@@ -4005,3 +4005,45 @@ input:checked + .toggle-slider:before {
   #app-shell.muloqot-room-open #tab-chat .chat-dev-bar:not([hidden]){display:flex}
 }
 @media(max-width:365px){#tab-chat .muloqot-brand .muloqot-eyebrow{letter-spacing:0;font-size:7px}#tab-chat .muloqot-mark{width:36px;height:36px}#tab-chat .muloqot-mark img{width:31px}#tab-chat .muloqot-tools :is(.icon-btn,.btn-chip-action){min-width:35px;width:35px}#tab-chat #chat-mobile-notifications{min-width:35px;width:35px}}
+
+/* Sakura Dusk: seasonal art inside the existing board showcase only. */
+.sakura-tree,.sakura-mini{display:none}
+[data-sakura-season="on"] :is(.hero-3d-scene,.mini-dock-piyola){display:none}
+[data-sakura-season="on"]:not([data-theme="lunar"]):not([data-theme="eclipse"]) .sakura-tree{
+ display:block;position:relative;width:100%;height:100%;min-height:120px;overflow:hidden;border-radius:16px;
+ border:1px solid #eac3d649;background:#161328 url('/app/sakura/poster.webp?v=1') center/cover no-repeat;
+ color:#ffecd6;cursor:pointer;isolation:isolate;box-shadow:0 8px 20px #0003;padding:0;
+}
+.sakura-tree canvas{width:100%;height:100%;display:block;pointer-events:none;opacity:0;transition:opacity .2s}
+.sakura-tree[data-render="ready"] canvas{opacity:1}
+.sakura-tree-caption{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-between;gap:6px;font-weight:750;font-size:11px;padding:14px 10px 8px;background:linear-gradient(transparent,#100c22bf);text-shadow:0 1px 4px #000;pointer-events:none}
+[data-sakura-season="on"]:not([data-theme="lunar"]):not([data-theme="eclipse"]) .sakura-mini{
+ display:block;width:48px;min-width:48px;height:44px;border:1px solid #e6bad35c;border-radius:12px;cursor:pointer;background:#1a1629 url('/app/sakura/poster.webp?v=1') center/cover no-repeat;
+}
+[data-sakura-season="on"][data-theme="eclipse"]:not([data-eclipse-bowl="off"]) #eclipse-piyola{background:url('/app/sakura/poster.webp?v=1') center/contain no-repeat;border-radius:18px}
+[data-sakura-season="on"][data-theme="eclipse"] #eclipse-piyola :is(img,canvas){visibility:hidden}
+.sakura-tree:focus-visible,.sakura-mini:focus-visible{outline:2px solid #f8d6aa;outline-offset:2px}
+.sakura-tree.sakura-celebrate{animation:sakuraGlow 1.6s ease-out}
+@keyframes sakuraGlow{0%,100%{box-shadow:0 8px 20px #0003}35%{box-shadow:0 0 26px #eeb7cfa6,0 0 12px #ffe0a6a0}}
+.sakura-tree.sakura-notice:after,.sakura-mini.sakura-notice:after,#eclipse-piyola.sakura-notice:after{content:'';position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#fff9 1px,transparent 2px),radial-gradient(circle,#f8d7f3b5 1.5px,transparent 3px);background-size:35px 47px,63px 61px;animation:sakuraNotice 2.5s ease-out both}
+@keyframes sakuraNotice{0%{opacity:0;background-position:0 -50px,12px -60px}25%{opacity:.6}100%{opacity:0;background-position:0 85px,12px 110px}}
+.sakura-summary{display:grid;gap:12px}
+.sakura-summary-art{height:155px;border-radius:17px;background:#171326 url('/app/sakura/poster.webp?v=1') center/cover no-repeat;position:relative;border:1px solid #dcb5d55e}
+.sakura-summary-art span{position:absolute;bottom:9px;left:12px;color:#ffdfc6;background:#160f2ab8;border-radius:10px;font-weight:800;font-size:11px;padding:6px 8px;letter-spacing:.1em}
+.sakura-rank-line,.sakura-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sakura-rank-line>div,.sakura-stats>div{padding:12px;border-radius:13px;background:var(--sec-bg-color);border:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.sakura-rank-line small,.sakura-stats small{display:block;font-size:11px;color:var(--hint-color)}
+.sakura-rank-line strong,.sakura-stats b{display:block;font-size:17px;color:var(--text-color)}
+.sakura-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sakura-stats>div{text-align:center}
+.sakura-summary h3{font-size:14px;margin:0}.sakura-summary .hint{font-size:12px}
+.sakura-focus-button{display:block;width:100%;min-height:44px;text-align:left;margin-bottom:6px}
+@media(max-width:760px){[data-sakura-season="on"]:not([data-theme="lunar"]):not([data-theme="eclipse"]) #hero-showcase:not(.collapsed){max-height:none}
+ [data-sakura-season="on"] .hero-3d-viewport{height:180px}}
+.no-animations .sakura-tree,.no-animations .sakura-tree:after,.no-animations .sakura-mini:after,.no-animations #eclipse-piyola:after{animation:none!important}
+
+.sakura-season-label{display:none}
+[data-sakura-season="on"] .sakura-season-label{display:inline}
+[data-sakura-season="on"] .sakura-original-label{display:none}
+
+.sakura-mini{position:relative;overflow:hidden}

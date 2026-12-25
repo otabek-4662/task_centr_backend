@@ -9,8 +9,9 @@
 <link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
 <link rel="preload" as="script" href="/app/auth-flow.js?v=6" data-entry>
-<link rel="preload" as="script" href="/app/ui-bind.js?v=71" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=77" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=72" data-entry>
+<link rel="preload" as="script" href="/app/profile-social.js?v=4" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=79" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -85,7 +86,8 @@
 </style>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link id="workspace-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link data-entry-style media="print" href="style.css?v=66" rel="stylesheet">
+<link data-entry-style media="print" href="style.css?v=67" rel="stylesheet">
+<link data-entry-style media="print" href="/app/profile-social.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/theme.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
@@ -419,6 +421,10 @@
 
           <!-- Interactive 3D Piyola Stage -->
           <div class="hero-3d-viewport" id="hero-3d-viewport" aria-label="3D Paxta gulli piyola sahnasi">
+            <button type="button" id="sakura-tree" class="sakura-tree" data-action="piyola-interact" aria-label="Qishki archa: maqom, statistika va Fokus">
+              <canvas aria-hidden="true"></canvas>
+              <span class="sakura-tree-caption"><span>✦ Sakura Dusk</span><span id="sakura-progress">Yuksalish</span></span>
+            </button>
             <div class="hero-3d-scene" id="hero-3d-scene">
               <!-- Depth Layer -35px: Registan Ganch Star Mandala -->
               <svg class="hero-ganch-mandala" viewBox="0 0 260 260" fill="none" aria-hidden="true">
@@ -472,6 +478,7 @@
       <div id="hero-mini-dock" class="hero-mini-dock visible" style="display:flex;">
         <div class="mini-dock-left">
           <img src="piyola-3d.png" alt="Piyola" class="mini-dock-piyola" data-action="piyola-interact" title="Tezkor Fokus / Choy ustida impuls">
+          <button type="button" class="sakura-mini" data-action="piyola-interact" aria-label="Qishki archa: maqom, statistika va Fokus"></button>
           <div class="mini-dock-kpis">
             <span class="mini-dock-pill">📋 Jami: <strong id="md-total">0</strong></span>
             <span class="mini-dock-pill" style="color:var(--ok)"><svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg> <strong id="md-done">0%</strong></span>
@@ -498,14 +505,14 @@
         </div>
         <div class="mini-dock-actions" style="display:flex;align-items:center;gap:6px;">
           <button type="button" class="btn-chip-action" data-action="piyola-interact" title="25 daqiqalik Fokus taymer"><span class="focus-tea-mark" aria-hidden="true">☕ </span>Fokus (25m)</button>
-          <button type="button" class="btn-chip-action primary" data-action="toggle-hero">✦ 3D Piyolani ko‘rsatish</button>
+          <button type="button" class="btn-chip-action primary" data-action="toggle-hero"><span class="sakura-original-label">✦ 3D Piyolani ko‘rsatish</span><span class="sakura-season-label">✦ 3D Archani ko‘rsatish</span></button>
         </div>
         <div class="pixel-actions">
           <select id="pixel-jump" data-action="pixel-jump" aria-label="Ustunga o‘tish" aria-controls="board-container" disabled>
             <option value="" disabled selected>Ustunga o‘tish</option>
           </select>
           <button type="button" class="btn-chip-action" data-action="piyola-interact" title="Vazifalar holatini ko‘rish">Xulosa</button>
-          <button type="button" class="btn-chip-action" data-action="toggle-hero" aria-controls="hero-showcase">3D piyola</button>
+          <button type="button" class="btn-chip-action" data-action="toggle-hero" aria-controls="hero-showcase"><span class="sakura-original-label">3D piyola</span><span class="sakura-season-label">3D archa</span></button>
         </div>
       </div>
 
@@ -686,8 +693,8 @@
     <div id="tab-profile" class="tab-content" style="display:none">
       <div class="tab-header">
         <div>
-          <h2>👤 Shaxsiy Profil va Dasturchi Markazi</h2>
-          <p class="hint">Dasturchi roli (Backend / Frontend), shaxsiy unumdorlik KPI lari, mavzular va xavfsizlik</p>
+          <h2>Shaxsiy profil</h2>
+          <p class="hint">Profil, faoliyat va akkaunt sozlamalari</p>
         </div>
         <div class="header-actions">
           <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="profile">🔄 Yangilash</button>

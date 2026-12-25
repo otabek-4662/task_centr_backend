@@ -156,6 +156,18 @@ public class AccountLifecycleService {
             db.update("DELETE FROM " + table + " WHERE user_id=?", id);
         }
         db.update("DELETE FROM user_contacts WHERE user_id=? OR contact_user_id=?", id, id);
+        // Social profile is private. Restore grace period retains these rows; finalization
+        // removes them, and profile_visibility cascades from user_profiles.
+        db.update("DELETE FROM profile_visibility WHERE user_id=?", id);
+        db.update("DELETE FROM user_profiles WHERE user_id=?", id);
+        db.update("DELETE FROM profile_follows WHERE follower_id=? OR followed_id=?", id, id);
+        db.update("DELETE FROM profile_friendships WHERE low_id=? OR high_id=?", id, id);
+        // Operational XP credits are append-only. Account finalization erases owner
+        // private records; immutable admin rules/audit attribution remains as alias.
+        db.update("DELETE FROM xp_user_achievements WHERE user_id=?", id);
+        db.update("DELETE FROM xp_focus_receipts WHERE user_id=?", id);
+        db.update("DELETE FROM xp_inventory_items WHERE user_id=?", id);
+        db.update("DELETE FROM xp_ledger_entries WHERE user_id=?", id);
         db.update("DELETE FROM chat_group_members WHERE user_id=?",id);
         db.update("DELETE FROM chat_room_states WHERE user_id=?",id);
         db.update("DELETE FROM chat_hidden_messages WHERE user_id=?",id);

@@ -84,6 +84,10 @@ async function setup(mobile){
     const entry=routes.find(r=>r.match(p,method));
     if(entry)return entry.run({route,ok,err,p});
     if(p==='/api/me')return ok(me);
+    if(p==='/api/profiles/me')return ok({id:me.id,owner:true,name:me.name,fullName:me.fullName,statusNickname:me.statusNickname,stats:{assigned:0,done:0,focusSessions:0},relations:{followers:0,followingCount:0,friends:0},visibility:{}});
+    if(p==='/api/xp/me')return ok({enabled:false,lifetimeXp:0,availableXp:0,adminBonusXp:0,level:null,achievements:[]});
+    if(p==='/api/xp/me/shop')return ok({availableXp:0,items:[],inventory:[]});
+
     if(p==='/api/v2/auth/2fa')return ok({enabled:false,channels:['TELEGRAM','GMAIL']});
     if(p==='/api/v1/config/public')return ok({botUsername:'fixture_bot'});
     if(p==='/api/notifications')return ok(pageOf([]));

@@ -266,7 +266,7 @@
   }
   function eligible() {
     return inView && !document.hidden && root.dataset.theme === 'eclipse'
-      && root.dataset.eclipseScene !== 'off' && width>1 && height>1;
+      && root.dataset.eclipseScene !== 'off' && root.dataset.sakuraSeason!=='on' && width>1 && height>1;
   }
   function paint(time) {
     if (!eligible() || !renderer) return;
@@ -312,7 +312,7 @@
   });
   canvas.addEventListener('webglcontextrestored',() => {attempted=false; refresh();});
   new MutationObserver(refresh).observe(root,{attributes:true,attributeFilter:
-    ['data-theme','data-eclipse-scene','data-eclipse-bowl','data-eclipse-orbit','data-eclipse-motion']});
+    ['data-theme','data-eclipse-scene','data-eclipse-bowl','data-eclipse-orbit','data-eclipse-motion','data-sakura-season']});
   document.addEventListener('visibilitychange',refresh);
   reducedMotion.addEventListener('change',refresh);
   compact.addEventListener('change',refresh);

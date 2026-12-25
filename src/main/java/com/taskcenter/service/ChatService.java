@@ -38,6 +38,7 @@ public class ChatService {
 
     private final ChatFiles files;
     private final ChatRoomNotificationService roomNotifications;
+    private final ProfileService profileDirectory;
     @org.springframework.beans.factory.annotation.Autowired(required=false) private ChatSendIdempotency idempotency;
     @org.springframework.beans.factory.annotation.Autowired(required=false) private ChatAbuseLimits abuse;
 
@@ -51,12 +52,20 @@ public class ChatService {
         this(files,chatMessageRepository,readStatusRepository,userRepository,messagingTemplate,presenceService,notificationRepository,reactionRepository,null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public ChatService(ChatFiles files, ChatMessageRepository chatMessageRepository,MessageReadStatusRepository readStatusRepository,
         UserRepository userRepository,SimpMessagingTemplate messagingTemplate,ChatPresenceService presenceService,
         NotificationRepository notificationRepository,com.taskcenter.repository.MessageReactionRepository reactionRepository,
         ChatRoomNotificationService roomNotifications) {
+        this(files,chatMessageRepository,readStatusRepository,userRepository,messagingTemplate,presenceService,
+            notificationRepository,reactionRepository,roomNotifications,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatService(ChatFiles files, ChatMessageRepository chatMessageRepository,MessageReadStatusRepository readStatusRepository,
+        UserRepository userRepository,SimpMessagingTemplate messagingTemplate,ChatPresenceService presenceService,
+        NotificationRepository notificationRepository,com.taskcenter.repository.MessageReactionRepository reactionRepository,
+        ChatRoomNotificationService roomNotifications,ProfileService profileDirectory) {
         this.roomNotifications=roomNotifications;
+        this.profileDirectory=profileDirectory;
         this.files = files;
         this.chatMessageRepository = chatMessageRepository;
         this.readStatusRepository = readStatusRepository;
@@ -447,6 +456,7 @@ public class ChatService {
 
     @Transactional(readOnly = true)
     public List<ChatUserDto> getChatUsers(String currentUserId) {
+        if(profileDirectory!=null)return profileDirectory.legacyDirectory(currentUserId);
         List<ChatUserDto> users = userRepository.findChatUsers(currentUserId);
         if (users.isEmpty()) return users;
         Set<String> online = users.size() > 1 ? safeGetOnlineUsers() : null;
@@ -459,6 +469,7 @@ public class ChatService {
 
     @Transactional(readOnly=true)
     public Page<ChatUserDto> searchChatUsers(String actor,String query,Pageable page) {
+        if(profileDirectory!=null)return profileDirectory.legacyDirectorySearch(actor,query,page);
         if(query==null||query.length()>80) throw new BadRequestException("Qidiruv matni yaroqsiz");
         String term=query.strip().toLowerCase(Locale.ROOT);if(term.startsWith("@")) term=term.substring(1);
         String pattern="%"+term.replace("!","!!").replace("%","!%").replace("_","!_")+"%";

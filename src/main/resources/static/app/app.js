@@ -40,7 +40,7 @@ function applyAppTheme(name) {
     if (fallback) fallback.src = fallback.dataset.src;
     const script = document.createElement('script');
     script.id = 'ec-renderer';
-    script.src = '/app/eclipse/scene.js?v=1';
+    script.src = '/app/eclipse/scene.js?v=2';
     script.onerror = () => script.remove();
     document.head.appendChild(script);
   }
@@ -259,6 +259,8 @@ let chatUsers = [];
 
 const urlParams = new URLSearchParams(window.location.search);
 let initialTaskId = urlParams.get('task');
+let initialProfileId = urlParams.get('profile');
+if(initialProfileId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(initialProfileId))initialProfileId=null;
 if (!initialTaskId && tg.initDataUnsafe?.start_param?.startsWith('task_')) {
   initialTaskId = tg.initDataUnsafe.start_param.substring(5);
 }
@@ -503,6 +505,7 @@ async function initCore() {
 
   window.cupLoader.advance(.76);
   await loadWorkspacesList();
+  if(initialProfileId&&window.ChoySocialProfile){const id=initialProfileId;initialProfileId=null;const url=new URL(location.href);url.searchParams.delete('profile');history.replaceState(history.state,'',url);switchTab('profile');if(String(id)!==String(currentUserId))window.ChoySocialProfile.openVisitor(socialProfileBridge(),id);}
 }
 
 function updateSidebarUser() {
@@ -1045,7 +1048,7 @@ async function init() {
     return;
   }
   // Never intercept a session, a Mini App launch or a targeted link.
-  if (!token && !browserSession.available() && !isTma && !initialTaskId && !location.hash
+  if (!token && !browserSession.available() && !isTma && !initialTaskId && !initialProfileId && !location.hash
       && !['invite','inviteToken','tgWebAppStartParam'].some(key => urlParams.has(key))) {
     if (history.state?.tcEntry) openHomeAuth(history.state.tcEntry);
     else showHome();
@@ -1363,6 +1366,7 @@ function clearBoardData() {
   updateBoardMetadataNotice();
   colsData = [];
   tasksData = [];
+  updateSakuraProgress();
   window.updateProfileKpis?.();
   workspaceMembers = [];
   workspaceLabels = [];
@@ -1689,6 +1693,7 @@ function updateHeroLiveStats() {
 
   const floatDone = document.getElementById('float-chip-done-text');
   if (floatDone) floatDone.textContent = `Samaradorlik: ${pct}% (${doneCount}/${total})`;
+  updateSakuraProgress();
 }
 
 function escapeHtmlText(str) {
@@ -1721,6 +1726,7 @@ window.toggleHeroShowcase = function () {
 };
 
 window.interactWithPiyola = function () {
+  if (document.documentElement.dataset.sakuraSeason==='on' && document.documentElement.dataset.theme!=='lunar' && currentUserId && currentTab==='board') return openSakuraSummary();
   const card = document.querySelector('.hero-piyola-card3d');
   if (card) {
     card.classList.remove('piyola-bounce');
@@ -1746,6 +1752,153 @@ window.interactWithPiyola = function () {
   }
   showToast(msg);
 };
+
+// Seasonal art is separate from public landing and from the existing rank/timer business rules.
+function sakuraSeasonActive(now=Date.now()) {
+  return now>=Date.parse('2026-12-25T00:00:00+05:00') && now<Date.parse('2027-01-08T00:00:00+05:00');
+}
+let sakuraStageController=null, sakuraStagePromise=null, sakuraIntersection=false, sakuraProgressKey=null, sakuraDone=0, sakuraRatio=0;
+let sakuraSummaryGuard=null, sakuraLastNotice=0, sakuraNoticeScope=null;
+const sakuraNotices=new Set();
+function sakuraMotionAllowed() {
+  return !document.hidden && !document.documentElement.classList.contains('no-animations') &&
+    document.documentElement.dataset.eclipseMotion!=='off' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function sakuraOwnTasks() {
+  if(!currentUserId || !window.profileBoardKnown?.())return null;
+  const columns=new Map(colsData.map(c=>[c.id,c]));
+  return tasksData.filter(t=>!t.isArchived && (!t.workspaceId || t.workspaceId===currentWsId) &&
+    columns.has(t.columnId) && (t.assignees||[]).some(a=>String(a.id)===String(currentUserId)))
+    .map(t=>({task:t,done:columns.get(t.columnId).isDone===true}));
+}
+function updateSakuraProgress() {
+  const stage=document.getElementById('sakura-tree');
+  if(!stage||document.documentElement.dataset.sakuraSeason!=='on')return;
+  const own=sakuraOwnTasks(), done=own?.filter(t=>t.done).length||0;
+  const key=own===null?null:JSON.stringify([sessionEpoch,currentWsId,currentUserId]);
+  const celebrate=Boolean(key&&key===sakuraProgressKey&&done>sakuraDone);
+  sakuraProgressKey=key;sakuraDone=done;sakuraRatio=own&&own.length?done/own.length:0;
+  document.getElementById('sakura-progress').textContent=own===null?'Yuklanmoqda…':`${done}/${own.length} bajarildi`;
+  sakuraStageController?.setProgress(sakuraRatio,celebrate);
+  if(celebrate && sakuraMotionAllowed() && stage.getClientRects().length) {
+    stage.classList.remove('sakura-celebrate');void stage.offsetWidth;stage.classList.add('sakura-celebrate');
+  }
+}
+function syncSakuraSeason() {
+  const root=document.documentElement;
+  const on=sakuraSeasonActive();
+  if(root.dataset.sakuraSeason!==(on?'on':'off')) {
+    root.dataset.sakuraSeason=on?'on':'off';
+    document.getElementById('hero-3d-viewport')?.setAttribute('aria-label',on?'Sakura Dusk qishki archa':'3D Paxta gulli piyola sahnasi');
+    document.getElementById('eclipse-piyola')?.setAttribute('aria-label',on?'Qishki archa: maqom, statistika va Fokus':'Vazifalar holatini ko‘rish');
+  }
+  const button=document.getElementById('sakura-tree');
+  if(!button)return;
+  // The artwork is only requested when the real board hero is expanded and in view.
+  const visible=on&&currentTab==='board'&&currentUserId&&sakuraIntersection&&button.getClientRects().length>0&&
+    !document.getElementById('hero-showcase')?.classList.contains('collapsed');
+  if(!visible||!sakuraMotionAllowed()||activeFocusTimer?.taskId||document.getElementById('bottom-sheet')?.classList.contains('active')){sakuraStageController?.pause();return;}
+  if(sakuraStageController){sakuraStageController.resume();return;}
+  if(!sakuraStagePromise){
+    sakuraStagePromise=import('/app/sakura/scene.js?v=1').then(({createSakuraScene})=>{
+      sakuraStageController=createSakuraScene(button,button.querySelector('canvas'));
+      sakuraStageController?.setProgress(sakuraRatio,false);
+      syncSakuraSeason();
+    }).catch(()=>{button.dataset.render='fallback';});
+  }
+}
+function initSakuraSeason() {
+  const root=document.documentElement,stage=document.getElementById('sakura-tree');
+  if(!stage)return;
+  syncSakuraSeason();
+  if(typeof IntersectionObserver==='function') {
+    new IntersectionObserver(entries=>{sakuraIntersection=entries[0]?.isIntersecting===true;syncSakuraSeason();}).observe(stage);
+  } else {sakuraIntersection=true;}
+  const observer=new MutationObserver(syncSakuraSeason);
+  observer.observe(root,{attributes:true,attributeFilter:['class','data-theme','data-eclipse-motion']});
+  observer.observe(document.getElementById('hero-showcase'),{attributes:true,attributeFilter:['class']});
+  observer.observe(document.getElementById('tab-board'),{attributes:true,attributeFilter:['style']});
+  observer.observe(document.getElementById('app-shell'),{attributes:true,attributeFilter:['inert','hidden']});
+  observer.observe(document.getElementById('bottom-sheet'),{attributes:true,attributeFilter:['class']});
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',syncSakuraSeason);
+  document.addEventListener('visibilitychange',syncSakuraSeason);
+}
+function openSakuraSummary() {
+  const owner=currentUserId, scope=boardScope();
+  if(!owner||!currentWsId)return;
+  const own=sakuraOwnTasks();
+  const done=own?.filter(t=>t.done).length;
+  openCustomModal('Qishki archa · Yuksalish',body=>{
+    const rev=sheetRevision;
+    const current=()=>scope()&&owner===currentUserId&&rev===sheetRevision&&document.getElementById('bottom-sheet')?.classList.contains('active');
+    sakuraSummaryGuard=current;
+    body.innerHTML=`<section id="sakura-summary" class="sakura-summary">
+      <div class="sakura-summary-art"><span>SAKURA DUSK · 2027</span></div>
+      <div class="sakura-rank-line"><div><small>Shaxsiy maqom</small><strong id="sakura-rank">—</strong></div><div><small>Biriktirilgan (jami)</small><strong id="sakura-assigned-global">—</strong></div></div>
+      <h3>Mening vazifalarim · joriy ish maydoni</h3><div class="sakura-stats">
+        <div><b id="sakura-mine-total">—</b><small>Biriktirilgan</small></div>
+        <div><b id="sakura-mine-done">—</b><small>Bajarilgan</small></div>
+        <div><b id="sakura-mine-remaining">—</b><small>Qolgan</small></div>
+      </div>
+      <p id="sakura-summary-note" class="hint"></p>
+      <h3>Fokus</h3><div id="sakura-focus-options"></div>
+      <p class="hint">Maqom va vazifalar soni serverdagi mavjud ko‘rsatkichlar. Fokus mavjud taymer orqali ishlaydi.</p>
+    </section>`;
+    const fillUser=data=>{
+      body.querySelector('#sakura-rank').textContent=data?.statusNickname||'—';
+      body.querySelector('#sakura-assigned-global').textContent=data?.taskCount!=null&&Number.isFinite(Number(data.taskCount))?String(data.taskCount):'—';
+    };
+    fillUser(currentUser);
+    if(own!==null){
+      body.querySelector('#sakura-mine-total').textContent=String(own.length);
+      body.querySelector('#sakura-mine-done').textContent=String(done);
+      body.querySelector('#sakura-mine-remaining').textContent=String(own.length-done);
+    }
+    body.querySelector('#sakura-summary-note').textContent=own===null?'Doska ma’lumotlari hali tasdiqlanmagan.':'Arxivlanmagan, sizga biriktirilgan vazifalar.';
+    const focus=body.querySelector('#sakura-focus-options');
+    if(activeFocusTimer?.taskId){
+      const b=document.createElement('button');b.type='button';b.className='btn-action btn-gold-outline sakura-focus-button';b.dataset.action='sakura-focus-active';b.textContent='Faol Fokus sessiyasini ko‘rish';focus.append(b);
+    }else if(own!==null){
+      const eligible=own.filter(t=>!t.done);
+      if(!eligible.length)focus.textContent='Fokus uchun ochiq vazifa yo‘q.';
+      for(const {task} of eligible.slice(0,8)){
+        const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-focus-task';b.dataset.taskId=task.id;b.textContent=task.title||'Vazifa';focus.append(b);
+      }
+      if(eligible.length>8){const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-all-tasks';b.textContent='Barcha vazifalar';focus.append(b);}
+    } else focus.textContent='Vazifalar yuklangach Fokusni tanlang.';
+    // Refresh server-owned rank independently of board data. A closed/switched sheet is never updated.
+    void api('/api/me',{silent:true}).then(({data})=>{if(current()&&String(data?.id)===String(owner))fillUser(data);}).catch(()=>{});
+  });
+}
+window.sakuraFocusTask=function(taskId){
+  if(!sakuraSummaryGuard?.())return;
+  if(activeFocusTimer?.taskId)return openSakuraSummary();
+  if(!sakuraOwnTasks()?.some(({task,done})=>!done&&String(task.id)===String(taskId)))return;
+  return openSheet('view',taskId);
+};
+window.sakuraAllTasks=function(){
+  if(!sakuraSummaryGuard?.())return;
+  closeSheet();switchTab('mytasks');
+};
+window.sakuraFocusActive=function(){
+  if(!sakuraSummaryGuard?.()||!activeFocusTimer?.taskId)return;
+  closeSheet();
+  const banner=document.getElementById('active-timer-banner');
+  banner?.scrollIntoView?.({block:'nearest'});
+};
+function sakuraNotificationEffect(event){
+  if(!sakuraSeasonActive()||!currentUserId||currentTab!=='board'||!sakuraMotionAllowed()||activeFocusTimer?.taskId)return;
+  if(event?.type!=='NEW_NOTIFICATION'||!event.data?.id||event.data.read===true)return;
+  const key=String(currentUserId);if(sakuraNoticeScope!==key){sakuraNoticeScope=key;sakuraNotices.clear();sakuraLastNotice=0;}
+  if(sakuraNotices.has(event.data.id))return;
+  sakuraNotices.add(event.data.id);if(sakuraNotices.size>80)sakuraNotices.delete(sakuraNotices.values().next().value);
+  const now=Date.now();if(now-sakuraLastNotice<4000)return;sakuraLastNotice=now;
+  const stage=document.getElementById('sakura-tree');
+  const expanded=stage?.getClientRects().length&&!document.getElementById('hero-showcase')?.classList.contains('collapsed');
+  const target=expanded?stage:[document.querySelector('.sakura-mini'),document.getElementById('eclipse-piyola')].find(el=>el?.getClientRects().length);
+  if(!target)return;target.classList.remove('sakura-notice');void target.offsetWidth;target.classList.add('sakura-notice');
+  if(expanded)sakuraStageController?.snow();
+}
 
 let sortableRequest;
 function enableDragging(listEl) {
@@ -3389,6 +3542,7 @@ window.switchTab = function (tabId) {
   if (target) target.style.display = 'flex';
   currentTab = tabId;
   if(tabId!=='chat'){chatLeaveTab();}else chatEnterTab();
+  syncSakuraSeason();
   haptic('selection');
 
   if (tabId !== 'games' && window.ChoyGames && window.ChoyGames.destroyCurrent) {
@@ -3400,7 +3554,7 @@ window.switchTab = function (tabId) {
   if (tabId === 'chat') loadChatTab();
   if (tabId === 'stats') loadStats();
   if (tabId === 'workspace') loadWorkspaceSettingsTab();
-  if (tabId === 'profile') renderProfileTab();
+  if (tabId === 'profile') {renderProfileTab();window.ChoySocialProfile?.refresh();}
   if (tabId === 'admin') loadAdminDashboard();
   if (tabId === 'games' && window.ChoyGames) window.ChoyGames.init();
 };
@@ -4226,7 +4380,7 @@ window.openChatFindUser=function(inviteRow=null){
         for(const u of r?.data?.content||[]){if(String(u.id)===String(currentUserId))continue;const item=document.createElement('article');item.className='chat-tool-item';chatText(item,u.fullName||u.name||'Foydalanuvchi','chat-person-name');chatText(item,u.name?'@'+u.name:'');
           item.append(chatButton(inviteRow?'Taklif yuborish':'Suhbatni boshlash',async()=>{
             if(!current())return;if(inviteRow){try{await api('/api/chat/rooms/groups/'+encodeURIComponent(inviteRow.key)+'/invitations',{method:'POST',body:JSON.stringify({userId:u.id})});if(current()){showToast('Taklif yuborildi');closeSheet();}}catch(e){if(current())chatModalError(parent,e);}}else{closeSheet();openDirectChat(u);}
-          }));area.append(item);
+          }));if(!inviteRow&&window.ChoySocialProfile)item.append(chatButton('Profilni ko‘rish',()=>{if(current())window.ChoySocialProfile.openVisitor(socialProfileBridge(),u.id);}));area.append(item);
         }
         if(!area.children.length)chatText(area,'Foydalanuvchi topilmadi.');chatPageControls(area,page,Number(r?.data?.totalPages)||0,load);
       }catch(e){if(current()&&v===version){area.replaceChildren();chatModalError(area,e);}}
@@ -4250,6 +4404,7 @@ window.openChatFindGroup=function(){
 function openChatUserDetails(row){
   chatModal(row.title||'Foydalanuvchi',async(parent,current)=>{
     const area=document.createElement('div');parent.append(area);
+    if(window.ChoySocialProfile)area.append(chatButton('Profilni ko‘rish',()=>{if(current())window.ChoySocialProfile.openVisitor(socialProfileBridge(),row.key);}));
     await refreshChatBlocks();if(!current())return;
     const blocked=chatBlockedIds.has(row.key);
     const actions=chatActions(area);actions.append(chatButton(blocked?'Blokni yechish':'Foydalanuvchini bloklash',()=>tgConfirm(blocked?'Blokni yechasizmi?':'Bu foydalanuvchini bloklaysizmi? U sizga shaxsiy xabar yoki taklif yubora olmaydi.',async yes=>{
@@ -4873,8 +5028,10 @@ let focusTimerInterval = null;
 let focusTimerLoadedOnce = false;
 
 async function loadActiveFocusTimer() {
+  const epoch=sessionEpoch,owner=currentUserId;
   try {
     const res = await api('/api/timers/active');
+    if(epoch!==sessionEpoch||owner!==currentUserId)return;
     activeFocusTimer = res?.data || null;
     renderActiveFocusTimerBanner();
   } catch (e) {}
@@ -4885,6 +5042,7 @@ function renderActiveFocusTimerBanner() {
   const titleEl = document.getElementById('active-timer-title');
   const clockEl = document.getElementById('active-timer-clock');
   if (!banner) return;
+  syncSakuraSeason();
 
   if (focusTimerInterval) {
     clearInterval(focusTimerInterval);
@@ -5368,6 +5526,38 @@ window.loadWorkspaceSettingsTab = async function () {
 // ===== TAB 7: DEDICATED PROFILE & DEVELOPER HUB =====
 // All self-profile writes share one session-scoped editor. The draft belongs to
 // this authenticated account, never to a workspace, theme or replaced DOM node.
+function socialProfileBridge(){
+  const epoch=sessionEpoch,id=currentUserId;
+  const current=()=>Boolean(token&&epoch===sessionEpoch&&String(id)===String(currentUserId));
+  const canInvite=()=>current() && allWorkspaces.some(w=>w.id===currentWsId&&(String(w.ownerId)===String(id)||w.role==='OWNER'||w.role==='ADMIN'));
+  function modal(title,render){
+    if(!current())return;
+    openCustomModal(title,body=>{
+      const revision=sheetRevision,tab=currentTab;
+      const panel=document.createElement('div');body.append(panel);
+      render(panel,()=>current()&&sheetRevision===revision&&currentTab===tab);
+    });
+  }
+  return {key:epoch+':'+id,userId:id,current,api,modal,close:()=>closeSheet(),toast:showToast,confirm:tgConfirm,canInvite,
+    openOwn:()=>switchTab('profile'),
+    chat:dto=>{if(current()){closeSheet();switchTab('chat');openDirectChat(dto);}},
+    blocked:target=>{if(current()){chatBlockedIds.add(String(target));chatBlockEpoch=-1;syncChatComposer();refreshChatConversations();}},
+    copyShare:target=>{if(!current())return;modal('Profil havolasi',(body,isCurrent)=>{
+      const link=new URL('/app/',location.origin);link.searchParams.set('profile',String(target));const input=chatField(body,'Profil havolasi','input',{readOnly:true,value:link.href});
+      body.append(chatButton('Nusxalash',()=>{if(isCurrent())fallbackCopy(input.value);}));
+    });},
+    invite:dto=>{if(!canInvite())return;const ws=currentWsId;const workspace=allWorkspaces.find(w=>w.id===ws);
+      modal('Jamoaga taklif qilish',(body,isCurrent)=>{
+        chatText(body,(dto.fullName||dto.name)+' — '+(workspace?.title||workspace?.name||'Joriy ish maydoni'));
+        const send=chatButton('A’zo sifatida taklif qilish',async()=>{
+          if(!isCurrent()||send.disabled||ws!==currentWsId||!canInvite()||!dto.name)return;send.disabled=true;
+          try{await api('/api/workspaces/'+encodeURIComponent(ws)+'/invites',{method:'POST',body:JSON.stringify({usernameOrEmail:dto.name,role:'MEMBER'}),silent:true},false);if(isCurrent()){closeSheet();showToast('Taklif yuborildi.');}}
+          catch(e){if(isCurrent())chatModalError(body,e);}finally{if(isCurrent())send.disabled=false;}
+        });body.append(send);
+      });
+    }
+  };
+}
 let profileState = null;
 let profileViewState = null;
 const profileFields = {fullName:'prof-fullname-input', name:'prof-name-input'};
@@ -5514,6 +5704,8 @@ function renderProfileView(state) {
   const statusText=state.status==='loading'?'Profil ma’lumotlari yangilanmoqda…'
     : state.status==='error'?'Profil ma’lumotlari yangilanmadi. Ko‘rsatilgan eski ma’lumotlar tasdiqlanmagan.'
     : state.mutation?'So‘rov bajarilmoqda…':state.notice;
+  const retainedSocial=container.querySelector('#social-profile-container');
+  if(retainedSocial)retainedSocial.remove();
   container.innerHTML = `
     <!-- Card 1: Identity & Role Badge -->
     <div class="profile-card">
@@ -5666,6 +5858,12 @@ function renderProfileView(state) {
   for(const [key,id] of Object.entries(profileFields)){
     const el=document.getElementById(id);
     if(el)el.oninput=()=>{if(profileStateCurrent(state)&&profileViewState===state)state.draft[key]=el.value;};
+  }
+  // The social pane has its own session-scoped API state. Never use its
+  // data to update the credential editor or canonical authenticated identity.
+  if(window.ChoySocialProfile){
+    const social=retainedSocial||document.createElement('section');social.id='social-profile-container';container.prepend(social);
+    window.ChoySocialProfile.mount(social,socialProfileBridge());
   }
   container.setAttribute('aria-busy',String(state.status==='loading'||Boolean(state.mutation)));
 }
@@ -6080,11 +6278,14 @@ window.openChangePasswordModal = function () {
 window.logout = async function (reason) {
   if (!token) return;
   ++sessionEpoch;
+  window.ChoySocialProfile?.clear();
   chatDrafts.clear();chatSending.clear();chatIdempotency.clear();chatLastRead.clear();chatReadAcks.clear();chatBlockedIds.clear();chatBlockEpoch=-1;chatPublicCapabilityEpoch=-1;chatCanModeratePublic=false;clearTimeout(chatDirectoryQueryTimer);chatLeaveTab();chatPendingFiles=[];chatRealtimeLog.length=0;chatReadInFlight.clear();chatReadDirty.clear();clearTimeout(chatReadTimer);clearTimeout(chatDirectoryTimer);chatDirectoryTimer=null;
   ++boardLoadVersion;
   disconnectWebSocket();
   token = null;
   currentUser = currentUserId = currentWsId = null;
+  activeFocusTimer=null;focusTimerLoadedOnce=false;renderActiveFocusTimerBanner();
+  sakuraSummaryGuard=null;sakuraNotices.clear();sakuraStageController?.pause();
   clearBoardData();
   closeSheet();
   document.getElementById('app-shell').hidden = true;
@@ -6336,6 +6537,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
     return;
   }
   if (rawFrame.includes('/queue/notifications')) {
+    sakuraNotificationEffect(ev);
     refreshNotificationsBadge();
     if(currentTab==='chat')scheduleChatConversations();
     return;
@@ -6514,6 +6716,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   }
 
   bindStageParallax('hero-3d-viewport', 'hero-3d-scene');
+  initSakuraSeason();
 
 })();
 

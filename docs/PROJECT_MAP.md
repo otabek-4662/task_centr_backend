@@ -2,7 +2,7 @@
 
 > Ushbu hujjatda model fayllari, controllerlar, asosiy servislar, repozitoriylar va Flyway migratsiyalari ro‘yxati berilgan.
 
-## 1. Model fayllari (`model/*.java`) — Jami: 53 ta
+## 1. Model fayllari (`model/*.java`) — Jami: 64 ta
 
 - `Attachment.java`
 - `AuthDevice.java`
@@ -38,6 +38,8 @@
 - `PlatformSetting.java`
 - `PresenceSession.java`
 - `Priority.java`
+- `ProfileFollow.java`
+- `ProfileFriendship.java`
 - `RecurrenceRule.java`
 - `RefreshToken.java`
 - `Sprint.java`
@@ -52,16 +54,26 @@
 - `User.java`
 - `UserContact.java`
 - `UserPresence.java`
+- `UserProfile.java`
 - `Workspace.java`
 - `WorkspaceInvitation.java`
 - `WorkspaceMember.java`
 - `WorkspaceMemberId.java`
 - `WorkspaceRole.java`
+- `XpAchievementRule.java`
+- `XpCosmeticItem.java`
+- `XpCosmeticVersion.java`
+- `XpFocusReceipt.java`
+- `XpInventoryItem.java`
+- `XpLedgerEntry.java`
+- `XpRuleVersion.java`
+- `XpUserAchievement.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 48 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 51 ta
 
 - `AdminChatReportController.java`
 - `AdminController.java`
+- `AdminXpController.java`
 - `AttachmentController.java`
 - `AuthController.java`
 - `AuthV1LegacyController.java`
@@ -90,6 +102,7 @@
 - `LabelController.java`
 - `NotificationController.java`
 - `PlatformControlController.java`
+- `ProfileController.java`
 - `RegistrationVerificationController.java`
 - `ReportController.java`
 - `SessionController.java`
@@ -108,8 +121,9 @@
 - `WorkspaceController.java`
 - `WorkspaceInvitationController.java`
 - `WorkspaceMemberController.java`
+- `XpController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 68 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 71 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
@@ -154,6 +168,7 @@
 - `LoginVerificationService.java`
 - `NotificationService.java`
 - `PlatformControlService.java`
+- `ProfileService.java`
 - `RecurringTaskService.java`
 - `RegistrationVerificationService.java`
 - `ReportService.java`
@@ -179,6 +194,8 @@
 - `WorkspaceMemberService.java`
 - `WorkspaceMentionRecipients.java`
 - `WorkspaceService.java`
+- `XpService.java`
+- `XpShopService.java`
 
 ## 4. Repositoriylar (`repository/*.java`) — Jami: 37 ta
 
@@ -220,7 +237,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 74 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 77 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -296,3 +313,6 @@
 - `V77__chat_room_states.sql`
 - `V78__chat_message_tools.sql`
 - `V79__chat_delivery_safeguards.sql`
+- `V80__social_profiles.sql`
+- `V81__xp_ledger_and_focus_achievements.sql`
+- `V82__xp_cosmetic_shop.sql`

@@ -128,6 +128,15 @@
       case 'piyola-interact':
         call('interactWithPiyola');
         break;
+      case 'sakura-focus-task':
+        call('sakuraFocusTask', el.dataset.taskId);
+        break;
+      case 'sakura-focus-active':
+        call('sakuraFocusActive');
+        break;
+      case 'sakura-all-tasks':
+        call('sakuraAllTasks');
+        break;
       case 'play-game':
         call('playGame', el.dataset.game);
         break;

@@ -10,6 +10,7 @@ import com.taskcenter.model.User;
 import com.taskcenter.repository.FocusTimerRepository;
 import com.taskcenter.repository.TaskRepository;
 import com.taskcenter.repository.TaskWorklogRepository;
+import com.taskcenter.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,23 @@ public class FocusTimerService {
     private final Clock clock;
 
     private TaskWorklogRepository taskWorklogRepository;
+    private XpService xpService;
+    private UserRepository focusUsers;
+
+    @Autowired(required = false)
+    public void setFocusUsers(UserRepository focusUsers) { this.focusUsers = focusUsers; }
+
+    private void lockFocusUser(User user) {
+        if (focusUsers != null) {
+            User locked = focusUsers.findForSecurityChange(user.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
+            if (locked.isBlocked()) throw new com.taskcenter.exception.ForbiddenException("Hisob bloklangan");
+        }
+    }
+
+    @Autowired(required = false)
+    public void setXpService(XpService xpService) { this.xpService = xpService; }
+
 
     public FocusTimerService(
             FocusTimerRepository focusTimerRepository,
@@ -62,6 +80,8 @@ public class FocusTimerService {
             throw new BadRequestException("Foydalanuvchi aniqlanmadi");
         }
 
+        // Serialize start/stop even when no active row exists yet.
+        lockFocusUser(user);
         // Deactivate any existing active timers for this user
         focusTimerRepository.findActiveForUpdate(user.getId()).ifPresent(active -> {
             active.setIsActive(false);
@@ -98,6 +118,7 @@ public class FocusTimerService {
             throw new BadRequestException("Foydalanuvchi aniqlanmadi");
         }
 
+        lockFocusUser(user);
         FocusTimer timer = focusTimerRepository.findActiveForUpdate(user.getId())
                 .orElseThrow(() -> new BadRequestException("Sizda faol Pomodoro taymeri mavjud emas"));
 
@@ -137,6 +158,8 @@ public class FocusTimerService {
         timer.setLoggedHoursAdded(hours);
 
         FocusTimer saved = focusTimerRepository.save(timer);
+        // Server-owned, completed timer only; starts/replaced timers never award XP.
+        if (xpService != null) xpService.recordFocusCompletion(saved, task != null);
         return toDto(saved, task);
     }
 
