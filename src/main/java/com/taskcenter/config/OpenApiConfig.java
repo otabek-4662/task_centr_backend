@@ -164,6 +164,14 @@ public class OpenApiConfig {
                 openApi.setComponents(new Components());
             }
 
+            // Legacy endpoints never return GROUP or WORKSPACE; their dedicated API uses RoomMessage.
+            var schemas = openApi.getComponents().getSchemas();
+            if (schemas != null && schemas.get("ChatMessageDto") != null) {
+                var properties = schemas.get("ChatMessageDto").getProperties();
+                if (properties != null && properties.get("type") != null) {
+                    ((Schema) properties.get("type")).setEnum(java.util.List.of("PUBLIC", "DIRECT"));
+                }
+            }
             errorSchemas.forEach(openApi.getComponents()::addSchemas);
             openApi.getComponents().addSchemas("ErrorResponse", errorSchema);
 

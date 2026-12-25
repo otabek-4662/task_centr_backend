@@ -12,17 +12,18 @@ test('stale destructive confirmation cannot delete another task',async()=>{
 });
 test('send completion preserves a newer composer draft',async()=>{
  let release; const input={value:'FIRST',disabled:false,focus(){}};
- const env={window:{},document:{getElementById:()=>input},chatScope:()=> 'public:',chatDraftKey:()=> 'a',chatSending:new Set(),chatDrafts:new Map(),chatReplyToId:null,sessionEpoch:1,chatChannel:'public',currentTab:'chat',api:()=>new Promise(r=>release=r),cancelChatReply(){},loadChatMessages:async()=>{}};
- vm.createContext(env);vm.runInContext(section(repaired,'window.sendChatMessage =','// ===== TAB 5:'),env);
+ const env={window:{},document:{getElementById:()=>input},chatScope:()=> 'public:',chatDraftKey:()=> 'a',chatSending:new Set(),chatDrafts:new Map(),chatReplyToId:null,chatPendingFiles:[],renderChatPendingFiles(){},chatCanSend:()=>true,chatRoomPerm:()=>true,sharedChat:()=>false,chatIdempotency:new Map(),crypto:{randomUUID:()=> 'fixture-message-id'},syncChatComposer:()=>{input.disabled=false},chatRoomVisible:()=>true,scheduleChatConversations(){},scheduleChatRead(){},sessionEpoch:1,chatChannel:'public',activeChatPartner:null,currentTab:'chat',api:()=>new Promise(r=>release=r),cancelChatReply(){},loadChatMessages:async()=>{}};
+ vm.createContext(env);vm.runInContext(section(repaired,'window.sendChatMessage=','// ===== TAB 5:'),env);
  const pending=env.window.sendChatMessage();input.value='FIRST NEXT';release();await pending;assert.equal(input.value,'FIRST NEXT');assert.equal(input.disabled,false);
 });
-test('only active direct conversation reloads',()=>{
- let reloads=0,contacts=0;
- const env={currentTab:'chat',chatChannel:'direct',activeChatPartner:{id:'B'},currentUserId:'A',document:{querySelector:()=>null},loadChatMessages:()=>reloads++,loadChatTab:()=>contacts++};
+test('only active direct conversation receives realtime messages, with coalesced directory refresh',()=>{
+ let applied=0,contacts=0;
+ const env={currentTab:'chat',chatChannel:'direct',activeChatPartner:{id:'B'},currentUserId:'A',document:{querySelector:()=>null},
+  chatScope:()=> 'direct:B',chatRoomVisible:()=>true,messageNode:()=>null,applyChatMessage:()=>applied++,scheduleChatConversations:()=>contacts++,scheduleChatRead:()=>{}};
  vm.createContext(env);vm.runInContext(section(repaired,'function handleRealTimeEvent(','  if (rawFrame.includes(\'/queue/notifications\'))')+'}',env);
  const frame='MESSAGE\ndestination:/user/queue/private-chat\n\n{}';
- env.handleRealTimeEvent({senderId:'C',recipientId:'A'},frame);
- env.handleRealTimeEvent({senderId:'B',recipientId:'A'},frame);
- env.handleRealTimeEvent({},'MESSAGE\ndestination:/topic/public-chat\n\n{}');
- assert.equal(reloads,1);assert.equal(contacts,2);
+ env.handleRealTimeEvent({id:'1',senderId:'C',recipientId:'A',type:'DIRECT'},frame);
+ env.handleRealTimeEvent({id:'2',senderId:'B',recipientId:'A',type:'DIRECT'},frame);
+ env.handleRealTimeEvent({id:'3',type:'PUBLIC'},'MESSAGE\ndestination:/topic/public-chat\n\n{}');
+ assert.equal(applied,1);assert.equal(contacts,3);
 });

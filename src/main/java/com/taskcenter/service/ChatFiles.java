@@ -25,9 +25,11 @@ public class ChatFiles {
     private static final String PREFIX = "/api/files/chat-attachments/";
     private final JdbcTemplate db;
     private final FileStorageService storage;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ChatAbuseLimits abuse;
 
     @Transactional
     public FileUploadResponse upload(MultipartFile file, String owner) {
+        if(abuse!=null) abuse.check(owner,ChatAbuseLimits.Kind.UPLOAD);
         String name = file.getOriginalFilename();
         if (file.getContentType() != null && file.getContentType().length() > 100) throw invalid();
         if (name == null || name.isBlank() || name.length() > 180 || name.matches("(?s).*[\\\\/\\p{Cntrl}?#%].*")
@@ -78,17 +80,23 @@ public class ChatFiles {
     public void requireRead(String fileName, String userId) {
         String url = PREFIX + fileName;
         // An unattached upload belongs only to its uploader. A deleted message grants no access.
-        Boolean allowed = db.queryForObject("""
+        Boolean allowed = new NamedParameterJdbcTemplate(db).queryForObject("""
                 SELECT EXISTS (
                   SELECT 1 FROM chat_uploads u
                   LEFT JOIN message_attachments a ON a.file_url=u.file_url AND a.deleted_at IS NULL
                   LEFT JOIN chat_messages m ON m.id=a.message_id AND m.deleted_at IS NULL
-                  WHERE (u.file_url=? OR u.thumbnail_url=?) AND (
-                    (u.claimed=false AND u.owner_id=?) OR
-                    (u.claimed=true AND m.sender_id=u.owner_id AND
-                      (m.type='PUBLIC' OR (m.type='DIRECT' AND (m.sender_id=? OR m.recipient_id=?)))))
+                  WHERE (u.file_url=:url OR u.thumbnail_url=:url) AND (
+                    (u.claimed=false AND u.owner_id=:actor) OR
+                    (u.claimed=true AND m.sender_id=u.owner_id AND (
+                      m.type='PUBLIC' OR (m.type='DIRECT' AND (m.sender_id=:actor OR m.recipient_id=:actor) AND NOT EXISTS (SELECT 1 FROM chat_hidden_messages h WHERE h.message_id=m.id AND h.user_id=:actor))
+                      OR (m.type='WORKSPACE' AND EXISTS (SELECT 1 FROM workspaces w WHERE w.id=m.room_id AND w.deleted_at IS NULL
+                        AND (w.owner_id=:actor OR EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=w.id AND wm.user_id=:actor))))
+                      OR (m.type='GROUP' AND EXISTS (SELECT 1 FROM chat_groups g JOIN chat_group_members gm ON gm.group_id=g.id
+                        WHERE g.id=m.room_id AND gm.user_id=:actor AND gm.state='ACTIVE'
+                        AND (gm.role='OWNER' OR g.full_history OR m.created_at>=gm.joined_at)))
+                    )))
                 )
-                """, Boolean.class, url, url, userId, userId, userId);
+                """, Map.of("url",url,"actor",userId), Boolean.class);
         if (!Boolean.TRUE.equals(allowed)) throw new ResourceNotFoundException("Fayl topilmadi");
     }
 

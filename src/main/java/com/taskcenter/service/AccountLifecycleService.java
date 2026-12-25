@@ -48,6 +48,7 @@ public class AccountLifecycleService {
                 || locked.stream().anyMatch(u -> u.blocked() && !id.equals(u.id()))) {
             throw new ConflictException("OWNER_UNAVAILABLE", "Har bir yangi ega boshqa faol akkaunt bo‘lishi kerak");
         }
+        if(ownsChatGroup(id)) throw new ConflictException("CHAT_GROUP_OWNER_REQUIRED","Guruh egaligini avval boshqa faol a’zoga o‘tkazing");
         var workspaces = lockWorkspaces(id);
         if (!owners.keySet().equals(new HashSet<>(workspaces))) {
             throw new ConflictException("WORKSPACE_OWNERS_REQUIRED", "Har bir faol ish maydoni uchun yangi egani ko‘rsating");
@@ -61,6 +62,10 @@ public class AccountLifecycleService {
         controls.invalidateAccess(id);
         controls.record(actor, "USER_DELETED", id);
         caches.evictAccountAccessAfterCommit();
+    }
+
+    private boolean ownsChatGroup(String id) {
+        return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS (SELECT 1 FROM chat_groups WHERE owner_id=?)",Boolean.class,id));
     }
 
     private List<String> lockWorkspaces(String id) {
@@ -108,6 +113,7 @@ public class AccountLifecycleService {
         LocalDateTime deleted = lockDeleted(id);
         LocalDateTime timestamp = now();
         if (deleted == null || timestamp.isBefore(deleted.plusDays(GRACE_DAYS))) return false;
+        if(ownsChatGroup(id)) throw new ConflictException("CHAT_GROUP_OWNER_REQUIRED","Guruh egaligini tiklash yoki faol a’zoga o‘tkazish kerak");
         var legacy = lockWorkspaces(id);
         if (!legacy.isEmpty()) {
             if (superAdminId.isBlank() || db.queryForList("""
@@ -150,6 +156,22 @@ public class AccountLifecycleService {
             db.update("DELETE FROM " + table + " WHERE user_id=?", id);
         }
         db.update("DELETE FROM user_contacts WHERE user_id=? OR contact_user_id=?", id, id);
+        // Social profile is private. Restore grace period retains these rows; finalization
+        // removes them, and profile_visibility cascades from user_profiles.
+        db.update("DELETE FROM profile_visibility WHERE user_id=?", id);
+        db.update("DELETE FROM user_profiles WHERE user_id=?", id);
+        db.update("DELETE FROM profile_follows WHERE follower_id=? OR followed_id=?", id, id);
+        db.update("DELETE FROM profile_friendships WHERE low_id=? OR high_id=?", id, id);
+        // Operational XP credits are append-only. Account finalization erases owner
+        // private records; immutable admin rules/audit attribution remains as alias.
+        db.update("DELETE FROM xp_user_achievements WHERE user_id=?", id);
+        db.update("DELETE FROM xp_focus_receipts WHERE user_id=?", id);
+        db.update("DELETE FROM xp_inventory_items WHERE user_id=?", id);
+        db.update("DELETE FROM xp_ledger_entries WHERE user_id=?", id);
+        db.update("DELETE FROM chat_group_members WHERE user_id=?",id);
+        db.update("DELETE FROM chat_room_states WHERE user_id=?",id);
+        db.update("DELETE FROM chat_hidden_messages WHERE user_id=?",id);
+        db.update("DELETE FROM chat_blocks WHERE blocker_id=? OR blocked_id=?",id,id);
         db.update("UPDATE workspace_invitations SET receiver_email=NULL, email_delivery_error=NULL WHERE receiver_id=?", id);
         db.update("""
                 UPDATE workspace_invitations SET status='CANCELLED'

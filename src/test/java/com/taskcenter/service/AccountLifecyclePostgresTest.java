@@ -243,6 +243,37 @@ class AccountLifecyclePostgresTest extends AuthPostgresTest {
         mvc.perform(post(USERS+"gone/restore").header("Authorization", auth)).andExpect(status().isNotFound());
     }
 
+    @Test void finalizedAccountClearsPrivateProfileAndXpWithoutDeletingOtherPeopleOrAdminRules() {
+        account("social-gone"); account("social-peer");
+        db.update("INSERT INTO user_profiles(user_id,bio) VALUES ('social-gone','private bio'),('social-peer','peer bio')");
+        db.update("INSERT INTO profile_visibility(user_id,field_name,audience) VALUES ('social-gone','bio','SELF')");
+        db.update("INSERT INTO profile_follows(id,follower_id,followed_id) VALUES ('cleanup-follow1','social-gone','social-peer'),('cleanup-follow2','social-peer','social-gone')");
+        db.update("INSERT INTO profile_friendships(id,low_id,high_id,requester_id,state,updated_at) VALUES ('cleanup-friend','social-gone','social-peer','social-gone','ACCEPTED',?)",AppTime.nowUtc());
+        db.update("INSERT INTO xp_achievement_rules(code,name,focus_sessions,actor_id,reason,created_at) VALUES ('cleanup-test','Test award',1,?,'fixture',?)",ADMIN,AppTime.nowUtc());
+        db.update("INSERT INTO xp_focus_receipts(timer_id,user_id,reward_day,qualified,rewarded) VALUES ('cleanup-timer','social-gone',?,true,false)",AppTime.today());
+        db.update("INSERT INTO xp_ledger_entries(id,user_id,kind,amount,earned_at,reason,actor_id) VALUES ('cleanup-credit','social-gone','ADMIN_BONUS',5,?,'private note',?),('cleanup-peer-credit','social-peer','ADMIN_BONUS',5,?,'peer note',?)",AppTime.nowUtc(),ADMIN,AppTime.nowUtc(),ADMIN);
+        db.update("INSERT INTO xp_user_achievements(id,user_id,code,name,earned_at,pinned_position) VALUES ('cleanup-award','social-gone','cleanup-test','Test award',?,1),('cleanup-peer-award','social-peer','cleanup-test','Test award',?,1)",AppTime.nowUtc(),AppTime.nowUtc());
+        Long catalogVersion=db.queryForObject("INSERT INTO xp_cosmetic_versions(code,name,type,price_xp,active,actor_id,reason,created_at) VALUES ('cleanup-frame','Cleanup frame','AVATAR_FRAME',1,true,?,'fixture',?) RETURNING id",Long.class,ADMIN,AppTime.nowUtc());
+        db.update("INSERT INTO xp_cosmetic_items(code,name,type,price_xp,active,catalog_version) VALUES ('cleanup-frame','Cleanup frame','AVATAR_FRAME',1,true,?)",catalogVersion);
+        db.update("INSERT INTO xp_inventory_items(id,user_id,code,name,type,price_paid,catalog_version,acquired_at,equipped) VALUES ('cleanup-item','social-gone','cleanup-frame','Cleanup frame','AVATAR_FRAME',1,?,?,true),('cleanup-peer-item','social-peer','cleanup-frame','Cleanup frame','AVATAR_FRAME',1,?,?,true)",catalogVersion,AppTime.nowUtc(),catalogVersion,AppTime.nowUtc());
+        accounts.delete("social-gone",Map.of(),actor);
+        // Grace period preserves data for a restore. Irreversible finalization erases it.
+        assertThat(count("user_profiles WHERE user_id='social-gone'")).isOne();
+        at(DEADLINE);
+        assertThat(accounts.finalizeExpired("social-gone")).isTrue();
+        for (String table : java.util.List.of("user_profiles","profile_visibility","xp_focus_receipts","xp_ledger_entries","xp_user_achievements","xp_inventory_items")) {
+            assertThat(count(table+" WHERE user_id='social-gone'")).as(table).isZero();
+        }
+        assertThat(count("profile_follows WHERE follower_id='social-gone' OR followed_id='social-gone'")).isZero();
+        assertThat(count("profile_friendships WHERE low_id='social-gone' OR high_id='social-gone'")).isZero();
+        assertThat(count("user_profiles WHERE user_id='social-peer'")).isOne();
+        assertThat(count("xp_ledger_entries WHERE user_id='social-peer'")).isOne();
+        assertThat(count("xp_user_achievements WHERE user_id='social-peer'")).isOne();
+        assertThat(count("xp_inventory_items WHERE user_id='social-peer'")).isOne();
+        assertThat(count("xp_cosmetic_versions WHERE code='cleanup-frame'")).isOne();
+        assertThat(count("xp_achievement_rules WHERE code='cleanup-test'")).isOne();
+    }
+
     @Test void historicalDeletionUsesOriginalTimestampAndConfiguredAdmin() {
         account("historical");
         workspace("old", "historical");

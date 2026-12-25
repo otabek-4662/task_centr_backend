@@ -18,17 +18,17 @@ public class ChatUserDto {
             example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", requiredMode = Schema.RequiredMode.REQUIRED)
     private String id;
 
-    @Schema(description = "Foydalanuvchi login nomi", example = "elshod", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Foydalanuvchi login nomi; yangi suhbat qidiruvida maxfiy login bo‘sh satr bo‘ladi", example = "elshod", requiredMode = Schema.RequiredMode.REQUIRED)
     private String name;
 
-    @Schema(description = "Foydalanuvchining to'liq ismi. Ism belgilanmagan bo'lsa, login nomi qaytadi.",
+    @Schema(description = "Foydalanuvchining ruxsatli to‘liq ismi; bo‘lmasa faqat ko‘rinadigan login ishlatiladi.",
             example = "Elshod Karimov", requiredMode = Schema.RequiredMode.REQUIRED)
     private String fullName;
 
-    @Schema(description = "Foydalanuvchi email manzili", example = "elshod@example.com", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    @Schema(description = "Eski moslik maydoni; boshqa foydalanuvchilarning emaili chatda qaytarilmaydi (null).", deprecated = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String email;
 
-    @Schema(description = "Foydalanuvchi hozir onlayn bo'lsa true", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Foydalanuvchining ko‘rinadigan onlayn holati (yashirilganda false)", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
     @Builder.Default
     private boolean online = false;
 

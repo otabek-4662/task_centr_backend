@@ -40,7 +40,7 @@ function applyAppTheme(name) {
     if (fallback) fallback.src = fallback.dataset.src;
     const script = document.createElement('script');
     script.id = 'ec-renderer';
-    script.src = '/app/eclipse/scene.js?v=1';
+    script.src = '/app/eclipse/scene.js?v=2';
     script.onerror = () => script.remove();
     document.head.appendChild(script);
   }
@@ -252,13 +252,15 @@ let sortPrefs = {};
 let botUsername = '';
 
 // Chat state
-let chatChannel = 'public'; // 'public' | 'direct'
+let chatChannel = 'public'; // public, direct, workspace, group
 let activeChatPartner = null; // { id, name, fullName }
 let chatReplyToId = null;
 let chatUsers = [];
 
 const urlParams = new URLSearchParams(window.location.search);
 let initialTaskId = urlParams.get('task');
+let initialProfileId = urlParams.get('profile');
+if(initialProfileId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(initialProfileId))initialProfileId=null;
 if (!initialTaskId && tg.initDataUnsafe?.start_param?.startsWith('task_')) {
   initialTaskId = tg.initDataUnsafe.start_param.substring(5);
 }
@@ -503,6 +505,7 @@ async function initCore() {
 
   window.cupLoader.advance(.76);
   await loadWorkspacesList();
+  if(initialProfileId&&window.ChoySocialProfile){const id=initialProfileId;initialProfileId=null;const url=new URL(location.href);url.searchParams.delete('profile');history.replaceState(history.state,'',url);switchTab('profile');if(String(id)!==String(currentUserId))window.ChoySocialProfile.openVisitor(socialProfileBridge(),id);}
 }
 
 function updateSidebarUser() {
@@ -1045,7 +1048,7 @@ async function init() {
     return;
   }
   // Never intercept a session, a Mini App launch or a targeted link.
-  if (!token && !browserSession.available() && !isTma && !initialTaskId && !location.hash
+  if (!token && !browserSession.available() && !isTma && !initialTaskId && !initialProfileId && !location.hash
       && !['invite','inviteToken','tgWebAppStartParam'].some(key => urlParams.has(key))) {
     if (history.state?.tcEntry) openHomeAuth(history.state.tcEntry);
     else showHome();
@@ -1363,6 +1366,7 @@ function clearBoardData() {
   updateBoardMetadataNotice();
   colsData = [];
   tasksData = [];
+  updateSakuraProgress();
   window.updateProfileKpis?.();
   workspaceMembers = [];
   workspaceLabels = [];
@@ -1689,6 +1693,7 @@ function updateHeroLiveStats() {
 
   const floatDone = document.getElementById('float-chip-done-text');
   if (floatDone) floatDone.textContent = `Samaradorlik: ${pct}% (${doneCount}/${total})`;
+  updateSakuraProgress();
 }
 
 function escapeHtmlText(str) {
@@ -1721,6 +1726,7 @@ window.toggleHeroShowcase = function () {
 };
 
 window.interactWithPiyola = function () {
+  if (document.documentElement.dataset.sakuraSeason==='on' && document.documentElement.dataset.theme!=='lunar' && currentUserId && currentTab==='board') return openSakuraSummary();
   const card = document.querySelector('.hero-piyola-card3d');
   if (card) {
     card.classList.remove('piyola-bounce');
@@ -1746,6 +1752,153 @@ window.interactWithPiyola = function () {
   }
   showToast(msg);
 };
+
+// Seasonal art is separate from public landing and from the existing rank/timer business rules.
+function sakuraSeasonActive(now=Date.now()) {
+  return now>=Date.parse('2026-12-25T00:00:00+05:00') && now<Date.parse('2027-01-08T00:00:00+05:00');
+}
+let sakuraStageController=null, sakuraStagePromise=null, sakuraIntersection=false, sakuraProgressKey=null, sakuraDone=0, sakuraRatio=0;
+let sakuraSummaryGuard=null, sakuraLastNotice=0, sakuraNoticeScope=null;
+const sakuraNotices=new Set();
+function sakuraMotionAllowed() {
+  return !document.hidden && !document.documentElement.classList.contains('no-animations') &&
+    document.documentElement.dataset.eclipseMotion!=='off' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function sakuraOwnTasks() {
+  if(!currentUserId || !window.profileBoardKnown?.())return null;
+  const columns=new Map(colsData.map(c=>[c.id,c]));
+  return tasksData.filter(t=>!t.isArchived && (!t.workspaceId || t.workspaceId===currentWsId) &&
+    columns.has(t.columnId) && (t.assignees||[]).some(a=>String(a.id)===String(currentUserId)))
+    .map(t=>({task:t,done:columns.get(t.columnId).isDone===true}));
+}
+function updateSakuraProgress() {
+  const stage=document.getElementById('sakura-tree');
+  if(!stage||document.documentElement.dataset.sakuraSeason!=='on')return;
+  const own=sakuraOwnTasks(), done=own?.filter(t=>t.done).length||0;
+  const key=own===null?null:JSON.stringify([sessionEpoch,currentWsId,currentUserId]);
+  const celebrate=Boolean(key&&key===sakuraProgressKey&&done>sakuraDone);
+  sakuraProgressKey=key;sakuraDone=done;sakuraRatio=own&&own.length?done/own.length:0;
+  document.getElementById('sakura-progress').textContent=own===null?'Yuklanmoqda…':`${done}/${own.length} bajarildi`;
+  sakuraStageController?.setProgress(sakuraRatio,celebrate);
+  if(celebrate && sakuraMotionAllowed() && stage.getClientRects().length) {
+    stage.classList.remove('sakura-celebrate');void stage.offsetWidth;stage.classList.add('sakura-celebrate');
+  }
+}
+function syncSakuraSeason() {
+  const root=document.documentElement;
+  const on=sakuraSeasonActive();
+  if(root.dataset.sakuraSeason!==(on?'on':'off')) {
+    root.dataset.sakuraSeason=on?'on':'off';
+    document.getElementById('hero-3d-viewport')?.setAttribute('aria-label',on?'Sakura Dusk qishki archa':'3D Paxta gulli piyola sahnasi');
+    document.getElementById('eclipse-piyola')?.setAttribute('aria-label',on?'Qishki archa: maqom, statistika va Fokus':'Vazifalar holatini ko‘rish');
+  }
+  const button=document.getElementById('sakura-tree');
+  if(!button)return;
+  // The artwork is only requested when the real board hero is expanded and in view.
+  const visible=on&&currentTab==='board'&&currentUserId&&sakuraIntersection&&button.getClientRects().length>0&&
+    !document.getElementById('hero-showcase')?.classList.contains('collapsed');
+  if(!visible||!sakuraMotionAllowed()||activeFocusTimer?.taskId||document.getElementById('bottom-sheet')?.classList.contains('active')){sakuraStageController?.pause();return;}
+  if(sakuraStageController){sakuraStageController.resume();return;}
+  if(!sakuraStagePromise){
+    sakuraStagePromise=import('/app/sakura/scene.js?v=1').then(({createSakuraScene})=>{
+      sakuraStageController=createSakuraScene(button,button.querySelector('canvas'));
+      sakuraStageController?.setProgress(sakuraRatio,false);
+      syncSakuraSeason();
+    }).catch(()=>{button.dataset.render='fallback';});
+  }
+}
+function initSakuraSeason() {
+  const root=document.documentElement,stage=document.getElementById('sakura-tree');
+  if(!stage)return;
+  syncSakuraSeason();
+  if(typeof IntersectionObserver==='function') {
+    new IntersectionObserver(entries=>{sakuraIntersection=entries[0]?.isIntersecting===true;syncSakuraSeason();}).observe(stage);
+  } else {sakuraIntersection=true;}
+  const observer=new MutationObserver(syncSakuraSeason);
+  observer.observe(root,{attributes:true,attributeFilter:['class','data-theme','data-eclipse-motion']});
+  observer.observe(document.getElementById('hero-showcase'),{attributes:true,attributeFilter:['class']});
+  observer.observe(document.getElementById('tab-board'),{attributes:true,attributeFilter:['style']});
+  observer.observe(document.getElementById('app-shell'),{attributes:true,attributeFilter:['inert','hidden']});
+  observer.observe(document.getElementById('bottom-sheet'),{attributes:true,attributeFilter:['class']});
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',syncSakuraSeason);
+  document.addEventListener('visibilitychange',syncSakuraSeason);
+}
+function openSakuraSummary() {
+  const owner=currentUserId, scope=boardScope();
+  if(!owner||!currentWsId)return;
+  const own=sakuraOwnTasks();
+  const done=own?.filter(t=>t.done).length;
+  openCustomModal('Qishki archa · Yuksalish',body=>{
+    const rev=sheetRevision;
+    const current=()=>scope()&&owner===currentUserId&&rev===sheetRevision&&document.getElementById('bottom-sheet')?.classList.contains('active');
+    sakuraSummaryGuard=current;
+    body.innerHTML=`<section id="sakura-summary" class="sakura-summary">
+      <div class="sakura-summary-art"><span>SAKURA DUSK · 2027</span></div>
+      <div class="sakura-rank-line"><div><small>Shaxsiy maqom</small><strong id="sakura-rank">—</strong></div><div><small>Biriktirilgan (jami)</small><strong id="sakura-assigned-global">—</strong></div></div>
+      <h3>Mening vazifalarim · joriy ish maydoni</h3><div class="sakura-stats">
+        <div><b id="sakura-mine-total">—</b><small>Biriktirilgan</small></div>
+        <div><b id="sakura-mine-done">—</b><small>Bajarilgan</small></div>
+        <div><b id="sakura-mine-remaining">—</b><small>Qolgan</small></div>
+      </div>
+      <p id="sakura-summary-note" class="hint"></p>
+      <h3>Fokus</h3><div id="sakura-focus-options"></div>
+      <p class="hint">Maqom va vazifalar soni serverdagi mavjud ko‘rsatkichlar. Fokus mavjud taymer orqali ishlaydi.</p>
+    </section>`;
+    const fillUser=data=>{
+      body.querySelector('#sakura-rank').textContent=data?.statusNickname||'—';
+      body.querySelector('#sakura-assigned-global').textContent=data?.taskCount!=null&&Number.isFinite(Number(data.taskCount))?String(data.taskCount):'—';
+    };
+    fillUser(currentUser);
+    if(own!==null){
+      body.querySelector('#sakura-mine-total').textContent=String(own.length);
+      body.querySelector('#sakura-mine-done').textContent=String(done);
+      body.querySelector('#sakura-mine-remaining').textContent=String(own.length-done);
+    }
+    body.querySelector('#sakura-summary-note').textContent=own===null?'Doska ma’lumotlari hali tasdiqlanmagan.':'Arxivlanmagan, sizga biriktirilgan vazifalar.';
+    const focus=body.querySelector('#sakura-focus-options');
+    if(activeFocusTimer?.taskId){
+      const b=document.createElement('button');b.type='button';b.className='btn-action btn-gold-outline sakura-focus-button';b.dataset.action='sakura-focus-active';b.textContent='Faol Fokus sessiyasini ko‘rish';focus.append(b);
+    }else if(own!==null){
+      const eligible=own.filter(t=>!t.done);
+      if(!eligible.length)focus.textContent='Fokus uchun ochiq vazifa yo‘q.';
+      for(const {task} of eligible.slice(0,8)){
+        const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-focus-task';b.dataset.taskId=task.id;b.textContent=task.title||'Vazifa';focus.append(b);
+      }
+      if(eligible.length>8){const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-all-tasks';b.textContent='Barcha vazifalar';focus.append(b);}
+    } else focus.textContent='Vazifalar yuklangach Fokusni tanlang.';
+    // Refresh server-owned rank independently of board data. A closed/switched sheet is never updated.
+    void api('/api/me',{silent:true}).then(({data})=>{if(current()&&String(data?.id)===String(owner))fillUser(data);}).catch(()=>{});
+  });
+}
+window.sakuraFocusTask=function(taskId){
+  if(!sakuraSummaryGuard?.())return;
+  if(activeFocusTimer?.taskId)return openSakuraSummary();
+  if(!sakuraOwnTasks()?.some(({task,done})=>!done&&String(task.id)===String(taskId)))return;
+  return openSheet('view',taskId);
+};
+window.sakuraAllTasks=function(){
+  if(!sakuraSummaryGuard?.())return;
+  closeSheet();switchTab('mytasks');
+};
+window.sakuraFocusActive=function(){
+  if(!sakuraSummaryGuard?.()||!activeFocusTimer?.taskId)return;
+  closeSheet();
+  const banner=document.getElementById('active-timer-banner');
+  banner?.scrollIntoView?.({block:'nearest'});
+};
+function sakuraNotificationEffect(event){
+  if(!sakuraSeasonActive()||!currentUserId||currentTab!=='board'||!sakuraMotionAllowed()||activeFocusTimer?.taskId)return;
+  if(event?.type!=='NEW_NOTIFICATION'||!event.data?.id||event.data.read===true)return;
+  const key=String(currentUserId);if(sakuraNoticeScope!==key){sakuraNoticeScope=key;sakuraNotices.clear();sakuraLastNotice=0;}
+  if(sakuraNotices.has(event.data.id))return;
+  sakuraNotices.add(event.data.id);if(sakuraNotices.size>80)sakuraNotices.delete(sakuraNotices.values().next().value);
+  const now=Date.now();if(now-sakuraLastNotice<4000)return;sakuraLastNotice=now;
+  const stage=document.getElementById('sakura-tree');
+  const expanded=stage?.getClientRects().length&&!document.getElementById('hero-showcase')?.classList.contains('collapsed');
+  const target=expanded?stage:[document.querySelector('.sakura-mini'),document.getElementById('eclipse-piyola')].find(el=>el?.getClientRects().length);
+  if(!target)return;target.classList.remove('sakura-notice');void target.offsetWidth;target.classList.add('sakura-notice');
+  if(expanded)sakuraStageController?.snow();
+}
 
 let sortableRequest;
 function enableDragging(listEl) {
@@ -3388,6 +3541,8 @@ window.switchTab = function (tabId) {
   const target = document.getElementById('tab-' + tabId);
   if (target) target.style.display = 'flex';
   currentTab = tabId;
+  if(tabId!=='chat'){chatLeaveTab();}else chatEnterTab();
+  syncSakuraSeason();
   haptic('selection');
 
   if (tabId !== 'games' && window.ChoyGames && window.ChoyGames.destroyCurrent) {
@@ -3399,7 +3554,7 @@ window.switchTab = function (tabId) {
   if (tabId === 'chat') loadChatTab();
   if (tabId === 'stats') loadStats();
   if (tabId === 'workspace') loadWorkspaceSettingsTab();
-  if (tabId === 'profile') renderProfileTab();
+  if (tabId === 'profile') {renderProfileTab();window.ChoySocialProfile?.refresh();}
   if (tabId === 'admin') loadAdminDashboard();
   if (tabId === 'games' && window.ChoyGames) window.ChoyGames.init();
 };
@@ -3762,8 +3917,8 @@ function chatDraftKey(){return sessionEpoch+':'+currentUserId+':'+chatScope();}
 function saveChatDraft(){
   const input=document.getElementById('chat-msg-input');
   if(!input)return;
-  const draft={raw:input.value,reply:chatReplyToId,text:document.getElementById('chat-reply-text')?.textContent||''};
-  if(draft.raw||draft.reply)chatDrafts.set(chatDraftKey(),draft); else chatDrafts.delete(chatDraftKey());
+  const draft={raw:input.value,reply:chatReplyToId,text:document.getElementById('chat-reply-text')?.textContent||'',files:chatPendingFiles.slice()};
+  if(draft.raw||draft.reply||draft.files.length)chatDrafts.set(chatDraftKey(),draft); else chatDrafts.delete(chatDraftKey());
 }
 function restoreChatDraft(){
   const draft=chatDrafts.get(chatDraftKey());
@@ -3774,6 +3929,7 @@ function restoreChatDraft(){
   if(banner)banner.style.display=chatReplyToId?'flex':'none';
   const text=document.getElementById('chat-reply-text');
   if(text)text.textContent=draft?.text||'';
+  chatPendingFiles=draft?.files?.slice()||[];renderChatPendingFiles();
 }
 function chatScope() {
   return chatChannel + ':' + (activeChatPartner?.id || '');
@@ -3786,22 +3942,13 @@ function resetChat() {
   if(box){box.replaceChildren();delete box.dataset.nextOlderPage;}
   const input = document.getElementById('chat-msg-input');
   if (input) input.value = '';
+  chatPendingFiles=[];renderChatPendingFiles();
 }
 
-window.switchChatChannel = function (channel) {
-  const changed=channel!==chatChannel;
-  if(changed){saveChatDraft();resetChat();}
-  chatChannel = channel === 'direct' ? 'direct' : 'public';
-  document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.channel === chatChannel);
-  });
-  if (chatChannel === 'public') {
-    activeChatPartner = null;
-    document.getElementById('chat-room-title').textContent = 'Umumiy Jamoa Chati';
-    document.getElementById('chat-room-subtitle').textContent = "Barcha jamoa a'zolari uchun ochiq kanal";
-  }
-  if(changed)restoreChatDraft();
-  loadChatTab();
+window.switchChatChannel=function(channel){
+  directoryForSession();const kind=String(channel).toUpperCase();
+  if(!['ALL','DIRECT','PUBLIC','WORKSPACE','GROUP'].includes(kind))return;
+  chatListFilter.kind=kind;refreshChatConversations();
 };
 
 window.openAddContactModal = function () {
@@ -3832,312 +3979,746 @@ window.openAddContactModal = function () {
   });
 };
 
-window.loadChatTab = async function (loadMessages=true) {
-  const current = latestRead('chat');
-  const usersListEl = document.getElementById('chat-users-list');
-  const msgBox = document.getElementById('chat-messages-box');
-  const addContactBtn = document.getElementById('btn-add-contact');
-  if (!usersListEl || !msgBox) return;
-  const sidebar=usersListEl.closest('.chat-sidebar');if(sidebar)sidebar.dataset.channel=chatChannel;
-
-  if (chatChannel === 'public') {
-    if (addContactBtn) addContactBtn.style.display = 'none';
-    usersListEl.innerHTML = `
-      <div style="padding:16px 12px;color:var(--hint-color);font-size:12px;line-height:1.5;text-align:center;">
-        <span style="font-size:24px;display:block;margin-bottom:6px;">💬</span>
-        <strong>Umumiy jamoa xonasi</strong><br><br>
-        Ushbu xonadagi barcha xabarlar barcha jamoa a’zolari uchun ochiq.<br><br>
-        Shaxsiy yozishmalar uchun yuqoridagi <b>Shaxsiy xabar</b> tugmasini bosing.
-      </div>
-    `;
-    if(loadMessages) await loadChatMessages();
-    return;
-  }
-
-  // Direct channel (Contacts list)
-  if (addContactBtn) addContactBtn.style.display = 'inline-flex';
-
-  try {
-    const [contactsRes, convsRes] = await Promise.all([
-      api('/api/contacts'),
-      api('/api/chat/conversations')
-    ]);
-    if (!current() || chatChannel !== 'direct') return;
-    const contacts = contactsRes?.data || [];
-    const convs = convsRes?.data || [];
-    const contactIds=new Set(contacts.map(u=>u.id)), users=new Map(contacts.map(u=>[u.id,u]));
-    convs.forEach(c=>{if(c.user?.id&&!users.has(c.user.id))users.set(c.user.id,c.user)});
-    const chatUsers=[...users.values()];
-    const unreadMap = {};
-    convs.forEach(c => {
-      if (c.user?.id) unreadMap[c.user.id] = c.unreadCount || 0;
-    });
-
-    usersListEl.innerHTML = '';
-    if (!chatUsers.length) {
-      usersListEl.innerHTML = `
-        <div style="padding:16px 12px;text-align:center;color:var(--hint-color);font-size:12px;line-height:1.4;">
-          <span style="font-size:24px;display:block;margin-bottom:6px;">👥</span>
-          Hozircha kontaktlar yo'q.<br><br>
-          Yuqoridagi <b>+ Kontakt</b> tugmasi orqali do'stlaringizni login nomi bo'yicha qo'shing!
-        </div>
-      `;
-      if (!activeChatPartner) {
-        msgBox.innerHTML = '<div class="empty-placeholder">+ Kontakt orqali do\'stingizni qo\'shing va suhbatni boshlang</div>';
-        return;
-      }
-    }
-
-    chatUsers.forEach(u => {
-      const item = document.createElement('div');
-      item.className = 'chat-user-item' + (activeChatPartner && activeChatPartner.id === u.id ? ' active' : '');
-      const unread = unreadMap[u.id] || 0;
-      const statusText = u.online ? 'Online' : formatLastSeen(u.lastSeenAt);
-      item.innerHTML = `
-        <div class="assignee-avatar" style="margin-left:0;">${getInitials(u.fullName || u.name)}</div>
-        <div style="min-width:0;flex:1;">
-          <div class="u-name" style="font-size:13px;display:flex;align-items:center;justify-content:space-between;">
-            <span class="uname-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
-            <button type="button" class="del-contact-btn" title="Kontaktni o'chirish" style="background:none;border:none;color:var(--hint-color);font-size:14px;cursor:pointer;padding:0 4px;">×</button>
-          </div>
-          <div class="hint" style="font-size:11px;display:flex;align-items:center;gap:4px;">
-            <span class="online-dot ${u.online ? 'online' : ''}"></span>
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${statusText}</span>
-          </div>
-        </div>
-        ${unread > 0 ? `<span class="badge-pill">${unread}</span>` : ''}
-      `;
-      item.querySelector('.uname-text').textContent = [u.fullName || u.name, authFlow.number(u.accountNumber)].filter(Boolean).join(' · ');
-
-      if(!contactIds.has(u.id))item.querySelector('.del-contact-btn').remove();
-      else item.querySelector('.del-contact-btn').onclick = (e) => {
-        e.stopPropagation();
-        tgConfirm("Ushbu kontaktni ro'yxatdan o'chirmoqchimisiz?", async (ok) => {
-          if (!ok) return;
-          try {
-            await api('/api/contacts/' + u.id, { method: 'DELETE' });
-            showToast("Kontakt o'chirildi");
-            if (activeChatPartner && activeChatPartner.id === u.id) activeChatPartner = null;
-            loadChatTab();
-          } catch (err) {}
-        });
-      };
-
-      item.onclick = () => {
-        const changed=activeChatPartner?.id!==u.id;
-        if(changed){saveChatDraft();resetChat();}
-        activeChatPartner = u;
-        chatChannel = 'direct';
-        if(changed)restoreChatDraft();
-        document.querySelectorAll('[data-action="chat-channel"]').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.channel === 'direct');
-        });
-        document.getElementById('chat-room-title').textContent = u.fullName || u.name;
-        document.getElementById('chat-room-subtitle').textContent = '@' + u.name + (u.online ? ' • Online' : (' • ' + formatLastSeen(u.lastSeenAt)));
-        api(`/api/chat/direct/${u.id}/read-all`, { method: 'POST' }).catch(() => {});
-        loadChatTab();
-      };
-      usersListEl.appendChild(item);
-    });
-
-    if(loadMessages) await loadChatMessages();
-  } catch (e) {
-    if(!current()||chatChannel!=='direct')return;
-    usersListEl.innerHTML='<div class="hint" role="alert">Suhbatlar ro‘yxatini yuklashda xatolik.</div>';
-    const retry=document.createElement('button');retry.className='btn-chip-action';retry.textContent='Qayta urinish';retry.onclick=()=>loadChatTab();usersListEl.append(retry);
-    if(loadMessages&&activeChatPartner)await loadChatMessages();
-  }
+// Direct conversations and contacts are independent reads. Only conversations
+// refresh on incoming DM events; directory and messages share the session scope.
+let chatDirectory={epoch:-1,items:[],known:new Map(),nextOffset:0,hasMore:false,error:false,loading:false};
+let chatListFilter={kind:'ALL',archived:false,unreadOnly:false,query:''},chatDirectoryQueryTimer=null;
+let chatAccessDenied=false,chatRoomOpen=false,chatActiveRow={kind:'PUBLIC',key:'global',title:'Umumiy xona'},chatRoomAccess=null,chatPinnedId=null;
+let chatRoomEventTimer=null,chatRoomEventDirty=false,chatRoomLoading=false,chatRoomSubscriptions=new Map();
+let chatDirectoryDirty=false;
+let chatPublicCapabilityEpoch=-1,chatCanModeratePublic=false;
+let chatReadAcks=new Map(),chatLastRead=new Map(),chatIdempotency=new Map(),chatBlockedIds=new Set(),chatBlockEpoch=-1;
+let chatMedia=matchMedia('(max-width:760px)');
+const chatKinds={PUBLIC:'Umumiy',DIRECT:'Shaxsiy',WORKSPACE:'Jamoa',GROUP:'Guruh'};
+function sharedChat(channel=chatChannel){return channel==='workspace'||channel==='group';}
+function chatKind(){return chatChannel.toUpperCase();}
+function chatKey(){return chatChannel==='public'?'global':activeChatPartner?.id;}
+function chatHasRoom(){return chatChannel==='public'||!!activeChatPartner?.id;}
+function chatRoomVisible(){return currentTab==='chat'&&chatHasRoom()&&(!chatMedia.matches||chatRoomOpen);}
+function chatStatePath(kind=chatKind(),key=chatKey()){return '/api/chat/state/'+kind+'/'+encodeURIComponent(key);}
+function chatToolsPath(kind=chatKind(),key=chatKey()){return '/api/chat/tools/'+kind+'/'+encodeURIComponent(key);}
+function chatHistoryPath(channel=chatChannel,id=chatKey()){return sharedChat(channel)?'/api/chat/rooms/'+channel.toUpperCase()+'/'+encodeURIComponent(id)+'/messages':channel==='public'?'/api/chat/public':'/api/chat/direct/'+encodeURIComponent(id);}
+function chatMutationPath(id,channel=chatChannel,key=chatKey()){return sharedChat(channel)?chatHistoryPath(channel,key)+'/'+encodeURIComponent(id):'/api/chat/messages/'+encodeURIComponent(id);}
+function chatReactionPath(id){return sharedChat()?chatMutationPath(id)+'/reactions':'/api/chat/'+encodeURIComponent(id)+'/reactions';}
+function chatRoomPerm(name){return !sharedChat()||chatChannel==='workspace'||chatRoomAccess?.[name]===true;}
+function chatCanSend(){return !chatAccessDenied&&chatHasRoom()&&chatRoomPerm('canWrite')&&!(chatChannel==='direct'&&chatBlockedIds.has(chatKey()));}
+function refreshChatBubbles(){
+  const box=document.getElementById('chat-messages-box');if(!box)return;const top=box.scrollTop;
+  for(const node of box.querySelectorAll('[data-message-id]'))if(node._chatMessage)node.replaceWith(makeChatBubble(node._chatMessage));
+  box.scrollTop=top;
+}
+function syncChatComposer(){
+  const disabled=!chatCanSend()||chatSending.has(chatDraftKey());
+  const inp=document.getElementById('chat-msg-input'),send=document.querySelector('[data-action="send-chat-msg"]'),picker=document.getElementById('chat-file-pick'),quick=document.querySelector('[data-action="chat-quick-toggle"]');
+  if(inp)inp.disabled=disabled;if(send)send.disabled=disabled;if(picker)picker.disabled=disabled||!chatRoomPerm('canFiles');if(quick)quick.disabled=disabled;if(disabled)setChatQuickStatus(false);
+  const note=document.getElementById('chat-room-alert');if(note){note.hidden=chatCanSend();note.textContent=chatChannel==='group'&&!chatRoomAccess?'Guruh ruxsatlari yuklanmoqda…':chatChannel==='direct'&&chatBlockedIds.has(chatKey())?'Bu foydalanuvchini bloklagansiz. Sozlamalarda blokni yechishingiz mumkin.':'Bu suhbatda hozir yozish huquqi yo‘q.';}
+}
+function syncChatLayout(){
+  const tab=document.getElementById('tab-chat'),shell=document.getElementById('app-shell');
+  tab?.classList.toggle('chat-open',chatRoomOpen);
+  shell?.classList.toggle('muloqot-room-open',chatRoomVisible()&&chatMedia.matches);shell?.classList.toggle('muloqot-active',currentTab==='chat');
+  if(currentTab==='chat')subscribeChatRoom();else unsubscribeChatRoom();
+  updateChatViewport();
+}
+function updateChatViewport(){
+  const isRoom=chatRoomVisible()&&chatMedia.matches;
+  if(isRoom&&window.visualViewport)document.body.style.setProperty('--chat-viewport-height',window.visualViewport.height+'px');
+  else document.body.style.removeProperty('--chat-viewport-height');
+}
+function chatLeaveTab(){for(const nav of document.querySelectorAll('[data-chat-added-title]')){nav.removeAttribute('title');delete nav.dataset.chatAddedTitle;}unsubscribeChatRoom();clearChatPointQueue();document.getElementById('app-shell')?.classList.remove('muloqot-room-open','muloqot-active');setChatQuickStatus(false);document.body.style.removeProperty('--chat-viewport-height');clearTimeout(chatRoomEventTimer);chatRoomEventTimer=null;chatRoomEventDirty=false;}
+function chatEnterTab(){
+  const tab=document.getElementById('tab-chat');document.getElementById('app-shell').dataset.chatTone=tab.dataset.chatTone;
+  for(const nav of document.querySelectorAll('.sidebar-nav .nav-item'))if(!nav.hasAttribute('title')){nav.title=nav.querySelector('span:not(.badge-pill)')?.textContent?.trim()||'Navigatsiya';nav.dataset.chatAddedTitle='1';}
+  syncChatLayout();
+}
+window.chatBack=function(){if(!chatRoomOpen&&!chatMedia.matches)return;setChatQuickStatus(false);chatRoomOpen=false;syncChatLayout();renderChatDirectory();};
+window.toggleChatFold=function(){
+  const tab=document.getElementById('tab-chat'),folded=tab.classList.toggle('chat-folded'),btn=document.getElementById('chat-fold');
+  btn.textContent=folded?'››':'‹‹';btn.setAttribute('aria-expanded',String(!folded));btn.setAttribute('aria-label',folded?'Ro‘yxatni ochish':'Ro‘yxatni yig‘ish');
 };
-
-function formatChatMessageContent(raw) {
-  if (!raw) return '';
-  let escaped = String(raw)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
-  escaped = escaped.replace(/```(?:[a-zA-Z0-9]+)?\n?([\s\S]*?)```/g, function(match, code) {
-    return `<pre class="chat-code-block" data-action="copy-code" title="Nusxalash uchun bosing"><code>${code}</code></pre>`;
-  });
-
-  escaped = escaped.replace(/`([^`\n]+)`/g, function(match, code) {
-    return `<code class="chat-inline-code" data-action="copy-code" title="Nusxalash uchun bosing">${code}</code>`;
-  });
-
-  escaped = escaped.replace(/\b([A-Z0-9]{2,10}-\d+)\b/g, function(match, key) {
-    return `<span class="chat-task-tag" data-action="open-task-by-key" data-task-key="${key}" title="Vazifani ochish">#${key}</span>`;
-  });
-
-  return escaped;
+function setChatQuickStatus(open){
+  const bar=document.getElementById('chat-dev-bar'),toggle=document.querySelector('[data-action="chat-quick-toggle"]');if(!bar||!toggle)return;
+  const show=!!open&&!toggle.disabled;bar.hidden=!show;toggle.setAttribute('aria-expanded',String(show));
 }
+window.toggleChatQuickStatus=function(){setChatQuickStatus(document.getElementById('chat-dev-bar')?.hidden);};
+function applyChatTone(tone){const tab=document.getElementById('tab-chat');tab.dataset.chatTone=tone==='light'?'light':'dark';if(currentTab==='chat')document.getElementById('app-shell').dataset.chatTone=tab.dataset.chatTone;const b=tab.querySelector('[data-action="chat-theme"]');if(b){b.textContent=tone==='light'?'☾':'☀';b.setAttribute('aria-label',tone==='light'?'Qora mavzu':'Yorug‘ mavzu');}}
+window.toggleChatTone=function(){const tone=document.getElementById('tab-chat').dataset.chatTone==='light'?'dark':'light';applyChatTone(tone);try{localStorage.setItem('tc_chat_tone',tone);}catch{}};
+applyChatTone(readPreference('tc_chat_tone')==='light'?'light':'dark');
+chatMedia.addEventListener('change',()=>{syncChatLayout();if(chatRoomVisible()&&currentTab==='chat')loadChatMessages();});
+function handleChatViewportResize(){updateChatViewport();if(chatRoomVisible()&&document.activeElement?.id==='chat-msg-input')requestAnimationFrame(()=>requestAnimationFrame(()=>{const box=document.getElementById('chat-messages-box');if(box)box.scrollTop=box.scrollHeight;}));}
+if(window.visualViewport)window.visualViewport.addEventListener('resize',handleChatViewportResize);
+window.addEventListener('resize',handleChatViewportResize);
+document.getElementById('chat-msg-input')?.addEventListener('focus',()=>{if(chatRoomVisible()&&chatMedia.matches)handleChatViewportResize();});
+const chatDivider=document.getElementById('chat-divider');
+function resizeChatSidebar(width){
+  const tab=document.getElementById('tab-chat'),layout=tab.querySelector('.chat-layout'),max=Math.max(220,Math.min(560,layout.clientWidth-330)),v=Math.round(Math.max(220,Math.min(max,width)));
+  layout.style.setProperty('--chat-side',v+'px');chatDivider.setAttribute('aria-valuenow',String(v));chatDivider.setAttribute('aria-valuemax',String(max));
+}
+chatDivider?.addEventListener('pointerdown',e=>{
+  if(document.getElementById('tab-chat').classList.contains('chat-folded'))return;
+  chatDivider.setPointerCapture(e.pointerId);chatDivider.classList.add('dragging');
+});
+chatDivider?.addEventListener('pointermove',e=>{if(chatDivider.classList.contains('dragging'))resizeChatSidebar(e.clientX-chatDivider.parentElement.getBoundingClientRect().left);});
+for(const kind of ['pointerup','pointercancel','lostpointercapture'])chatDivider?.addEventListener(kind,()=>chatDivider.classList.remove('dragging'));
+chatDivider?.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();if(!document.getElementById('tab-chat').classList.contains('chat-folded'))resizeChatSidebar(document.getElementById('chat-sidebar').offsetWidth+(e.key==='ArrowRight'?24:-24));}});
 
-async function loadChatMessages(page = 0) {
-  const current = latestRead('messages');
-  const scope = chatScope();
-  const msgBox = document.getElementById('chat-messages-box');
-  if (!msgBox) return;
-
-  if (chatChannel === 'direct' && !activeChatPartner) {
-    msgBox.innerHTML = `<div class="empty-placeholder">Chap ro'yxatdan suhbatdoshni tanlang</div>`;
-    return;
+let chatDirectoryTimer=null,chatReadTimer=null;
+const chatReadInFlight=new Set(),chatReadDirty=new Set();
+const chatRealtimeLog=[];let chatRealtimeVersion=0;
+function rememberChatChange(kind,data){chatRealtimeLog.push({kind,data,scope:chatScope(),epoch:sessionEpoch,version:++chatRealtimeVersion});if(chatRealtimeLog.length>500)chatRealtimeLog.shift();}
+let chatPendingFiles=[];
+function renderChatPendingFiles(){
+  const box=document.getElementById('chat-file-list');if(!box)return;
+  box.replaceChildren();
+  const sending=chatSending.has(chatDraftKey()),picker=document.getElementById('chat-file-pick');
+  if(picker)picker.disabled=sending||!chatCanSend()||!chatRoomPerm('canFiles');
+  for(const entry of chatPendingFiles){
+    const row=document.createElement('div');row.className='chat-pending-file';
+    const label=document.createElement('span');label.textContent=entry.file.name+(entry.uploaded?' · Yuklangan':'');row.append(label);
+    const del=document.createElement('button');del.type='button';del.textContent='×';del.disabled=sending;del.setAttribute('aria-label',entry.file.name+' ni olib tashlash');
+    del.onclick=()=>{chatPendingFiles=chatPendingFiles.filter(e=>e!==entry);renderChatPendingFiles();};row.append(del);box.append(row);
   }
-
-  try {
-    const url = chatChannel === 'public'
-      ? '/api/chat/public?size=40'
-      : `/api/chat/direct/${activeChatPartner.id}?size=40`;
-    const res = await api(url + '&page=' + page);
-    if (!current() || scope !== chatScope()) return;
-    const messages = (res?.data?.content || res?.data || []).slice().reverse();
-    const height=msgBox.scrollHeight, beforeTop=msgBox.scrollTop, atBottom=height-beforeTop-msgBox.clientHeight<=72;
-    const previous=[...msgBox.querySelectorAll('[data-message-id]')], top=msgBox.getBoundingClientRect().top;
-    const anchor=previous.find(n=>n.getBoundingClientRect().bottom>top), anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
-    const nextPage=page?page+1:Math.max(1,Number(msgBox.dataset.nextOlderPage)||1);
-    msgBox.dataset.nextOlderPage=String(nextPage);
-    const older = document.createDocumentFragment();
-    if(!page){
-      const ids=new Set(messages.map(m=>String(m.id)));
-      const overlap=previous.findIndex(n=>ids.has(n.dataset.messageId));
-      const retained=messages.length?previous.slice(0,overlap<0?previous.length:overlap):[];
-      msgBox.replaceChildren(...retained);
+  box.hidden=!chatPendingFiles.length;
+}
+window.pickChatFile=function(){
+  if(!chatCanSend()||!chatRoomPerm('canFiles'))return tgAlert('Bu suhbatda fayl yuborish huquqi yo‘q');
+  const input=document.getElementById('chat-file-input');if(input&&!chatSending.has(chatDraftKey()))input.click();
+};
+window.selectChatFiles=function(input){
+  if(!input||chatSending.has(chatDraftKey())||!chatCanSend()||!chatRoomPerm('canFiles')){if(input)input.value='';return;}
+  for(const f of Array.from(input.files||[])){
+    if(chatPendingFiles.length>=5){showErrorNotification('Bir xabarga 5 tagacha fayl');break;}
+    if(!f.size||f.size>10*1024*1024){showErrorNotification('Fayl bo‘sh yoki 10 MB dan katta');continue;}
+    if(chatPendingFiles.some(e=>e.file.name===f.name&&e.file.size===f.size&&e.file.lastModified===f.lastModified))continue;
+    chatPendingFiles.push({file:f,uploaded:null});
+  }
+  input.value='';renderChatPendingFiles();
+};
+function directoryForSession(){
+  if(chatDirectory.epoch!==sessionEpoch){chatDirectory={epoch:sessionEpoch,items:[],known:new Map(),nextOffset:0,hasMore:false,error:false,loading:false};chatListFilter={kind:'ALL',archived:false,unreadOnly:false,query:''};}
+  return chatDirectory;
+}
+function chatRowId(kind,key){return kind+':'+key;}
+function applyChatReadAck(row){
+  const ack=chatReadAcks.get(chatRowId(row.kind,row.key));
+  if(!ack||ack.epoch!==sessionEpoch||!row.lastMessageId)return row;
+  const at=chatDate(row.lastMessageAt);
+  if(row.lastMessageId===ack.id||Number.isFinite(at)&&Number.isFinite(ack.at)&&(at<ack.at||at===ack.at&&String(row.lastMessageId)<=ack.id)){
+    return Number(row.unread)>0?{...row,unread:0}:row;
+  }
+  return row;
+}
+function confirmChatRead(kind,key,latest,response,epoch){
+  const state=response?.data;if(response?.success===false||!state?.lastReadId||epoch!==sessionEpoch)return false;
+  const id=chatRowId(kind,key),d=directoryForSession();
+  // Direct receipt updates only through the requested incoming message;
+  // shared room state uses its monotonic server-confirmed position.
+  const ack={epoch,id:String(kind==='DIRECT'?latest.dataset.messageId:state.lastReadId),at:chatDate(kind==='DIRECT'?latest.dataset.createdAt:state.lastReadAt||latest.dataset.createdAt)};
+  const old=chatReadAcks.get(id);
+  if(!old||old.epoch!==epoch||!Number.isFinite(old.at)||ack.at>old.at||ack.at===old.at&&ack.id>=old.id)chatReadAcks.set(id,ack);
+  const row=d.known.get(id);
+  if(row){const next=applyChatReadAck(row);d.known.set(id,next);d.items=d.items.map(r=>chatRowId(r.kind,r.key)===id?next:r).filter(r=>!chatListFilter.unreadOnly||Number(r.unread)>0);if(kind===chatKind()&&key===chatKey())chatActiveRow=next;renderChatDirectory();}
+  return true;
+}
+function setChatBadge(){
+  const d=directoryForSession(),count=[...d.known.values()].filter(r=>!r.archived).reduce((n,r)=>n+Math.max(0,Number(r.unread)||0),0);
+  for(const el of document.querySelectorAll('#nav-chat-badge,#mobile-chat-badge')){el.textContent=count>99?'99+':String(count);el.style.display=count?'inline-flex':'none';}
+}
+function chatMakeAvatar(kind,title){return kind==='PUBLIC'?'◎':kind==='GROUP'?'✿':getInitials(title||'F');}
+function chatTime(value){
+  if(!value)return '';
+  const parsed=new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value)?value:value+'Z');
+  if(Number.isNaN(+parsed))return '';
+  return parsed.toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})===new Date().toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent'})?parsed.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tashkent'}):parsed.toLocaleDateString('uz-UZ',{day:'2-digit',month:'2-digit',timeZone:'Asia/Tashkent'});
+}
+function renderChatDirectory(){
+  const d=directoryForSession();setChatBadge();if(currentTab!=='chat')return;
+  const list=document.getElementById('chat-users-list');if(!list)return;
+  const oldTop=list.scrollTop,focused=document.activeElement?.closest('.chat-user-item'),focusedKey=focused?.dataset.chatKind+':'+focused?.dataset.chatKey;
+  for(const btn of document.querySelectorAll('[data-action="chat-channel"]')){const active=btn.dataset.channel.toUpperCase()===chatListFilter.kind;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));}
+  for(const [action,key] of [['chat-unread','unreadOnly'],['chat-archive','archived']]){const b=document.querySelector('[data-action="'+action+'"]');if(b){b.classList.toggle('active',chatListFilter[key]);b.setAttribute('aria-pressed',String(chatListFilter[key]));}}
+  const q=chatListFilter.query.trim();
+  const rows=d.items;
+  document.getElementById('chat-list-count').textContent=String(rows.length)+(d.hasMore?'+':'');
+  document.getElementById('chat-list-status').textContent=chatListFilter.archived?'Arxivdagi suhbatlar':chatListFilter.unreadOnly?'O‘qilmagan suhbatlar':'Barcha suhbatlar';
+  list.replaceChildren();
+  if(d.error){const note=document.createElement('div');note.className='chat-directory-note';note.role='status';note.textContent='Suhbatlar yuklanmadi. ';const retry=chatButton('Qayta urinish',()=>refreshChatConversations());note.append(retry);list.append(note);}
+  if(!rows.length&&!d.error){const note=document.createElement('div');note.className='chat-directory-note';note.textContent=d.loading?'Suhbatlar yuklanmoqda…':q?'Mos suhbat topilmadi. Yangi foydalanuvchini ham qidirishingiz mumkin.':'Hozircha suhbatlar yo‘q.';list.append(note);}
+  for(const r of rows){
+    const item=document.createElement('div');item.className='chat-user-item'+(r.kind===chatKind()&&r.key===chatKey()?' active':'')+(r.pinned?' pinned':'');
+    item.dataset.chatKind=r.kind;item.dataset.chatKey=r.key;if(r.kind==='DIRECT')item.dataset.chatUserId=r.key;
+    item.innerHTML='<button type="button" class="chat-select-user"><span class="muloqot-avatar"></span><span class="chat-user-copy"><span class="chat-row-title"><strong class="uname-text"></strong><span class="chat-kind"></span><span class="chat-row-pin"></span></span><span class="chat-user-status"></span></span><span class="chat-row-meta"><time></time><span class="badge-pill chat-user-unread" hidden></span></span></button><button type="button" class="chat-row-menu" aria-label="Suhbat sozlamalari">⋯</button>';
+    const select=item.querySelector('.chat-select-user');select.setAttribute('aria-label',(r.title||'Suhbat')+' bilan suhbat');select.setAttribute('aria-current',String(r.kind===chatKind()&&r.key===chatKey()));
+    item.querySelector('.muloqot-avatar').textContent=chatMakeAvatar(r.kind,r.title);
+    item.querySelector('.muloqot-avatar').dataset.kind=r.kind;
+    item.querySelector('.uname-text').textContent=r.title||'Suhbat';item.querySelector('.chat-kind').textContent=chatKinds[r.kind]||r.kind;
+    const pin=item.querySelector('.chat-row-pin');pin.textContent=r.pinned?'◆':'';pin.title=r.pinned?'Mahkamlangan':'';
+    item.querySelector('.chat-user-status').textContent=r.lastPreview||(r.kind==='PUBLIC'?'Barcha foydalanuvchilar':'Suhbatni boshlang');
+    item.querySelector('time').textContent=chatTime(r.lastMessageAt);
+    const badge=item.querySelector('.chat-user-unread'),n=Number(r.unread)||0;badge.hidden=!n;badge.textContent=n>99?'99+':String(n);
+    select.onclick=()=>openChatRow(r);item.querySelector('.chat-row-menu').onclick=()=>chatPreferencesModal(r);
+    item.addEventListener('click',e=>{if(e.target===item)openChatRow(r);});
+    list.append(item);
+    if(focusedKey===chatRowId(r.kind,r.key))select.focus({preventScroll:true});
+  }
+  if(d.hasMore){const more=chatButton('Yana yuklash',()=>refreshChatConversations(true));more.classList.add('chat-more-rooms');more.disabled=d.loading;list.append(more);}
+  list.scrollTop=oldTop;subscribeChatRoom();
+}
+function chatButton(label,action,cls='btn-chip-action'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=guardAction(b,action);return b;}
+async function refreshChatConversations(append=false){
+  const d=directoryForSession(),epoch=sessionEpoch,filter={...chatListFilter},sameFilter=()=>Object.keys(filter).every(k=>filter[k]===chatListFilter[k]);
+  if(append&&(!d.hasMore||d.loading))return;
+  const filterKey=JSON.stringify(filter);
+  if(!append&&d.loading&&d.filterKey===filterKey){chatDirectoryDirty=true;return;}
+  if(!append&&chatDirectoryTimer!==null){clearTimeout(chatDirectoryTimer);chatDirectoryTimer=null;}
+  const current=latestRead('chat-conversations');
+  if(!append&&d.filterKey!==filterKey){d.filterKey=filterKey;d.items=[];d.hasMore=false;d.nextOffset=0;}
+  d.loading=true;d.error=false;renderChatDirectory();
+  const params=new URLSearchParams({kind:filter.kind,archived:String(filter.archived),unreadOnly:String(filter.unreadOnly),offset:String(append?d.nextOffset:0),size:'30'});
+  if(filter.query.trim())params.set('query',filter.query.trim());
+  try{
+    const res=await api('/api/chat/conversations/unified?'+params,{silent:true});
+    if(!current()||epoch!==sessionEpoch||!sameFilter())return;
+    const data=res?.data;if(!Array.isArray(data?.items))throw Error('Suhbatlar javobi yaroqsiz');
+    const valid=data.items.filter(r=>Object.hasOwn(chatKinds,r.kind)&&typeof r.key==='string'&&r.key);
+    if(!append&&filter.kind==='ALL'&&!filter.archived&&!filter.unreadOnly&&!filter.query&&data.hasMore===false){for(const [id,r] of d.known)if(!r.archived)d.known.delete(id);}
+    const combined=append?new Map(d.items.map(r=>[chatRowId(r.kind,r.key),r])):new Map();
+    for(const raw of valid){const r=applyChatReadAck(raw);if(!filter.unreadOnly||Number(r.unread)>0)combined.set(chatRowId(r.kind,r.key),r);else combined.delete(chatRowId(r.kind,r.key));d.known.set(chatRowId(r.kind,r.key),r);if(r.kind===chatKind()&&r.key===chatKey())chatActiveRow=r;}
+    d.items=[...combined.values()];d.nextOffset=Number(data.nextOffset)||0;d.hasMore=!!data.hasMore;d.error=false;
+  }catch(e){if(current()&&sameFilter()){d.error=true;if(!append)d.items=[];}}
+  finally{if(current()&&sameFilter()){d.loading=false;renderChatDirectory();if(chatDirectoryDirty){chatDirectoryDirty=false;scheduleChatConversations();}}}
+}
+function scheduleChatConversations(){
+  if(chatDirectoryTimer!==null)return;
+  if(directoryForSession().loading){chatDirectoryDirty=true;return;}
+  const epoch=sessionEpoch;chatDirectoryTimer=setTimeout(()=>{chatDirectoryTimer=null;if(epoch===sessionEpoch)refreshChatConversations();},250);
+}
+window.toggleChatListFilter=function(kind){const key=kind==='archive'?'archived':'unreadOnly';directoryForSession();chatListFilter[key]=!chatListFilter[key];refreshChatConversations();};
+window.searchChatDirectory=function(value){directoryForSession();chatListFilter.query=String(value||'').slice(0,80);reads.delete('chat-conversations');chatDirectory.loading=false;clearTimeout(chatDirectoryQueryTimer);chatDirectoryQueryTimer=setTimeout(()=>refreshChatConversations(),250);};
+function chatOpenHeader(row){
+  const title=document.getElementById('chat-room-title'),sub=document.getElementById('chat-room-subtitle'),avatar=document.getElementById('chat-room-avatar');
+  title.textContent=row.title||'Suhbat';sub.textContent=row.kind==='PUBLIC'?'Barcha tizim foydalanuvchilari uchun ochiq':row.kind==='DIRECT'?(row.login?'@'+row.login:'Shaxsiy suhbat'):row.kind==='GROUP'?'Guruh suhbati':'Ish maydoni suhbati';
+  avatar.textContent=chatMakeAvatar(row.kind,row.title);avatar.dataset.kind=row.kind;
+}
+function openChatRow(row){
+  if(!row?.key||!Object.hasOwn(chatKinds,row.kind))return;
+  const changed=row.kind!==chatKind()||row.key!==chatKey();
+  if(changed){setChatQuickStatus(false);saveChatDraft();clearChatPointQueue();resetChat();chatRoomAccess=null;chatPinnedId=null;chatAccessDenied=false;chatRoomEventDirty=false;clearTimeout(chatRoomEventTimer);chatRoomEventTimer=null;}
+  chatChannel=row.kind.toLowerCase();activeChatPartner=row.kind==='PUBLIC'?null:{id:row.key,name:row.login,fullName:row.title};
+  chatAccessDenied=false;chatActiveRow=row;chatRoomOpen=true;chatOpenHeader(row);if(changed)restoreChatDraft();syncChatLayout();syncChatComposer();renderChatDirectory();refreshChatRoomDetails();loadChatMessages();
+}
+function openDirectChat(u){if(u?.id)openChatRow({kind:'DIRECT',key:String(u.id),title:u.fullName||u.name||'Foydalanuvchi',login:u.name,pinned:false,archived:false,notificationMode:'ALL'});}
+window.loadChatTab=async function(loadMessages=true){
+  directoryForSession();syncChatLayout();chatOpenHeader(chatActiveRow);syncChatComposer();renderChatDirectory();
+  const pending=[refreshChatConversations(),refreshChatBlocks(),refreshChatCapabilities()];
+  if(loadMessages&&chatRoomVisible())pending.push(refreshChatRoomDetails(),loadChatMessages());
+  await Promise.allSettled(pending);
+};
+function chatScopeRow(){return directoryForSession().known.get(chatRowId(chatKind(),chatKey()))||chatActiveRow;}
+async function refreshChatCapabilities(){
+  if(chatPublicCapabilityEpoch===sessionEpoch)return;
+  const epoch=sessionEpoch;chatPublicCapabilityEpoch=epoch;chatCanModeratePublic=false;
+  try{const r=await api('/api/chat/capabilities',{silent:true});if(epoch===sessionEpoch){chatCanModeratePublic=r?.data?.canModeratePublic===true;if(chatCanModeratePublic&&chatChannel==='public'&&chatRoomVisible()){refreshChatBubbles();renderChatPinned();}}}catch{}
+}
+async function refreshChatBlocks(){
+  if(chatBlockEpoch===sessionEpoch)return;
+  const epoch=sessionEpoch,current=latestRead('chat-blocks');let page=0,set=new Set();
+  try{while(page<20){const res=await api('/api/chat/blocks?size=100&page='+page,{silent:true});if(!current()||epoch!==sessionEpoch)return;for(const id of res?.data?.content||[])set.add(String(id));if(++page>=Number(res?.data?.totalPages||0))break;}chatBlockedIds=set;chatBlockEpoch=epoch;syncChatComposer();refreshChatBubbles();}
+  catch{}
+}
+async function refreshChatRoomDetails(){
+  if(!chatRoomVisible())return;const scope=chatScope(),epoch=sessionEpoch,kind=chatKind(),key=chatKey(),current=latestRead('chat-room-details');
+  const live=()=>current()&&chatCurrent(scope,epoch);
+  const pending=[api(chatToolsPath(kind,key)+'/pin',{silent:true}).then(res=>{if(live()){chatPinnedId=res?.data||null;renderChatPinned();}}).catch(()=>{if(live()){chatPinnedId=null;renderChatPinned();}})];
+  if(kind==='GROUP')pending.push(api('/api/chat/rooms/groups/'+encodeURIComponent(key),{silent:true}).then(res=>{if(!live())return;const prior=JSON.stringify(chatRoomAccess);chatRoomAccess=res?.data?.access||null;chatAccessDenied=false;const group=res?.data?.group;if(group?.settings){chatActiveRow={...chatActiveRow,title:group.settings.title};chatOpenHeader(chatActiveRow);document.getElementById('chat-room-subtitle').textContent=(group.settings.publicGroup?'Ochiq':'Yopiq')+' guruh';}syncChatComposer();if(prior!==JSON.stringify(chatRoomAccess))refreshChatBubbles();renderChatPinned();}).catch(e=>{if(live()){chatRoomAccess=null;syncChatComposer();if(e.status===403||e.status===404)revokeChatRoom();}}));
+  await Promise.allSettled(pending);
+}
+function revokeChatRoom(){
+  chatAccessDenied=true;clearChatPointQueue();reads.delete('messages');resetChat();chatRoomAccess=null;chatPinnedId=null;renderChatPinned();unsubscribeChatRoom();syncChatComposer();
+  const note=document.getElementById('chat-room-alert');note.hidden=false;note.textContent='Bu suhbatga kirish huquqi yo‘q yoki olib tashlandi.';
+}
+function renderChatPinned(){
+  const box=document.getElementById('chat-pinned-banner');if(!box)return;box.hidden=!chatPinnedId;box.replaceChildren();
+  if(!chatPinnedId)return;
+  const id=chatPinnedId,scope=chatScope(),epoch=sessionEpoch,kind=chatKind(),key=chatKey(),btn=chatButton('📌 Mahkamlangan xabar',()=>{if(!chatCurrent(scope,epoch))return;const n=messageNode(id);if(n){n.scrollIntoView({block:'center'});return;}if(!sharedChat()){tgAlert('Mahkamlangan xabarni ko‘rish uchun avvalgi xabarlarni yuklang.');return;}chatModal('Mahkamlangan xabar',async(parent,current)=>{try{const r=await api('/api/chat/rooms/'+kind+'/'+encodeURIComponent(key)+'/messages/'+encodeURIComponent(id),{silent:true});if(current()&&chatCurrent(scope,epoch))parent.append(makeChatBubble(r.data,scope,epoch));}catch(e){if(current())chatModalError(parent,e);}});});
+  box.append(btn);if(chatCanPin()){const del=chatButton('×',async()=>{if(!chatCurrent(scope,epoch))return;await api(chatToolsPath()+'/pin',{method:'DELETE'});if(chatCurrent(scope,epoch)){chatPinnedId=null;renderChatPinned();}});del.setAttribute('aria-label','Xabarni mahkamlashdan chiqarish');box.append(del);}
+}
+function chatCanPin(){return chatChannel==='direct'||chatChannel==='group'&&chatRoomAccess?.canPin||chatChannel==='workspace'&&allWorkspaces.some(w=>w.id===chatKey()&&(String(w.ownerId)===String(currentUserId)||w.role==='OWNER'))||chatChannel==='public'&&chatCanModeratePublic;}
+// Room tools are modal-scoped so an old confirmation cannot mutate a later room.
+function chatModal(title,render){
+  const epoch=sessionEpoch;
+  openCustomModal(title,body=>{
+    const rev=sheetRevision,current=()=>epoch===sessionEpoch&&currentTab==='chat'&&rev===sheetRevision;
+    const wrap=document.createElement('div');wrap.className='chat-settings-sheet';body.append(wrap);
+    render(wrap,current);
+  });
+}
+function chatText(parent,text,cls='hint'){const el=document.createElement('p');el.className=cls;el.textContent=text;parent.append(el);return el;}
+function chatActions(parent){const div=document.createElement('div');div.className='chat-tools-actions';parent.append(div);return div;}
+function chatField(parent,label,tag='input',props={}){
+  const l=document.createElement('label');l.className='chat-setting-field';const span=document.createElement('span');span.textContent=label;l.append(span);
+  const el=document.createElement(tag);Object.assign(el,props);l.append(el);parent.append(l);return el;
+}
+function chatCheckbox(parent,label,checked){const l=document.createElement('label');l.className='chat-setting-check';const input=document.createElement('input');input.type='checkbox';input.checked=!!checked;l.append(input,document.createTextNode(label));parent.append(l);return input;}
+function chatSelect(parent,label,values,current){const el=chatField(parent,label,'select');for(const [value,text] of values){const o=document.createElement('option');o.value=value;o.textContent=text;el.append(o);}el.value=current;return el;}
+function chatModalError(parent,err){const old=parent.querySelector('.chat-modal-error');old?.remove();chatText(parent,err?.message||'Amal bajarilmadi. Qayta urinib ko‘ring.','chat-modal-error');}
+function chatPageControls(parent,page,total,load){if(page>0||page+1<total){const controls=chatActions(parent);if(page>0)controls.append(chatButton('Oldingi',()=>load(page-1)));if(page+1<total)controls.append(chatButton('Keyingi',()=>load(page+1)));}}
+function chatPreferencesModal(row){
+  const path=chatStatePath(row.kind,row.key),id=chatRowId(row.kind,row.key);
+  chatModal(row.title||'Suhbat sozlamalari',(parent,current)=>{
+    const pref={pinned:!!row.pinned,archived:!!row.archived,notificationMode:row.notificationMode||'ALL'};
+    const apply=async(changes)=>{
+      if(!current())return;
+      const next={...pref,...changes};
+      try{
+        const res=await api(path+'/preferences',{method:'PUT',body:JSON.stringify(next)});
+        if(!current())return;Object.assign(pref,res?.data?.preferences||next);
+        const d=directoryForSession(),r={...(d.known.get(id)||row),...pref};d.known.set(id,r);d.items=d.items.filter(x=>chatRowId(x.kind,x.key)!==id||r.archived===chatListFilter.archived).map(x=>chatRowId(x.kind,x.key)===id?r:x);
+        if(row.kind===chatKind()&&row.key===chatKey())chatActiveRow={...chatActiveRow,...pref};
+        closeSheet();renderChatDirectory();refreshChatConversations();
+      }catch(e){if(current())chatModalError(parent,e);}
+    };
+    const actions=chatActions(parent),pin=chatButton(pref.pinned?'Mahkamlashni olib tashlash':'📌 Tepaga mahkamlash',()=>apply({pinned:!pref.pinned}));pin.id='chat-pref-pin';actions.append(pin);
+    const arch=chatButton(pref.archived?'Arxivdan qaytarish':'▤ Arxivlash',()=>apply({archived:!pref.archived}));arch.id='chat-pref-archive';actions.append(arch);
+    const notification=chatSelect(parent,'Bildirishnomalar',[['ALL','Barcha xabarlar'],['MENTIONS','Faqat @eslatmalar'],['MUTED','Ovozsiz']],pref.notificationMode);notification.id='chat-pref-notifications';
+    parent.append(chatButton('Bildirishnoma sozlamasini saqlash',()=>apply({notificationMode:notification.value})));
+    const tools=chatActions(parent);
+    if(row.kind==='GROUP')tools.append(chatButton('A’zolar va guruh sozlamalari',()=>openChatGroupDetails(row)));
+    if(row.kind==='WORKSPACE'){tools.append(chatButton('Ish maydoni ma’lumotlari',()=>openChatWorkspaceDetails(row)));}
+    if(row.kind==='DIRECT')tools.append(chatButton('Foydalanuvchi va bloklash',()=>openChatUserDetails(row)));
+    if(row.kind==='PUBLIC'){chatText(parent,'Umumiy xona ochiq. Maxfiy ma’lumot yubormang.');if(chatCanModeratePublic)tools.append(chatButton('Platforma shikoyatlari',()=>openChatReports(row)),chatButton('Platforma moderatsiya tarixi',()=>openChatModeration(row)));}
+  });
+}
+window.openChatRoomDetails=function(){if(chatHasRoom())chatPreferencesModal(chatScopeRow());};
+function groupSettingsForm(parent,settings={}){
+  const title=chatField(parent,'Guruh nomi','input',{value:settings.title||'',maxLength:80,required:true,placeholder:'Sakura Design'});title.id='chat-group-title';
+  const description=chatField(parent,'Tavsif','textarea',{value:settings.description||'',maxLength:500,rows:2});
+  const visibility=chatSelect(parent,'Guruh turi',[['public','Ochiq'],['private','Yopiq, faqat taklif bilan']],settings.publicGroup===false?'private':'public');
+  const joining=chatSelect(parent,'Ochiq guruhga qo‘shilish',[['auto','Darhol'],['approval','Admin tasdiqlaydi']],settings.approvalRequired?'approval':'auto');
+  joining.disabled=visibility.value==='private';visibility.addEventListener('change',()=>joining.disabled=visibility.value==='private');
+  const history=chatSelect(parent,'Yangi a’zolar xabar tarixi',[['full','Barcha xabarlar'],['joined','Faqat qo‘shilgandan keyingi']],settings.fullHistory?'full':'joined');
+  chatText(parent,'A’zolar uchun ruxsatlar');
+  const keys=[['memberWrite','Xabar yozish',true],['memberFiles','Fayl yuborish',true],['memberReactions','Reaksiya bildirish',true],['memberInvite','A’zo taklif qilish',false],['memberPin','Xabar mahkamlash',false]];
+  const choices=keys.map(([key,label,value])=>[key,chatCheckbox(parent,label,settings[key]??value)]);
+  return ()=>({title:title.value.trim(),description:description.value.trim(),publicGroup:visibility.value==='public',approvalRequired:visibility.value==='public'&&joining.value==='approval',fullHistory:history.value==='full',...Object.fromEntries(choices.map(([k,el])=>[k,el.checked]))});
+}
+window.openChatGroupCreate=function(){
+  chatModal('Yangi guruh',(parent,current)=>{
+    const value=groupSettingsForm(parent);const b=chatButton('Guruh yaratish',async()=>{
+      if(!current())return;const settings=value();if(!settings.title)return tgAlert('Guruh nomini kiriting');
+      try{const res=await api('/api/chat/rooms/groups',{method:'POST',body:JSON.stringify(settings)});if(!current())return;const g=res?.data;if(!g?.id)throw Error('Guruh yaratilmadi');
+        closeSheet();chatListFilter={kind:'ALL',archived:false,unreadOnly:false,query:''};document.getElementById('chat-directory-query').value='';openChatRow({kind:'GROUP',key:g.id,title:g.settings?.title||settings.title,notificationMode:'MENTIONS'});refreshChatConversations();
+      }catch(e){if(current())chatModalError(parent,e);}
+    },'btn-action btn-primary');b.id='chat-group-create';parent.append(b);
+  });
+};
+function openChatGroupDetails(row){
+  const path='/api/chat/rooms/groups/'+encodeURIComponent(row.key);
+  chatModal(row.title||'Guruh sozlamalari',async(parent,current)=>{
+    const status=chatText(parent,'Guruh yuklanmoqda…');
+    try{
+      const res=await api(path,{silent:true});if(!current())return;const g=res?.data?.group,access=res?.data?.access;if(!g||!access)throw Error('Guruh ma’lumoti topilmadi');status.remove();
+      chatText(parent,(g.settings?.publicGroup?'Ochiq':'Yopiq')+' guruh · '+(access.owner?'Egasi':access.rights?'Admin':'A’zo'));
+      if(g.settings?.description)chatText(parent,g.settings.description,'chat-group-description');
+      const controls=chatActions(parent);controls.append(chatButton('A’zolar',()=>openChatRoster(row,access,false)));
+      if(access.canInvite)controls.append(chatButton('A’zo taklif qilish',()=>openChatFindUser(row)));
+      if(access.owner||(access.rights&2))controls.append(chatButton('Qo‘shilish so‘rovlari',()=>openChatRoster(row,access,true)));
+      if(access.owner||(access.rights&8)){controls.append(chatButton('Maxfiy shikoyatlar',()=>openChatReports(row)),chatButton('Moderatsiya tarixi',()=>openChatModeration(row)));}
+      if(access.owner){
+        const value=groupSettingsForm(parent,g.settings);parent.append(chatButton('Guruh sozlamalarini saqlash',async()=>{
+          if(!current())return;const settings=value();if(!settings.title)return tgAlert('Guruh nomini kiriting');
+          try{await api(path,{method:'PUT',body:JSON.stringify(settings)});if(!current())return;closeSheet();refreshChatConversations();if(chatKind()==='GROUP'&&chatKey()===row.key){chatActiveRow={...chatActiveRow,title:settings.title};chatOpenHeader(chatActiveRow);refreshChatRoomDetails();}}catch(e){if(current())chatModalError(parent,e);}
+        },'btn-action btn-primary'));
+      } else controls.append(chatButton('Guruhdan chiqish',()=>tgConfirm('Guruhdan chiqasizmi?',async yes=>{
+        if(!yes||!current())return;try{await api(path+'/leave',{method:'POST'});if(!current())return;closeSheet();if(chatKind()==='GROUP'&&chatKey()===row.key){chatRoomOpen=false;openChatRow({kind:'PUBLIC',key:'global',title:'Umumiy xona'});if(chatMedia.matches)window.chatBack();}refreshChatConversations();}catch(e){if(current())chatModalError(parent,e);}
+      })));
+    }catch(e){if(current()){status.remove();chatModalError(parent,e);}}
+  });
+}
+function openChatRoster(row,access,requests){
+  const base='/api/chat/rooms/groups/'+encodeURIComponent(row.key),kind=requests?'requests':'members';
+  chatModal(requests?'Qo‘shilish so‘rovlari':'Guruh a’zolari',(parent,current)=>{
+    const area=document.createElement('div');area.className='chat-people-list';parent.append(area);
+    let version=0;
+    async function load(page=0){const v=++version;area.textContent='Yuklanmoqda…';
+      try{
+        const res=await api(base+'/'+kind+'?size=30&page='+page,{silent:true});if(!current()||v!==version)return;area.replaceChildren();
+        for(const m of res?.data?.content||[]){
+          const item=document.createElement('article');item.className='chat-tool-item';chatText(item,m.fullName||m.name||'Foydalanuvchi','chat-person-name');chatText(item,[m.name?'@'+m.name:'',m.role==='OWNER'?'Egasi':m.role==='ADMIN'?'Admin':'A’zo'].filter(Boolean).join(' · '));const buttons=chatActions(item);
+          if(requests)buttons.append(chatButton('Tasdiqlash',async()=>{if(!current())return;await api(base+'/requests/'+encodeURIComponent(m.userId)+'/approve',{method:'POST'});if(current())load(page);}));
+          if(!requests&&String(m.userId)!==String(currentUserId)&&m.role!=='OWNER'){
+            if(access.owner||(access.rights&4)&&m.role!=='ADMIN')buttons.append(chatButton('A’zoni chiqarish',()=>tgConfirm('A’zoni guruhdan chiqarasizmi?',async yes=>{if(!yes||!current())return;await api(base+'/members/'+encodeURIComponent(m.userId),{method:'DELETE'});if(current())load(page);})));
+            if(access.owner){
+              buttons.append(chatButton('Admin huquqlari',()=>chatGroupAdminRights(row,m)));
+              buttons.append(chatButton('Egalikni topshirish',()=>tgConfirm('Guruh egaligini shu a’zoga topshirasizmi? Siz oddiy a’zo bo‘lasiz.',async yes=>{if(!yes||!current())return;try{await api(base+'/owner',{method:'PUT',body:JSON.stringify({userId:m.userId})});if(current()){closeSheet();refreshChatRoomDetails();refreshChatConversations();}}catch(e){if(current())chatModalError(parent,e);}})));
+            }
+          }
+          area.append(item);
+        }
+        if(!area.children.length)chatText(area,requests?'Kutilayotgan so‘rovlar yo‘q.':'A’zolar topilmadi.');
+        chatPageControls(area,page,Number(res?.data?.totalPages)||0,load);
+      }catch(e){if(current()&&v===version){area.replaceChildren();chatModalError(area,e);}}
+    }load();
+  });
+}
+function chatGroupAdminRights(row,member){
+  chatModal('Admin huquqlari',(parent,current)=>{
+    chatText(parent,member.fullName||member.name||'A’zo','chat-person-name');
+    const bits=[[1,'A’zo taklif qilish'],[2,'So‘rovni tasdiqlash'],[4,'A’zoni chiqarish'],[8,'Xabarlarni moderatsiya qilish'],[16,'Xabar mahkamlash']].map(([b,label])=>[b,chatCheckbox(parent,label,Boolean(member.rights&b))]);
+    parent.append(chatButton('Saqlash',async()=>{if(!current())return;try{await api('/api/chat/rooms/groups/'+encodeURIComponent(row.key)+'/admins/'+encodeURIComponent(member.userId),{method:'PUT',body:JSON.stringify({rights:bits.reduce((n,[b,c])=>n|(c.checked?b:0),0)})});if(current())openChatGroupDetails(row);}catch(e){if(current())chatModalError(parent,e);}},'btn-action btn-primary'));
+  });
+}
+window.openChatFindUser=function(inviteRow=null){
+  chatModal(inviteRow?'A’zo taklif qilish':'Foydalanuvchini topish',(parent,current)=>{
+    const input=chatField(parent,'Ism yoki @login','input',{type:'search',maxLength:100,placeholder:'@aziz'}),area=document.createElement('div');area.className='chat-people-list';parent.append(area);
+    let version=0,timer;
+    async function load(page=0){
+      const query=input.value.trim();const v=++version;if(!current())return;
+      if(!query){area.textContent='Qidirish uchun ism yoki login yozing.';return;}area.textContent='Qidirilmoqda…';
+      try{
+        const r=await api('/api/chat/users/search?query='+encodeURIComponent(query)+'&size=30&page='+page,{silent:true});if(!current()||v!==version)return;area.replaceChildren();
+        for(const u of r?.data?.content||[]){if(String(u.id)===String(currentUserId))continue;const item=document.createElement('article');item.className='chat-tool-item';chatText(item,u.fullName||u.name||'Foydalanuvchi','chat-person-name');chatText(item,u.name?'@'+u.name:'');
+          item.append(chatButton(inviteRow?'Taklif yuborish':'Suhbatni boshlash',async()=>{
+            if(!current())return;if(inviteRow){try{await api('/api/chat/rooms/groups/'+encodeURIComponent(inviteRow.key)+'/invitations',{method:'POST',body:JSON.stringify({userId:u.id})});if(current()){showToast('Taklif yuborildi');closeSheet();}}catch(e){if(current())chatModalError(parent,e);}}else{closeSheet();openDirectChat(u);}
+          }));if(!inviteRow&&window.ChoySocialProfile)item.append(chatButton('Profilni ko‘rish',()=>{if(current())window.ChoySocialProfile.openVisitor(socialProfileBridge(),u.id);}));area.append(item);
+        }
+        if(!area.children.length)chatText(area,'Foydalanuvchi topilmadi.');chatPageControls(area,page,Number(r?.data?.totalPages)||0,load);
+      }catch(e){if(current()&&v===version){area.replaceChildren();chatModalError(area,e);}}
     }
-    msgBox.querySelector('[data-older]')?.remove();
-    if (nextPage < res.data?.totalPages) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'btn-chip-action';
-      more.dataset.older = 'true';
-      more.textContent = 'Avvalgi xabarlar';
-      more.onclick = guardAction(more, () => loadChatMessages(nextPage));
-      older.append(more);
+    input.addEventListener('input',()=>{version++;clearTimeout(timer);timer=setTimeout(()=>load(),250);});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(timer);load();}});area.textContent='Qidirish uchun ism yoki login yozing.';
+  });
+};
+window.openChatFindGroup=function(){
+  chatModal('Guruhlarni topish',(parent,current)=>{
+    const input=chatField(parent,'Ochiq guruhlarni qidirish','input',{type:'search',maxLength:100});const tools=chatActions(parent),area=document.createElement('div');area.className='chat-people-list';parent.append(area);
+    let invitations=false,version=0;
+    async function load(page=0){if(!current())return;const v=++version,mode=invitations;area.textContent='Yuklanmoqda…';
+      try{const path='/api/chat/rooms/groups/'+(mode?'invitations':'discover')+'?page='+page+'&size=30'+(mode?'':'&query='+encodeURIComponent(input.value.trim()));const res=await api(path,{silent:true});if(!current()||v!==version)return;area.replaceChildren();
+        for(const g of res?.data?.content||[]){const item=document.createElement('article');item.className='chat-tool-item';chatText(item,g.settings?.title||'Guruh','chat-person-name');chatText(item,g.settings?.description||'');item.append(chatButton(mode?'Taklifni qabul qilish':g.settings?.approvalRequired?'Qo‘shilish so‘rovi':'Qo‘shilish',async()=>{if(!current())return;try{const r=await api('/api/chat/rooms/groups/'+encodeURIComponent(g.id)+'/'+(mode?'accept':'join'),{method:'POST'});if(!current())return;if(!mode&&r?.data==='REQUESTED'){showToast('Qo‘shilish so‘rovi yuborildi');load(page);}else{closeSheet();openChatRow({kind:'GROUP',key:g.id,title:g.settings?.title,notificationMode:'MENTIONS'});refreshChatConversations();}}catch(e){if(current())chatModalError(parent,e);}}));area.append(item);}
+        if(!area.children.length)chatText(area,mode?'Takliflar yo‘q.':'Ochiq guruhlar topilmadi.');chatPageControls(area,page,Number(res?.data?.totalPages)||0,load);
+      }catch(e){if(current()&&v===version){area.replaceChildren();chatModalError(area,e);}}
     }
-    if (page && !messages.length) return;
-    if (!messages.length) {
-      msgBox.innerHTML = `<div class="empty-placeholder">Hali xabarlar yo'q. Birinchi bo'lib yozing!</div>`;
-      return;
-    }
-
-    messages.forEach(m => {
-      if (page && msgBox.querySelector('[data-message-id="' + CSS.escape(m.id) + '"]')) return;
-      const isMine = m.senderId === currentUserId;
-      const bubble = document.createElement('div');
-      bubble.className = 'chat-bubble' + (isMine ? ' mine' : '');
-
-      const timeStr = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      bubble.innerHTML = `
-        <div class="chat-bubble-header">
-          <span class="cb-author"></span>
-          <span>${timeStr}</span>
-        </div>
-        <div class="cb-reply-slot"></div>
-        <div class="cb-content" style="white-space:pre-wrap;word-break:break-word;"></div>
-        <div class="chat-reactions-bar"></div>
-      `;
-      bubble.querySelector('.cb-author').textContent = isMine ? 'Siz' : (m.senderFullName || m.senderName || 'Foydalanuvchi');
-      bubble.querySelector('.cb-content').innerHTML = formatChatMessageContent(m.content);
-
-      if (m.replyTo) {
-        const rq = document.createElement('div');
-        rq.className = 'chat-reply-quote';
-        rq.textContent = `${m.replyTo.senderName || ''}: ${m.replyTo.content || ''}`;
-        bubble.querySelector('.cb-reply-slot').appendChild(rq);
-      }
-
-      const rBar = bubble.querySelector('.chat-reactions-bar');
-      ['👍', '❤️', '🔥'].forEach(emoji => {
-        const count = (m.reactions || []).filter(r => r.emoji === emoji).length;
-        const btn = document.createElement('button');
-        btn.className = 'react-btn';
-        btn.textContent = `${emoji}${count ? ' ' + count : ''}`;
-        btn.onclick = async (e) => {
-          e.stopPropagation();
-          await api(`/api/chat/${m.id}/reactions`, {
-            method: 'POST',
-            body: JSON.stringify({ emoji })
-          });
-          loadChatMessages();
-        };
-        rBar.appendChild(btn);
-      });
-
-      const replyBtn = document.createElement('button');
-      replyBtn.className = 'react-btn';
-      replyBtn.textContent = '↩ Javob';
-      replyBtn.onclick = () => {
-        chatReplyToId = m.id;
-        document.getElementById('chat-reply-banner').style.display = 'flex';
-        document.getElementById('chat-reply-text').textContent = `Javob: ${m.content.substring(0, 50)}`;
-        document.getElementById('chat-msg-input').focus();
-      };
-      rBar.appendChild(replyBtn);
-
-      if (isMine) {
-        const delBtn = document.createElement('button');
-        delBtn.className = 'react-btn';
-        delBtn.style.color = 'var(--danger)';
-        delBtn.textContent = '🗑';
-        delBtn.onclick = async () => {
-          await api(`/api/chat/messages/${m.id}`, { method: 'DELETE' });
-          if(scope===chatScope()){bubble.remove();loadChatMessages();}
-        };
-        rBar.appendChild(delBtn);
-      }
-
-      bubble.dataset.messageId = m.id;
-      older.append(bubble);
+    tools.append(chatButton('Ochiq guruhlar',()=>{invitations=false;input.disabled=false;load();}),chatButton('Takliflar',()=>{invitations=true;input.disabled=true;load();}),chatButton('Qidirish',()=>load()));input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();load();}});load();
+  });
+};
+function openChatUserDetails(row){
+  chatModal(row.title||'Foydalanuvchi',async(parent,current)=>{
+    const area=document.createElement('div');parent.append(area);
+    if(window.ChoySocialProfile)area.append(chatButton('Profilni ko‘rish',()=>{if(current())window.ChoySocialProfile.openVisitor(socialProfileBridge(),row.key);}));
+    await refreshChatBlocks();if(!current())return;
+    const blocked=chatBlockedIds.has(row.key);
+    const actions=chatActions(area);actions.append(chatButton(blocked?'Blokni yechish':'Foydalanuvchini bloklash',()=>tgConfirm(blocked?'Blokni yechasizmi?':'Bu foydalanuvchini bloklaysizmi? U sizga shaxsiy xabar yoki taklif yubora olmaydi.',async yes=>{
+      if(!yes||!current())return;try{await api('/api/chat/blocks/'+encodeURIComponent(row.key),{method:blocked?'DELETE':'PUT'});if(!current())return;
+        blocked?chatBlockedIds.delete(row.key):chatBlockedIds.add(row.key);syncChatComposer();closeSheet();refreshChatConversations();if(chatRoomVisible())loadChatMessages();
+      }catch(e){if(current())chatModalError(parent,e);}
+    })));
+    try{const res=await api('/api/contacts',{silent:true});if(!current())return;if((res?.data||[]).some(u=>String(u.id)===String(row.key)))actions.append(chatButton('Kontaktni o‘chirish',()=>tgConfirm('Kontaktni o‘chirasizmi?',async yes=>{if(!yes||!current())return;await api('/api/contacts/'+encodeURIComponent(row.key),{method:'DELETE'});if(current()){closeSheet();refreshChatConversations();}})));}
+    catch{}
+  });
+}
+function openChatWorkspaceDetails(row){
+  chatModal(row.title||'Ish maydoni',(parent,current)=>{
+    chatText(parent,'Ish maydoni suhbati · Faqat a’zolar');
+    const owner=allWorkspaces.some(w=>w.id===row.key&&(String(w.ownerId)===String(currentUserId)||w.role==='OWNER'));
+    if(owner){const actions=chatActions(parent);actions.append(chatButton('Maxfiy shikoyatlar',()=>openChatReports(row)),chatButton('Moderatsiya tarixi',()=>openChatModeration(row)));}
+    const status=chatText(parent,'A’zolar yuklanmoqda…');api('/api/workspaces/'+encodeURIComponent(row.key)+'/members',{silent:true}).then(r=>{if(!current())return;status.remove();for(const u of (r?.data||[]).slice(0,100))chatText(parent,u.fullName||u.user?.fullName||u.name||u.user?.name||'A’zo','chat-person-name');}).catch(e=>{if(current())status.textContent='A’zolar yuklanmadi.'});
+  });
+}
+function openChatReports(row){
+  const path=row.kind==='PUBLIC'&&chatCanModeratePublic?'/api/admin/chat/reports':chatToolsPath(row.kind,row.key)+'/reports';
+  chatModal('Maxfiy shikoyatlar',(parent,current)=>{
+    const area=document.createElement('div');parent.append(area);let version=0;
+    async function load(page=0){const v=++version;area.textContent='Yuklanmoqda…';try{const r=await api(path+'?size=30&page='+page,{silent:true});if(!current()||v!==version)return;area.replaceChildren();for(const entry of r?.data?.content||[]){
+      const item=document.createElement('article');item.className='chat-tool-item';chatText(item,entry.evidence||'Xabar','chat-person-name');chatText(item,entry.reason||'');chatText(item,entry.status||'');if(entry.status==='PENDING'||entry.status==='OPEN'){
+        const status=chatSelect(item,'Qaror',[['RESOLVED','Hal qilindi'],['DISMISSED','Rad etish'],['DELETED','Xabarni o‘chirish']],'RESOLVED'),reason=chatField(item,'Qaror sababi','input',{maxLength:500});item.append(chatButton('Qarorni saqlash',async()=>{if(!current()||!reason.value.trim())return;try{await api(path+'/'+encodeURIComponent(entry.id),{method:'PUT',body:JSON.stringify({status:status.value,reason:reason.value.trim()})});if(current())load(page);}catch(e){if(current())chatModalError(item,e);}}));}area.append(item);}
+      if(!area.children.length)chatText(area,'Shikoyatlar yo‘q.');chatPageControls(area,page,Number(r?.data?.totalPages)||0,load);}catch(e){if(current()){area.replaceChildren();chatModalError(area,e);}}}load();
+  });
+}
+function openChatModeration(row){
+  chatModal('Moderatsiya tarixi',(parent,current)=>{
+    const area=document.createElement('div');parent.append(area);let version=0;
+    async function load(page=0){const v=++version;area.textContent='Yuklanmoqda…';try{const r=await api((row.kind==='PUBLIC'&&chatCanModeratePublic?'/api/admin/chat/moderation':'/api/chat/rooms/'+row.kind+'/'+encodeURIComponent(row.key)+'/moderation')+'?page='+page+'&size=30',{silent:true});if(!current()||v!==version)return;area.replaceChildren();for(const e of r?.data?.content||[]){const item=document.createElement('article');item.className='chat-tool-item';chatText(item,e.action||'Amal','chat-person-name');chatText(item,chatTime(e.createdAt));chatText(item,'Bajaruvchi: '+e.actorId+' · Nishon: '+(e.targetId||'—'));area.append(item);}if(!area.children.length)chatText(area,'Tarix bo‘sh.');chatPageControls(area,page,Number(r?.data?.totalPages)||0,load);}catch(e){if(current()){area.replaceChildren();chatModalError(area,e);}}}load();
+  });
+}
+function chatReportMessage(m,scope,epoch){
+  const path=chatToolsPath()+'/reports';
+  chatModal('Maxfiy shikoyat',(parent,current)=>{
+    chatText(parent,'Shikoyat faqat vakolatli moderatsiya uchun yuboriladi.');const reason=chatField(parent,'Sabab','textarea',{maxLength:500,rows:3});parent.append(chatButton('Shikoyat yuborish',async()=>{
+      if(!current()||!chatCurrent(scope,epoch)||!reason.value.trim())return;try{await api(path,{method:'POST',body:JSON.stringify({messageId:m.id,reason:reason.value.trim()})});if(current()){closeSheet();showToast('Shikoyat yuborildi');}}catch(e){if(current())chatModalError(parent,e);}
+    },'btn-action btn-primary'));
+  });
+}
+function chatReaders(m,scope,epoch){
+  const path=chatStatePath()+'/readers/'+encodeURIComponent(m.id);
+  chatModal('Xabarni o‘qiganlar',(parent,current)=>{
+    let version=0;
+    async function load(page=0){const v=++version;parent.textContent='Yuklanmoqda…';try{const r=await api(path+'?page='+page+'&size=30',{silent:true});if(!current()||!chatCurrent(scope,epoch)||v!==version)return;parent.replaceChildren();for(const u of r?.data?.content||[])chatText(parent,u.fullName||u.name||'Foydalanuvchi','chat-person-name');if(!parent.children.length)chatText(parent,'Hali o‘qilgan emas.');chatPageControls(parent,page,Number(r?.data?.totalPages)||0,load);}catch(e){if(current()){parent.replaceChildren();chatModalError(parent,e);}}}load();
+  });
+}
+function formatChatMessageContent(raw){
+  const text=String(raw||'');
+  const plain=value=>escapeHtmlText(value).replace(/\b([A-Z0-9]{2,10}-\d+)\b/g,(_,key)=>'<span class="chat-task-tag" data-action="open-task-by-key" data-task-key="'+key+'" title="Vazifani ochish">#'+key+'</span>');
+  let out='',end=0;
+  const codePattern=/\x60\x60\x60(?:[a-zA-Z0-9_-]+[ \t]*\r?\n)?([\s\S]*?)\x60\x60\x60|\x60([^\x60\n]+)\x60/g;
+  for(const match of text.matchAll(codePattern)){
+    out+=plain(text.slice(end,match.index));
+    const block=match[1]!==undefined,escaped=escapeHtmlText(block?match[1]:match[2]);
+    out+=block?'<pre class="chat-code-block" data-action="copy-code" title="Nusxalash uchun bosing"><code>'+escaped+'</code></pre>':'<code class="chat-inline-code" data-action="copy-code" title="Nusxalash uchun bosing">'+escaped+'</code>';
+    end=match.index+match[0].length;
+  }
+  return out+plain(text.slice(end));
+}
+function chatCurrent(scope,epoch){return currentTab==='chat'&&scope===chatScope()&&epoch===sessionEpoch;}
+function safeChatFileUrl(raw){
+  try{
+    const u=new URL(raw,location.origin);
+    if(u.origin!==location.origin||u.search||u.hash||!/^\/api\/files\/(?:chat-attachments\/)?[^/]+$/.test(u.pathname))return null;
+    const name=decodeURIComponent(u.pathname.split('/').at(-1));
+    if(!name||name==='.'||name==='..'||/[\\/\x00-\x1f]/.test(name))return null;
+    return {path:u.pathname,name};
+  }catch{return null;}
+}
+window.downloadChatAttachment=async function(raw){
+  const file=safeChatFileUrl(raw);if(!file)return showErrorNotification('Fayl manzili yaroqsiz');
+  const epoch=sessionEpoch;
+  try{
+    const fetchFile=async()=>fetch(API+file.path,{headers:token?{Authorization:'Bearer '+token}:{}});
+    let res=await fetchFile();
+    if(res.status===401&&epoch===sessionEpoch){await refreshAuthToken();if(epoch!==sessionEpoch)return;res=await fetchFile();}
+    if(epoch!==sessionEpoch)return;
+    if(!res.ok)throw Error('Faylni yuklab olishda xatolik: '+res.status);
+    const blob=await res.blob();if(epoch!==sessionEpoch)return;
+    if(!blob.size)throw Error('Fayl bo‘sh');
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);
+  }catch(e){if(epoch===sessionEpoch)showErrorNotification(e.message||'Faylni yuklab olishda xatolik');}
+};
+function messageNode(id){return document.getElementById('chat-messages-box')?.querySelector('[data-message-id="'+CSS.escape(String(id))+'"]');}
+function chatDate(value){
+  if(!value)return NaN;return +new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value)?value:value+'Z');
+}
+const chatDateFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'numeric',day:'numeric'});
+const chatMonths=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+function chatDayLabel(value){
+  const date=chatDate(value);if(!Number.isFinite(date))return '';
+  const parts=Object.fromEntries(chatDateFormatter.formatToParts(date).map(p=>[p.type,p.value]));
+  const today=chatDateFormatter.format(date)===chatDateFormatter.format(Date.now());
+  return (today?'Bugun · ':'')+Number(parts.day)+'-'+chatMonths[Number(parts.month)-1]+(today?'':', '+parts.year);
+}
+function chatDayNode(label){const day=document.createElement('div');day.className='chat-day';day.textContent=label;return day;}
+function renderChatDays(box){
+  box.querySelectorAll('.chat-day').forEach(n=>n.remove());
+  let prev='';for(const n of box.querySelectorAll('[data-message-id]')){const day=chatDayLabel(n.dataset.createdAt);if(day&&day!==prev){box.insertBefore(chatDayNode(day),n);prev=day;}}
+}
+function makeChatBubble(m,scope=chatScope(),epoch=sessionEpoch){
+  const mine=String(m.senderId)===String(currentUserId),bubble=document.createElement('div');
+  bubble.className='chat-bubble'+(mine?' mine':'');bubble.dataset.messageId=String(m.id);bubble.dataset.chatScope=scope;bubble.dataset.senderId=m.senderId||'';bubble.dataset.createdAt=m.createdAt||'';bubble._chatMessage=m;
+  bubble.innerHTML='<div class="chat-bubble-header"><button type="button" class="cb-author"></button><button type="button" class="chat-message-more" aria-label="Xabar amallari" aria-expanded="false">⋯</button></div><div class="chat-blocked-content"><div class="cb-reply-slot"></div><div class="cb-content"></div><div class="chat-attachments"></div></div><div class="cb-time"></div><div class="chat-reaction-summary"></div><div class="chat-reactions-bar" hidden></div>';
+  const author=bubble.querySelector('.cb-author');author.textContent=mine?'Siz':(m.senderFullName||m.senderName||'Foydalanuvchi');
+  author.disabled=mine;author.onclick=()=>{if(!chatCurrent(scope,epoch)||mine||!m.senderId)return;openChatUserDetails({kind:'DIRECT',key:String(m.senderId),title:m.senderFullName||m.senderName||'Foydalanuvchi'});};
+  const time=Number.isFinite(chatDate(m.createdAt))?new Date(chatDate(m.createdAt)).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tashkent'}):'';
+  bubble.querySelector('.cb-time').textContent=[time,m.edited?'tahrirlangan':'',mine&&m.type==='DIRECT'?(Number(m.readCount)>0?'✓✓':'✓'):''].filter(Boolean).join(' · ');
+  bubble.querySelector('.cb-content').innerHTML=formatChatMessageContent(m.content);
+  if(m.replyTo){const q=document.createElement('div');q.className='chat-reply-quote';q.textContent=(m.replyTo.senderName||'')+': '+(m.replyTo.content||'Biriktirma');bubble.querySelector('.cb-reply-slot').append(q);}
+  const files=bubble.querySelector('.chat-attachments');
+  for(const a of m.attachments||[]){const safe=safeChatFileUrl(a.fileUrl);if(!safe)continue;const b=document.createElement('button');b.type='button';b.className='btn-chip-action chat-file-chip';b.dataset.action='chat-file-download';b.dataset.fileUrl=safe.path;b.textContent='📎 '+safe.name;b.setAttribute('aria-label',safe.name+' faylini yuklab olish');files.append(b);}
+  if(!m.content&&!files.children.length)bubble.querySelector('.cb-content').textContent='Biriktirma mavjud emas';
+  if(!mine&&chatChannel!=='direct'&&(m.blockedSender||chatBlockedIds.has(String(m.senderId)))){
+    const blocked=bubble.querySelector('.chat-blocked-content');blocked.hidden=true;
+    const reveal=chatButton('Bloklangan xabar · Ko‘rsatish',()=>{blocked.hidden=!blocked.hidden;reveal.textContent=blocked.hidden?'Bloklangan xabar · Ko‘rsatish':'Bloklangan xabar · Yashirish';reveal.setAttribute('aria-expanded',String(!blocked.hidden));});reveal.classList.add('chat-blocked-toggle');reveal.setAttribute('aria-expanded','false');bubble.insertBefore(reveal,blocked);
+  }
+  const bar=bubble.querySelector('.chat-reactions-bar'),summary=bubble.querySelector('.chat-reaction-summary'),more=bubble.querySelector('.chat-message-more');
+  more.onclick=()=>{bar.hidden=!bar.hidden;more.setAttribute('aria-expanded',String(!bar.hidden));};
+  for(const emoji of ['👍','❤️','🔥']){
+    const count=(m.reactions||[]).filter(r=>r.emoji===emoji).length,pressed=(m.reactions||[]).some(r=>r.emoji===emoji&&String(r.userId)===String(currentUserId));
+    const action=async()=>{if(!chatCurrent(scope,epoch))return;try{const res=await api(chatReactionPath(m.id),{method:'POST',body:JSON.stringify({emoji})});if(chatCurrent(scope,epoch)&&res?.data?.id){applyChatMessage(res.data,false);}}catch{}};
+    if(chatRoomPerm('canReact')){const b=chatButton(emoji+(count?' '+count:''),action,'react-btn');b.setAttribute('aria-label',emoji+' reaksiya');b.setAttribute('aria-pressed',String(pressed));bar.append(b);if(count){const chip=chatButton(emoji+' '+count,action,'react-btn');chip.setAttribute('aria-pressed',String(pressed));summary.append(chip);}}
+    else if(count){const span=document.createElement('span');span.className='react-btn';span.textContent=emoji+' '+count;summary.append(span);}
+  }
+  if(chatCanSend())bar.append(chatButton('↩ Javob',()=>{if(!chatCurrent(scope,epoch))return;chatReplyToId=m.id;document.getElementById('chat-reply-banner').style.display='flex';document.getElementById('chat-reply-text').textContent='Javob: '+String(m.content||'Biriktirma').substring(0,100);document.getElementById('chat-msg-input').focus();},'react-btn'));
+  const age=Date.now()-chatDate(m.createdAt);
+  if(mine&&m.content&&Number.isFinite(age)&&age<=48*60*60*1000){const edit=chatButton('Tahrir',()=>{if(chatCurrent(scope,epoch))openChatEdit(m,scope,epoch);},'react-btn');edit.setAttribute('aria-label','Xabarni tahrirlash');bar.append(edit);}
+  const moderate=chatChannel==='group'&&(chatRoomAccess?.owner||chatRoomAccess?.rights&8)||chatChannel==='workspace'&&allWorkspaces.some(w=>w.id===chatKey()&&(String(w.ownerId)===String(currentUserId)||w.role==='OWNER'))||chatChannel==='public'&&chatCanModeratePublic;
+  if(mine||moderate){const del=chatButton('O‘chirish',()=>tgConfirm('Xabar hamma uchun o‘chirilsinmi?',async ok=>{if(!ok||!chatCurrent(scope,epoch))return;try{const path=!mine&&chatChannel==='public'?'/api/admin/chat/public/'+encodeURIComponent(m.id):chatMutationPath(m.id);await api(path,{method:'DELETE'});if(chatCurrent(scope,epoch)){removeChatMessage(m.id);if(chatPinnedId===m.id){chatPinnedId=null;renderChatPinned();}}scheduleChatConversations();}catch{}}),'react-btn chat-danger');del.setAttribute('aria-label','Xabarni hamma uchun o‘chirish');bar.append(del);}
+  if(chatChannel==='direct')bar.append(chatButton('Faqat o‘zim uchun o‘chirish',()=>tgConfirm('Xabar faqat sizning tarixingizdan o‘chiriladi. Davom etasizmi?',async ok=>{if(!ok||!chatCurrent(scope,epoch))return;try{await api('/api/chat/messages/'+encodeURIComponent(m.id)+'/self',{method:'DELETE'});if(chatCurrent(scope,epoch))removeChatMessage(m.id);scheduleChatConversations();}catch{}}),'react-btn'));
+  if(chatCanPin())bar.append(chatButton('📌 Mahkamlash',async()=>{if(!chatCurrent(scope,epoch))return;try{await api(chatToolsPath()+'/pin',{method:'PUT',body:JSON.stringify({messageId:m.id})});if(chatCurrent(scope,epoch)){chatPinnedId=m.id;renderChatPinned();}}catch{}},'react-btn'));
+  if(mine&&chatChannel!=='public')bar.append(chatButton('O‘qiganlar',()=>chatReaders(m,scope,epoch),'react-btn'));
+  if(!mine)bar.append(chatButton('⚑ Shikoyat',()=>chatReportMessage(m,scope,epoch),'react-btn'));
+  return bubble;
+}
+function openChatEdit(m,scope,epoch){
+  openCustomModal('Xabarni tahrirlash',body=>{
+    const rev=sheetRevision;
+    body.innerHTML='<label for="chat-edit-text">Xabar</label><textarea id="chat-edit-text" maxlength="2000" rows="4" style="width:100%"></textarea><button class="btn-action btn-primary" type="button">Saqlash</button>';
+    body.querySelector('textarea').value=m.content||'';
+    const b=body.querySelector('button');b.onclick=guardAction(b,async()=>{const text=body.querySelector('textarea').value.trim();if(!text||text.length>2000||!chatCurrent(scope,epoch)||rev!==sheetRevision)return;
+      try{const res=await api(chatMutationPath(m.id),{method:'PUT',body:JSON.stringify({content:text})});if(!chatCurrent(scope,epoch)||rev!==sheetRevision)return;if(res?.data?.id)applyChatMessage(res.data,false);closeSheet();}catch{}
     });
-    if(page)msgBox.prepend(older);else msgBox.append(older);
-    const more=msgBox.querySelector('[data-older]');if(more)msgBox.prepend(more);
-    if(!page&&(atBottom||!previous.length))msgBox.scrollTop=msgBox.scrollHeight;
-    else {
-      const nextAnchor=anchorId&&msgBox.querySelector('[data-message-id="'+CSS.escape(anchorId)+'"]');
-      msgBox.scrollTop=nextAnchor?msgBox.scrollTop+nextAnchor.getBoundingClientRect().top-msgBox.getBoundingClientRect().top-anchorOffset:beforeTop+(page?msgBox.scrollHeight-height:0);
+  });
+}
+function removeChatMessage(id,remember=true){const box=document.getElementById('chat-messages-box');if(String(chatPinnedId)===String(id)){chatPinnedId=null;renderChatPinned();}if(remember)rememberChatChange('delete',id);if(String(chatReplyToId)===String(id))cancelChatReply();const node=messageNode(id),before=node?.previousElementSibling,next=node?.nextElementSibling;node?.remove();if(before?.classList.contains('chat-day')&&(!next||next.classList.contains('chat-day')))before.remove();
+  if(box){box.dataset.nextOlderPage=String(Math.floor(box.querySelectorAll('[data-message-id]').length/40));if(!box.querySelector('[data-message-id]')&&!box.querySelector('[data-older]'))box.innerHTML='<div class="empty-placeholder">Hali xabarlar yo‘q.</div>';}
+}
+function applyChatMessage(m,append=true,remember=true){
+  if(!m?.id)return;
+  if(remember)rememberChatChange(append?'append':'update',m);
+  const box=document.getElementById('chat-messages-box');if(!box)return;
+  const before=box.scrollHeight-box.scrollTop-box.clientHeight<=72;
+  const node=messageNode(m.id);
+  if(node){node.replaceWith(makeChatBubble(m));}
+  else if(append){box.querySelector('.empty-placeholder')?.remove();box.querySelector('.chat-load-error')?.remove();const day=chatDayLabel(m.createdAt);let last=box.lastElementChild;while(last&&!last.dataset.messageId)last=last.previousElementSibling;if(day&&(!last||chatDayLabel(last.dataset.createdAt)!==day))box.append(chatDayNode(day));box.append(makeChatBubble(m));}
+  if(append)box.dataset.nextOlderPage=String(Math.floor(box.querySelectorAll('[data-message-id]').length/40));
+  if(before)box.scrollTop=box.scrollHeight;
+}
+function scheduleChatRead(){
+  if(!chatRoomVisible()||document.hidden||chatAccessDenied)return;
+  clearTimeout(chatReadTimer);const scope=chatScope(),epoch=sessionEpoch,kind=chatKind(),key=chatKey();
+  chatReadTimer=setTimeout(async()=>{
+    if(!chatCurrent(scope,epoch)||!chatRoomVisible()||document.hidden||chatAccessDenied)return;
+    const box=document.getElementById('chat-messages-box');if(!box||box.scrollHeight-box.scrollTop-box.clientHeight>72)return;
+    const candidates=[...box.querySelectorAll('[data-message-id]')];
+    const latest=candidates.reverse().find(n=>kind!=='DIRECT'||String(n.dataset.senderId)===String(key));
+    if(!latest)return;const messageId=latest.dataset.messageId,readKey=epoch+':'+scope;
+    if(chatLastRead.get(readKey)===messageId)return;
+    if(chatReadInFlight.has(readKey)){chatReadDirty.add(readKey);return;}chatReadInFlight.add(readKey);
+    try{const response=await api(chatStatePath(kind,key)+'/read',{method:'PUT',body:JSON.stringify({messageId}),silent:true});if(confirmChatRead(kind,key,latest,response,epoch)){chatLastRead.set(readKey,messageId);scheduleChatConversations();}}
+    catch{}finally{chatReadInFlight.delete(readKey);if(chatReadDirty.delete(readKey)&&chatCurrent(scope,epoch))scheduleChatRead();}
+  },180);
+}
+document.getElementById('chat-messages-box')?.addEventListener('scroll',()=>scheduleChatRead(),{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&chatRoomVisible())scheduleChatRead();});
+async function loadChatMessages(page=0){
+  const current=latestRead('messages'),scope=chatScope(),epoch=sessionEpoch,version=chatRealtimeVersion,box=document.getElementById('chat-messages-box');
+  if(!box||!chatRoomVisible())return;
+  if(!chatHasRoom()){box.innerHTML='<div class="empty-placeholder">Suhbatdoshni tanlang</div>';return;}
+  try{
+    const url=chatHistoryPath()+'?size=40';
+    const res=await api(url+'&page='+page,{silent:true});
+    if(!current()||!chatCurrent(scope,epoch))return;
+    const messages=(res?.data?.content||res?.data||[]).slice().reverse();
+    const height=box.scrollHeight,beforeTop=box.scrollTop,atBottom=height-beforeTop-box.clientHeight<=72;
+    const previous=[...box.querySelectorAll('[data-message-id]')],top=box.getBoundingClientRect().top;
+    const anchor=previous.find(n=>n.getBoundingClientRect().bottom>top),anchorId=anchor?.dataset.messageId,anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
+    box.querySelector('[data-older]')?.remove();box.querySelector('.chat-load-error')?.remove();
+    if(!page){
+      const ids=new Set(messages.map(m=>String(m.id))),overlap=previous.findIndex(n=>ids.has(n.dataset.messageId));
+      // No overlap means the previous and newest window are disjoint; don't
+      // pretend the missing pages are contiguous.
+      const retained=overlap<0?[]:previous.slice(0,overlap);
+      box.replaceChildren(...retained);
     }
-  } catch (e) {
-    if (!current() || scope !== chatScope()) return;
-    if (e.status === 403 || e.status === 404) resetChat();
+
+    const frag=document.createDocumentFragment();
+    for(const m of messages)if(!messageNode(m.id))frag.append(makeChatBubble(m,scope,epoch));
+    if(page)box.prepend(frag);else box.append(frag);
+    for(const change of chatRealtimeLog){if(change.version<=version||change.epoch!==epoch||change.scope!==scope)continue;if(change.kind==='delete')removeChatMessage(change.data,false);else applyChatMessage(change.data,change.kind==='append',false);}
+    renderChatDays(box);const count=box.querySelectorAll('[data-message-id]').length;
+    if(!count&&!page)box.innerHTML='<div class="empty-placeholder">Hali xabarlar yo‘q. Birinchi bo‘lib yozing!</div>';
+    const next=page?Math.max(page+1,Math.floor(count/40)):Math.max(1,Math.floor(count/40));
+    box.dataset.nextOlderPage=String(next);
+    if(next<Number(res.data?.totalPages||0)){
+      const more=document.createElement('button');more.type='button';more.className='btn-chip-action';more.dataset.older='true';more.textContent='Avvalgi xabarlar';more.onclick=guardAction(more,()=>loadChatMessages(Math.max(0,Number(box.dataset.nextOlderPage)||0)));box.prepend(more);
+    }
+    if(!page&&(atBottom||!previous.length))box.scrollTop=box.scrollHeight;
+    else{const nextAnchor=anchorId&&messageNode(anchorId);box.scrollTop=nextAnchor?box.scrollTop+nextAnchor.getBoundingClientRect().top-box.getBoundingClientRect().top-anchorOffset:beforeTop+(page?box.scrollHeight-height:0);}
+    if(!page){chatAccessDenied=false;syncChatComposer();scheduleChatRead();}
+  }catch(e){
+    if(!current()||!chatCurrent(scope,epoch))return;
+    if(e.status===403||e.status===404){revokeChatRoom();}
+    box.querySelector('.chat-load-error')?.remove();
+    const note=document.createElement('div');note.className='chat-load-error';note.setAttribute('role','alert');note.textContent='Xabarlarni yuklashda xato. ';
+    const retry=document.createElement('button');retry.type='button';retry.className='btn-chip-action';retry.textContent='Qayta urinish';retry.onclick=()=>loadChatMessages(page);note.append(retry);box.prepend(note);
   }
 }
 
+window.openChatSearch=function(){
+  const scope=chatScope(),epoch=sessionEpoch,channel=chatChannel,peer=activeChatPartner?.id;
+  if(channel==='direct'&&!peer)return tgAlert('Avval suhbatdoshni tanlang');
+  openCustomModal('Suhbatdan qidirish',body=>{
+    const rev=sheetRevision;
+    const current=()=>chatCurrent(scope,epoch)&&rev===sheetRevision&&document.getElementById('bottom-sheet')?.classList.contains('active');
+    body.innerHTML='<label for="chat-search-input">Qidiruv matni</label><div class="chat-search-row"><input type="search" id="chat-search-input" maxlength="100" placeholder="Xabar matni…"><button type="button" class="btn-action btn-primary" id="chat-search-submit">Qidirish</button></div><div id="chat-search-results" class="chat-search-results" role="status"></div>';
+    const input=body.querySelector('input'),results=body.querySelector('#chat-search-results'),submit=body.querySelector('button');
+    let searchVersion=0;
+    async function search(page=0,query=input.value.trim()){
+      if(!current()||!query||query.length>100)return;
+      const v=++searchVersion;
+      results.textContent='Qidirilmoqda…';submit.disabled=true;
+      try{
+        const path=sharedChat(channel)?chatHistoryPath(channel,peer):channel==='public'?'/api/chat/public/search':'/api/chat/direct/'+encodeURIComponent(peer)+'/search';
+        const res=await api(path+'?'+(sharedChat(channel)?'query':'q')+'='+encodeURIComponent(query)+'&size=20&page='+page,{silent:true});
+        if(!current()||v!==searchVersion)return;
+        results.replaceChildren();const rows=res?.data?.content||[];
+        if(!rows.length){results.textContent='Mos xabar topilmadi.';return;}
+        for(const m of rows){
+          const article=document.createElement('article');article.className='chat-search-item';
+          const meta=document.createElement('span');meta.className='hint';meta.textContent=(m.senderFullName||m.senderName||'Foydalanuvchi')+' • '+(m.createdAt?new Date(m.createdAt).toLocaleString():'');article.append(meta);
+          const p=document.createElement('p');p.textContent=m.content||'Biriktirma';article.append(p);
+          const node=messageNode(m.id);if(node){const b=document.createElement('button');b.type='button';b.className='btn-chip-action';b.textContent='Chatda ko‘rsatish';b.onclick=()=>{if(!current())return;closeSheet();setTimeout(()=>{if(chatCurrent(scope,epoch))messageNode(m.id)?.scrollIntoView({block:'center'});},120);};article.append(b);}
+          results.append(article);
+        }
+        const nav=document.createElement('div');nav.className='chat-search-nav';
+        if(page>0){const prev=document.createElement('button');prev.type='button';prev.className='btn-chip-action';prev.textContent='Oldingi';prev.onclick=()=>search(page-1,query);nav.append(prev);}
+        if(page+1<Number(res.data?.totalPages||0)){const more=document.createElement('button');more.type='button';more.className='btn-chip-action';more.textContent='Keyingi';more.onclick=()=>search(page+1,query);nav.append(more);}
+        results.append(nav);
+      }catch(e){if(current()&&v===searchVersion)results.textContent='Qidiruvda xato. Qayta urinib ko‘ring.';}
+      finally{if(current()&&v===searchVersion)submit.disabled=false;}
+    }
+    submit.onclick=()=>search();input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search();}});input.focus();
+  });
+};
 window.cancelChatReply = function () {
   chatReplyToId = null;
   const banner = document.getElementById('chat-reply-banner');
   if (banner) banner.style.display = 'none';
 };
 
-window.sendChatMessage = async function () {
-  const inp = document.getElementById('chat-msg-input');
-  const raw=inp.value, content=raw.trim(), replyToId=chatReplyToId, epoch=sessionEpoch, draftKey=chatDraftKey();
-  if (inp.disabled || !content) return;
-  const scope = chatScope();
-  if (chatChannel === 'direct' && !activeChatPartner) {
-    return tgAlert("Avval suhbatdoshni tanlang");
-  }
-  inp.disabled = true;chatSending.add(draftKey);
-  try {
-    if (chatChannel === 'public') {
-      await api('/api/chat/public', {
-        method: 'POST',
-        body: JSON.stringify({ content, replyToId })
-      });
-    } else {
-      await api('/api/chat/direct', {
-        method: 'POST',
-        body: JSON.stringify({ recipientId: activeChatPartner.id, content, replyToId })
-      });
+window.sendChatMessage=async function(){
+  const inp=document.getElementById('chat-msg-input'),raw=inp.value,content=raw.trim(),replyToId=chatReplyToId,epoch=sessionEpoch,draftKey=chatDraftKey();
+  const files=chatPendingFiles.slice(),channel=chatChannel,recipient=activeChatPartner?.id,scope=chatScope();
+  if(inp.disabled||chatSending.has(draftKey)||(!content&&!files.length)||!chatCanSend())return;
+  if(files.length&&!chatRoomPerm('canFiles'))return showErrorNotification('Fayl yuborish huquqi yo‘q');
+  if(content.length>2000)return showErrorNotification('Xabar matni 2000 belgidan oshmasligi kerak');
+  if(channel==='direct'&&!recipient)return tgAlert('Avval suhbatdoshni tanlang');
+  inp.disabled=true;chatSending.add(draftKey);renderChatPendingFiles();
+  try{
+    for(const entry of files){
+      if(entry.uploaded)continue;
+      if(epoch!==sessionEpoch)return;
+      const fd=new FormData();fd.append('file',entry.file);
+      const res=await api('/api/files/upload',{method:'POST',body:fd});
+      if(epoch!==sessionEpoch)return;
+      const safe=safeChatFileUrl(res?.data?.fileUrl);
+      if(!safe||!safe.path.startsWith('/api/files/chat-attachments/'))throw Error('Faylni biriktirib bo‘lmadi');
+      entry.uploaded=res.data;
     }
     if(epoch!==sessionEpoch)return;
-    const saved=chatDrafts.get(draftKey);if(saved?.raw===raw&&saved.reply===replyToId)chatDrafts.delete(draftKey);
-    if(scope!==chatScope())return;
-    if(inp.value===raw&&chatReplyToId===replyToId){inp.value='';cancelChatReply();}
-    await loadChatMessages();
-  } catch (e) {
-    if (!e.isHandled) showErrorNotification(e.message);
-  } finally {
+    const payload={content,replyToId};if(files.length)payload.attachments=files.map(e=>e.uploaded);
+    if(channel==='direct')payload.recipientId=recipient;
+    const fingerprint=JSON.stringify(payload),previous=chatIdempotency.get(draftKey);
+    const clientMessageId=previous?.fingerprint===fingerprint?previous.clientMessageId:(globalThis.crypto?.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''));
+    chatIdempotency.set(draftKey,{fingerprint,clientMessageId});payload.clientMessageId=clientMessageId;
+    const res=await api(sharedChat(channel)?chatHistoryPath(channel,recipient):channel==='public'?'/api/chat/public':'/api/chat/direct',{method:'POST',body:JSON.stringify(payload)});
+    if(epoch===sessionEpoch&&chatIdempotency.get(draftKey)?.clientMessageId===clientMessageId)chatIdempotency.delete(draftKey);
+    if(epoch!==sessionEpoch)return;
+    const saved=chatDrafts.get(draftKey);
+    if(saved){
+      const remaining=(saved.files||[]).filter(e=>!files.includes(e));
+      if(saved.raw===raw&&saved.reply===replyToId&&!remaining.length)chatDrafts.delete(draftKey);
+      else chatDrafts.set(draftKey,{...saved,files:remaining,raw:saved.raw===raw&&saved.reply===replyToId?'':saved.raw,reply:saved.raw===raw&&saved.reply===replyToId?null:saved.reply});
+    }
+    if(scope===chatScope()){
+      if(inp.value===raw&&chatReplyToId===replyToId){inp.value='';cancelChatReply();}
+      chatPendingFiles=chatPendingFiles.filter(e=>!files.includes(e));renderChatPendingFiles();
+      if(chatRoomVisible()&&res?.data?.id){applyChatMessage(res.data);scheduleChatRead();}else if(currentTab==='chat')await loadChatMessages();
+    }
+    scheduleChatConversations();
+  }catch(e){
+    if(epoch!==sessionEpoch)return;
+    if(!e.isHandled)showErrorNotification(e.message||'Xabar yuborilmadi');
+    if(e.message==='Timeout')showToast('Yuborilganini tekshiring. Qoralama saqlandi.');
+  }finally{
     chatSending.delete(draftKey);
-    if(epoch===sessionEpoch&&scope===chatScope()){inp.disabled=false;if(currentTab==='chat')inp.focus();}
+    if(epoch===sessionEpoch&&scope===chatScope()){syncChatComposer();renderChatPendingFiles();if(chatRoomVisible())inp.focus();}
   }
 };
 
@@ -4447,8 +5028,10 @@ let focusTimerInterval = null;
 let focusTimerLoadedOnce = false;
 
 async function loadActiveFocusTimer() {
+  const epoch=sessionEpoch,owner=currentUserId;
   try {
     const res = await api('/api/timers/active');
+    if(epoch!==sessionEpoch||owner!==currentUserId)return;
     activeFocusTimer = res?.data || null;
     renderActiveFocusTimerBanner();
   } catch (e) {}
@@ -4459,6 +5042,7 @@ function renderActiveFocusTimerBanner() {
   const titleEl = document.getElementById('active-timer-title');
   const clockEl = document.getElementById('active-timer-clock');
   if (!banner) return;
+  syncSakuraSeason();
 
   if (focusTimerInterval) {
     clearInterval(focusTimerInterval);
@@ -4942,6 +5526,38 @@ window.loadWorkspaceSettingsTab = async function () {
 // ===== TAB 7: DEDICATED PROFILE & DEVELOPER HUB =====
 // All self-profile writes share one session-scoped editor. The draft belongs to
 // this authenticated account, never to a workspace, theme or replaced DOM node.
+function socialProfileBridge(){
+  const epoch=sessionEpoch,id=currentUserId;
+  const current=()=>Boolean(token&&epoch===sessionEpoch&&String(id)===String(currentUserId));
+  const canInvite=()=>current() && allWorkspaces.some(w=>w.id===currentWsId&&(String(w.ownerId)===String(id)||w.role==='OWNER'||w.role==='ADMIN'));
+  function modal(title,render){
+    if(!current())return;
+    openCustomModal(title,body=>{
+      const revision=sheetRevision,tab=currentTab;
+      const panel=document.createElement('div');body.append(panel);
+      render(panel,()=>current()&&sheetRevision===revision&&currentTab===tab);
+    });
+  }
+  return {key:epoch+':'+id,userId:id,current,api,modal,close:()=>closeSheet(),toast:showToast,confirm:tgConfirm,canInvite,
+    openOwn:()=>switchTab('profile'),
+    chat:dto=>{if(current()){closeSheet();switchTab('chat');openDirectChat(dto);}},
+    blocked:target=>{if(current()){chatBlockedIds.add(String(target));chatBlockEpoch=-1;syncChatComposer();refreshChatConversations();}},
+    copyShare:target=>{if(!current())return;modal('Profil havolasi',(body,isCurrent)=>{
+      const link=new URL('/app/',location.origin);link.searchParams.set('profile',String(target));const input=chatField(body,'Profil havolasi','input',{readOnly:true,value:link.href});
+      body.append(chatButton('Nusxalash',()=>{if(isCurrent())fallbackCopy(input.value);}));
+    });},
+    invite:dto=>{if(!canInvite())return;const ws=currentWsId;const workspace=allWorkspaces.find(w=>w.id===ws);
+      modal('Jamoaga taklif qilish',(body,isCurrent)=>{
+        chatText(body,(dto.fullName||dto.name)+' — '+(workspace?.title||workspace?.name||'Joriy ish maydoni'));
+        const send=chatButton('A’zo sifatida taklif qilish',async()=>{
+          if(!isCurrent()||send.disabled||ws!==currentWsId||!canInvite()||!dto.name)return;send.disabled=true;
+          try{await api('/api/workspaces/'+encodeURIComponent(ws)+'/invites',{method:'POST',body:JSON.stringify({usernameOrEmail:dto.name,role:'MEMBER'}),silent:true},false);if(isCurrent()){closeSheet();showToast('Taklif yuborildi.');}}
+          catch(e){if(isCurrent())chatModalError(body,e);}finally{if(isCurrent())send.disabled=false;}
+        });body.append(send);
+      });
+    }
+  };
+}
 let profileState = null;
 let profileViewState = null;
 const profileFields = {fullName:'prof-fullname-input', name:'prof-name-input'};
@@ -5088,6 +5704,8 @@ function renderProfileView(state) {
   const statusText=state.status==='loading'?'Profil ma’lumotlari yangilanmoqda…'
     : state.status==='error'?'Profil ma’lumotlari yangilanmadi. Ko‘rsatilgan eski ma’lumotlar tasdiqlanmagan.'
     : state.mutation?'So‘rov bajarilmoqda…':state.notice;
+  const retainedSocial=container.querySelector('#social-profile-container');
+  if(retainedSocial)retainedSocial.remove();
   container.innerHTML = `
     <!-- Card 1: Identity & Role Badge -->
     <div class="profile-card">
@@ -5241,6 +5859,12 @@ function renderProfileView(state) {
     const el=document.getElementById(id);
     if(el)el.oninput=()=>{if(profileStateCurrent(state)&&profileViewState===state)state.draft[key]=el.value;};
   }
+  // The social pane has its own session-scoped API state. Never use its
+  // data to update the credential editor or canonical authenticated identity.
+  if(window.ChoySocialProfile){
+    const social=retainedSocial||document.createElement('section');social.id='social-profile-container';container.prepend(social);
+    window.ChoySocialProfile.mount(social,socialProfileBridge());
+  }
   container.setAttribute('aria-busy',String(state.status==='loading'||Boolean(state.mutation)));
 }
 // The existing credential-setup flow also updates the username. Merge its
@@ -5369,7 +5993,7 @@ window.copyCodeSnippet = async function (el) {
     showToast("Nusxalandi! 📋");
     haptic('notification', 'success');
   } catch (err) {
-    showToast("Nusxalandi: " + code.substring(0, 20));
+    showErrorNotification("Matn nusxalanmadi. Qo‘lda belgilab nusxalang.");
   }
 };
 
@@ -5385,11 +6009,11 @@ window.openTaskByKey = function (taskKey) {
 };
 
 window.sendQuickDevMsg = function (msg) {
-  if (!msg) return;
+  if (!msg||currentTab!=='chat'||!chatCanSend()) return;
   const inp = document.getElementById('chat-msg-input');
-  if (inp) {
-    inp.value = (inp.value ? inp.value + ' ' : '') + msg;
-    inp.focus();
+  if (inp&&!inp.disabled) {
+    const next=(inp.value ? inp.value + ' ' : '') + msg;if(next.length>2000)return showToast('Xabar matni 2000 belgidan oshmasligi kerak');
+    inp.value=next;setChatQuickStatus(false);inp.focus();
   }
 };
 
@@ -5432,8 +6056,7 @@ async function refreshNotificationsBadge() {
     const res = await api('/api/notifications?size=30');
     const items = res?.data?.content || res?.data || [];
     const unread = items.filter(n => !n.read).length;
-    const badge = document.getElementById('notif-badge');
-    if (badge) {
+    for (const badge of document.querySelectorAll('#notif-badge,#chat-notif-badge')) {
       badge.style.display = unread > 0 ? 'grid' : 'none';
       badge.textContent = unread > 99 ? '99+' : unread;
     }
@@ -5577,6 +6200,7 @@ let wsAuthFailed = false;
 
 
 function disconnectWebSocket() {
+  unsubscribeChatRoom();
   wsIntentionallyClosed = true;
   stompReady = false;
   wsSubscribedWsId = pendingBoardSync = null;
@@ -5654,11 +6278,14 @@ window.openChangePasswordModal = function () {
 window.logout = async function (reason) {
   if (!token) return;
   ++sessionEpoch;
-  chatDrafts.clear();chatSending.clear();
+  window.ChoySocialProfile?.clear();
+  chatDrafts.clear();chatSending.clear();chatIdempotency.clear();chatLastRead.clear();chatReadAcks.clear();chatBlockedIds.clear();chatBlockEpoch=-1;chatPublicCapabilityEpoch=-1;chatCanModeratePublic=false;clearTimeout(chatDirectoryQueryTimer);chatLeaveTab();chatPendingFiles=[];chatRealtimeLog.length=0;chatReadInFlight.clear();chatReadDirty.clear();clearTimeout(chatReadTimer);clearTimeout(chatDirectoryTimer);chatDirectoryTimer=null;
   ++boardLoadVersion;
   disconnectWebSocket();
   token = null;
   currentUser = currentUserId = currentWsId = null;
+  activeFocusTimer=null;focusTimerLoadedOnce=false;renderActiveFocusTimerBanner();
+  sakuraSummaryGuard=null;sakuraNotices.clear();sakuraStageController?.pause();
   clearBoardData();
   closeSheet();
   document.getElementById('app-shell').hidden = true;
@@ -5671,14 +6298,15 @@ window.logout = async function (reason) {
 };
 
 function updateLiveIndicator(status) {
-  const el = document.getElementById('live-indicator');
-  if (!el) return;
+  for(const el of document.querySelectorAll('#live-indicator,#chat-mobile-live')){
   el.className = 'live-indicator ' + status;
   const txt = el.querySelector('.live-text');
   if (txt) {
     if (status === 'connected') txt.textContent = 'Jonli';
     else if (status === 'connecting') txt.textContent = 'Ulanmoqda';
     else txt.textContent = 'Oflayn';
+    el.setAttribute('aria-label',txt.textContent);
+  }
   }
 }
 
@@ -5713,8 +6341,8 @@ function initWebSocket() {
         stompReady = true;
         wsReconnectAttempts = 0;
         if (wasConnected) {
-          queueBoardSync();
-          if (currentTab === 'chat') loadChatMessages();
+          chatBlockEpoch=-1;queueBoardSync();
+          if (currentTab === 'chat') loadChatTab();
           refreshNotificationsBadge();
         }
         wasConnected = true;
@@ -5727,6 +6355,7 @@ function initWebSocket() {
         ws.send(`SUBSCRIBE\nid:sub-user-chat\ndestination:/user/queue/private-chat\n\n\0`);
         ws.send(`SUBSCRIBE\nid:sub-user-chat-events\ndestination:/user/queue/chat-events\n\n\0`);
         ws.send(`SUBSCRIBE\nid:sub-user-notif\ndestination:/user/queue/notifications\n\n\0`);
+        subscribeChatRoom();
       } else if (data.startsWith('ERROR')) {
         if (data.toLowerCase().includes('unauthorized') || data.toLowerCase().includes('token')) {
           wsAuthFailed = true;
@@ -5748,7 +6377,7 @@ function initWebSocket() {
       if (ws !== socket) return;
       stopWsHeartbeat();
       stompReady = false;
-      wsSubscribedWsId = null;
+      wsSubscribedWsId = null;chatRoomSubscriptions.clear();
       updateLiveIndicator('disconnected');
       if (!wsIntentionallyClosed) scheduleWsReconnect(wsAuthFailed);
     };
@@ -5805,22 +6434,112 @@ function subscribeWsWorkspace(wsId) {
   ws.send(`SUBSCRIBE\nid:sub-ws-${wsId}\ndestination:/topic/workspace/${wsId}\n\n\0`);
 }
 
+// Only an active room and bounded list rows receive room topics. No
+// subscription to foreign workspace/group IDs, no all-room polling.
+function unsubscribeChatRoom(){
+  if(stompReady&&ws?.readyState===WebSocket.OPEN){for(const id of chatRoomSubscriptions.values())try{ws.send('UNSUBSCRIBE\nid:'+id+'\n\n\0');}catch{}}
+  chatRoomSubscriptions.clear();
+}
+function subscribeChatRoom(){
+  if(!stompReady||!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(currentTab!=='chat'){unsubscribeChatRoom();return;}
+  const wanted=new Set(),add=(kind,key)=>{if(wanted.size<30&&(kind==='GROUP'||kind==='WORKSPACE')&&/^[A-Za-z0-9_-]{1,255}$/.test(key||''))wanted.add(kind+'/'+key);};
+  if(chatRoomVisible()&&!chatAccessDenied)add(chatKind(),chatKey());
+  const d=directoryForSession();
+  for(const r of d.items)if(!(chatAccessDenied&&r.kind===chatKind()&&r.key===chatKey()))add(r.kind,r.key);
+  for(const [room,id] of chatRoomSubscriptions)if(!wanted.has(room)){ws.send('UNSUBSCRIBE\nid:'+id+'\n\n\0');chatRoomSubscriptions.delete(room);}
+  for(const room of wanted)if(!chatRoomSubscriptions.has(room)){
+    const id='sub-chat-room-'+room.replace('/','-');ws.send('SUBSCRIBE\nid:'+id+'\ndestination:/topic/chat-room/'+room+'\n\n\0');chatRoomSubscriptions.set(room,id);
+  }
+}
+const chatPointQueue=new Map(),chatPointVersion=new Map();
+let chatPointTimer=null,chatPointRunning=0,chatPointGeneration=0,chatPointSequence=0;
+function clearChatPointQueue(){clearTimeout(chatPointTimer);chatPointTimer=null;chatPointQueue.clear();chatPointVersion.clear();chatPointGeneration++;}
+function queueChatPoint(id){
+  if(!messageNode(id))return;const generation=chatPointGeneration,scope=chatScope(),epoch=sessionEpoch,key=chatKey(),kind=chatKind();
+  const version=++chatPointSequence;chatPointVersion.set(id,version);
+  if(chatPointQueue.size>=30&&!chatPointQueue.has(id)){
+    // Bursts are bounded and do not issue an unbounded request fan-out.
+    const box=document.getElementById('chat-messages-box');if(!box.querySelector('.chat-point-warning')){const note=document.createElement('div');note.className='chat-load-error chat-point-warning';note.textContent='Ko‘p xabar yangilandi. ';note.append(chatButton('Tarixni qayta yuklash',()=>{if(!chatCurrent(scope,epoch))return;saveChatDraft();resetChat();restoreChatDraft();syncChatComposer();loadChatMessages();}));box.prepend(note);}chatPointVersion.delete(id);return;
+  }
+  chatPointQueue.set(id,{id,generation,scope,epoch,key,kind,version});
+  if(chatPointTimer===null){chatPointTimer=setTimeout(()=>{chatPointTimer=null;drainChatPoints();},90);}
+}
+function drainChatPoints(){
+  while(chatPointRunning<4&&chatPointQueue.size){
+    const [id,request]=chatPointQueue.entries().next().value;chatPointQueue.delete(id);chatPointRunning++;
+    const live=()=>request.generation===chatPointGeneration&&chatPointVersion.get(id)===request.version&&chatCurrent(request.scope,request.epoch)&&chatRoomVisible();
+    api('/api/chat/rooms/'+request.kind+'/'+encodeURIComponent(request.key)+'/messages/'+encodeURIComponent(id),{silent:true}).then(res=>{
+      if(live()&&res?.data?.id===id&&String(res.data.roomId)===String(request.key))applyChatMessage(res.data,false);
+    }).catch(e=>{
+      if(!live())return;if(e.status===403||e.status===404){removeChatMessage(id);return;}
+      const node=messageNode(id);if(node&&!node.querySelector('.chat-point-retry')){const retry=chatButton('Yangilash',()=>queueChatPoint(id));retry.classList.add('chat-point-retry');node.append(retry);}
+    }).finally(()=>{chatPointRunning--;if(live()&&!chatPointQueue.has(id))chatPointVersion.delete(id);drainChatPoints();});
+  }
+}
+function onChatRoomChanged(data){
+  const key=String(data?.roomId||''),kind=data?.kind;
+  if(!['GROUP','WORKSPACE'].includes(kind)||!/^[A-Za-z0-9_-]{1,255}$/.test(key))return;
+  scheduleChatConversations();
+  if(!chatRoomVisible()||chatKind()!==kind||chatKey()!==key)return;
+  const id=String(data?.messageId||''),action=String(data?.action||'');
+  if(/^[A-Za-z0-9_-]{1,255}$/.test(id)){
+    if(action==='DELETED'){chatPointQueue.delete(id);chatPointVersion.delete(id);removeChatMessage(id);if(chatPinnedId===id){chatPinnedId=null;renderChatPinned();}return;}
+    if(action==='EDITED'||action==='REACTED'){if(messageNode(id))queueChatPoint(id);return;}
+  }
+  chatRoomEventDirty=true;if(chatRoomEventTimer!==null||chatRoomLoading)return;
+  const epoch=sessionEpoch,scope=chatScope();
+  chatRoomEventTimer=setTimeout(async()=>{
+    chatRoomEventTimer=null;if(!chatCurrent(scope,epoch)||!chatRoomVisible())return;
+    chatRoomEventDirty=false;chatRoomLoading=true;
+    try{await Promise.allSettled([loadChatMessages(),refreshChatRoomDetails()]);}
+    finally{chatRoomLoading=false;if(chatRoomEventDirty&&chatRoomVisible())onChatRoomChanged({kind:chatKind(),roomId:chatKey()});}
+  },140);
+}
+function markDirectReadThrough(data){
+  if(!data||data.readBy!==activeChatPartner?.id)return;
+  const targetAt=chatDate(data.createdAt),targetId=String(data.messageId||'');
+  if(!Number.isFinite(targetAt)||!targetId)return;
+  for(const n of document.querySelectorAll('#chat-messages-box .mine[data-message-id]')){
+    const at=chatDate(n.dataset.createdAt),id=n.dataset.messageId;
+    if(at<targetAt||at===targetAt&&id<=targetId){const time=n.querySelector('.cb-time');if(time&&!time.textContent.includes('✓✓'))time.textContent=time.textContent.replace(/✓$/,'✓✓');if(n._chatMessage)n._chatMessage.readCount=1;}
+  }
+}
 function handleRealTimeEvent(ev, rawFrame = '') {
   const destination=rawFrame.split(/\r?\n\r?\n/,1)[0].match(/^destination:([^\r\n]+)$/m)?.[1]||'';
   const isPublic=['/topic/public-chat','/topic/public-chat-events'].includes(destination);
   const isPrivate=/^\/(?:user\/)?queue\/(?:private-chat|chat-events)(?:-user[^/]*)?$/.test(destination);
+  const roomDestination=/^\/topic\/chat-room\/(GROUP|WORKSPACE)\/([A-Za-z0-9_-]{1,255})$/.exec(destination);
+  if(roomDestination){
+    if(ev?.type==='ROOM_CHANGED'&&ev?.data?.kind===roomDestination[1]&&ev?.data?.roomId===roomDestination[2])onChatRoomChanged(ev.data);
+    return;
+  }
   if(isPublic||isPrivate){
-    if(currentTab!=='chat')return;
-    const d=ev?.data||ev||{}, partner=activeChatPartner?.id;
-    const node=d.messageId&&document.querySelector('[data-message-id="'+CSS.escape(d.messageId)+'"]');
-    const direct=partner&&(d.senderId===currentUserId&&d.recipientId===partner||d.senderId===partner&&d.recipientId===currentUserId||node||d.readBy===partner&&d.conversationWith===currentUserId);
-    const matches=isPublic?chatChannel==='public':chatChannel==='direct'&&direct;
-    if(matches){if(ev?.type==='MESSAGE_DELETED'&&node)node.remove();loadChatMessages();}
-    if(isPrivate&&chatChannel==='direct')loadChatTab(false);
+    const d=ev?.data||ev||{},partner=activeChatPartner?.id;
+    const type=ev?.data?ev.type:'MESSAGE_CREATED';
+    if(isPrivate&&type==='ROOM_CHANGED'){onChatRoomChanged(d);return;}
+    const node=d.messageId&&messageNode(d.messageId);
+    const direct=partner&&(d.senderId===currentUserId&&d.recipientId===partner||d.senderId===partner&&d.recipientId===currentUserId||node?.dataset.chatScope===chatScope()||d.readBy===partner&&(d.conversationWith===currentUserId||type==='DIRECT_READ_THROUGH'));
+    const matches=chatRoomVisible()&&(isPublic?chatChannel==='public':chatChannel==='direct'&&direct);
+    if(matches){
+      if(type==='MESSAGE_DELETED'||type==='MESSAGE_HIDDEN'){if(node)removeChatMessage(d.messageId);}
+      else if(type==='DIRECT_READ_THROUGH')markDirectReadThrough(d);
+      else if(type==='ALL_MESSAGES_READ'){
+        document.querySelectorAll('#chat-messages-box .mine .cb-time').forEach(n=>{if(!n.textContent.includes('✓✓'))n.textContent=n.textContent.replace(/✓$/,'✓✓');if(n.closest('[data-message-id]')?._chatMessage)n.closest('[data-message-id]')._chatMessage.readCount=1;});
+      }else if(type==='MESSAGE_READ'){
+        const time=node?.classList.contains('mine')?node.querySelector('.cb-time'):null;if(time&&!time.textContent.includes('✓✓'))time.textContent=time.textContent.replace(/✓$/,'✓✓');if(node?._chatMessage)node._chatMessage.readCount=1;
+      }else if(d.id){
+        applyChatMessage(d,type==='MESSAGE_CREATED');
+        if(type==='MESSAGE_CREATED')scheduleChatRead();
+      }
+    }
+    if((isPrivate||currentTab==='chat')&&['MESSAGE_CREATED','MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_HIDDEN','ALL_MESSAGES_READ','DIRECT_READ_THROUGH'].includes(type))scheduleChatConversations();
     return;
   }
   if (rawFrame.includes('/queue/notifications')) {
+    sakuraNotificationEffect(ev);
     refreshNotificationsBadge();
+    if(currentTab==='chat')scheduleChatConversations();
     return;
   }
   if (!ev || !ev.type) return;
@@ -5997,6 +6716,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   }
 
   bindStageParallax('hero-3d-viewport', 'hero-3d-scene');
+  initSakuraSeason();
 
 })();
 

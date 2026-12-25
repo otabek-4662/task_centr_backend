@@ -61,6 +61,8 @@ class ContactServiceTest {
                 .email("akmal@example.com")
                 .lastSeenAt(LocalDateTime.now().minusMinutes(2))
                 .build();
+        lenient().when(userRepository.findForSecurityChange(currentUser.getId())).thenReturn(Optional.of(currentUser));
+        lenient().when(userRepository.findForSecurityChange(contactUser.getId())).thenReturn(Optional.of(contactUser));
     }
 
     @Test
@@ -83,6 +85,7 @@ class ContactServiceTest {
         assertThat(dto.getName()).isEqualTo("akmal");
         assertThat(dto.isOnline()).isTrue();
         assertThat(dto.getLastSeenAt()).isNotNull();
+        assertThat(dto.getEmail()).isNull();
     }
 
     @Test
@@ -100,7 +103,7 @@ class ContactServiceTest {
     @DisplayName("addContact: yangi kontakt muvaffaqiyatli qo'shiladi")
     void addContact_success() {
         AddContactRequest req = new AddContactRequest();
-        req.setUsernameOrEmail("akmal");
+        req.setUsernameOrEmail("@akmal");
 
         when(userRepository.findByNameOrEmail("akmal")).thenReturn(Optional.of(contactUser));
         when(contactRepository.existsByUserIdAndContactUserId("u-me", "u-friend")).thenReturn(false);
@@ -111,6 +114,7 @@ class ContactServiceTest {
         assertThat(result).isNotNull();
         assertThat(result.getId()).isEqualTo("u-friend");
         assertThat(result.isOnline()).isFalse();
+        assertThat(result.getEmail()).isNull();
         verify(contactRepository).save(any(UserContact.class));
     }
 

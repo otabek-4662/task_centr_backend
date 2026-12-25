@@ -35,10 +35,19 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private final AuthSessionService sessions;
     private final WorkspaceAuthorizationService workspaceAuthorizationService;
     private final PlatformControlService controls;
+    private final com.taskcenter.service.ChatRoomService rooms;
+    @Autowired(required=false) private com.taskcenter.service.ChatAbuseLimits chatLimits;
 
-    @Autowired
     public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider, UserRepository userRepository,
                                     WorkspaceAuthorizationService workspaceAuthorizationService, PlatformControlService controls, AuthSessionService sessions) {
+        this(jwtTokenProvider,userRepository,workspaceAuthorizationService,controls,sessions,null);
+    }
+
+    @Autowired
+    public WebSocketAuthInterceptor(JwtTokenProvider jwtTokenProvider,UserRepository userRepository,
+                  WorkspaceAuthorizationService workspaceAuthorizationService,PlatformControlService controls,AuthSessionService sessions,
+                  com.taskcenter.service.ChatRoomService rooms) {
+        this.rooms=rooms;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
         this.sessions = sessions;
@@ -107,7 +116,15 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                         && !destination.startsWith("/user/queue/"))) {
                     throw new IllegalArgumentException("Invalid STOMP destination");
                 }
+                if(chatLimits!=null && (destination.startsWith("/app/chat.")||destination.startsWith("/topic/public-chat")||destination.equals("/topic/presence")||destination.startsWith(ChatRoomTopic.PREFIX)||destination.startsWith("/user/queue/chat")||destination.equals("/user/queue/private-chat"))) {
+                    chatLimits.check(user.getId(),destination.equals("/app/chat.typing")?com.taskcenter.service.ChatAbuseLimits.Kind.TYPING:com.taskcenter.service.ChatAbuseLimits.Kind.STOMP);
+                }
                 validateWorkspaceDestinationAccess(destination, user);
+                if (destination.startsWith(ChatRoomTopic.PREFIX)) {
+                    var room=ChatRoomTopic.parse(destination);
+                    if (rooms==null||room==null||!rooms.canReceive(room.kind(),room.id(),user.getId()))
+                        throw new IllegalArgumentException("Chat kanaliga ruxsat yo‘q");
+                }
             }
         }
         return message;

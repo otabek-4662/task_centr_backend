@@ -14,12 +14,29 @@ import java.util.Set;
 
 public interface UserRepository extends JpaRepository<User, String> {
     @Query("SELECT new com.taskcenter.dto.ChatUserDto(u.id, u.name, u.fullName, u.email, false, u.lastSeenAt) " +
-           "FROM User u WHERE u.id <> :currentUserId")
+           "FROM User u WHERE u.id <> :currentUserId AND u.blocked = false")
     List<ChatUserDto> findChatUsers(@Param("currentUserId") String currentUserId);
+
+    @Query(value="""
+            SELECT new com.taskcenter.dto.ChatUserDto(u.id,u.name,COALESCE(u.fullName,u.name),'',COALESCE(p.online,false),u.lastSeenAt)
+            FROM User u LEFT JOIN UserPresence p ON p.userId=u.id
+            WHERE u.id<>:actor AND u.blocked=false AND u.deletedAt IS NULL AND
+              (lower(u.name) LIKE :pattern ESCAPE '!' OR lower(COALESCE(u.fullName,'')) LIKE :pattern ESCAPE '!')
+            ORDER BY u.name,u.id
+            """,countQuery="""
+            SELECT COUNT(u) FROM User u WHERE u.id<>:actor AND u.blocked=false AND u.deletedAt IS NULL AND
+              (lower(u.name) LIKE :pattern ESCAPE '!' OR lower(COALESCE(u.fullName,'')) LIKE :pattern ESCAPE '!')
+            """)
+    Page<ChatUserDto> searchChatPeople(@Param("actor") String actor,@Param("pattern") String pattern,Pageable page);
 
     @Query("select u.id from User u where u.blocked = false and u.id > :afterId order by u.id")
     List<String> findBroadcastRecipientIds(@Param("afterId") String afterId, Pageable pageable);
 
+    @Query("select count(b)>0 from ChatBlock b where (b.blockerId=:a and b.blockedId=:b) or (b.blockerId=:b and b.blockedId=:a)")
+    boolean chatBlocked(@Param("a") String a,@Param("b") String b);
+
+    @Query("select s.notificationMode from ChatRoomState s where s.userId=:recipient and s.kind='DIRECT' and s.scopeKey=:sender")
+    Optional<com.taskcenter.model.ChatRoomState.NotificationMode> directNotificationMode(@Param("recipient") String recipient,@Param("sender") String sender);
     Optional<User> findByName(String name);
     Optional<User> findByEmail(String email);
     boolean existsByName(String name);

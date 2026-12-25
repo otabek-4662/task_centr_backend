@@ -15,6 +15,7 @@ import java.util.List;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     static final List<String> ROOT_ASSET_PATHS = List.of(
+            "/profile-social.js", "/profile-social.css",
             "/style.css", "/app.js", "/startup.js", "/cosmic-cup.js", "/games.js", "/ui-bind.js",
             "/browser-session.js", "/auth-flow.js", "/auth-flow.css", "/verify.html",
             "/home-orbit.js", "/anime-timeline.js",
@@ -25,6 +26,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             "/eclipse/theme.css", "/eclipse/scene.css", "/eclipse/scene.js",
             "/eclipse/cosmos.webp", "/eclipse/piyola.webp", "/eclipse/porcelain.webp",
             "/eclipse/fonts/rufina-bold.ttf", "/eclipse/fonts/barlow-semi-bold.ttf",
+            "/sakura/scene.js", "/sakura/poster.webp",
             "/lunar/theme.css", "/lunar/oy-foni.webp", "/lunar/oy.webp", "/lunar/asteroid.webp",
             "/pixel/piyola.webp", "/pixel/jersey.woff2",
             "/arcade/score-bridge.js", "/arcade/LICENSE",

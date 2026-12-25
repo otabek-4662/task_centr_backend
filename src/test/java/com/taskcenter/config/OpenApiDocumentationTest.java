@@ -50,6 +50,8 @@ class OpenApiDocumentationTest {
         assertThat(components.has("securitySchemes")).isTrue();
         assertThat(components.path("securitySchemes").has("bearerAuth")).isTrue();
         JsonNode schemas = components.path("schemas");
+        assertThat(schemas.at("/ChatMessageDto/properties/type/enum").toString()).isEqualTo("[\"PUBLIC\",\"DIRECT\"]");
+        assertThat(schemas.at("/RoomMessage/properties/type/enum").toString()).isEqualTo("[\"GROUP\",\"WORKSPACE\"]");
         JsonNode errorResponse = schemas.path("ErrorResponse");
         assertThat(errorResponse.isObject()).isTrue();
         assertThat(errorResponse).isEqualTo(schemas.path("ApiError"));

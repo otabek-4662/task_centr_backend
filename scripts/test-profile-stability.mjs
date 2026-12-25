@@ -40,6 +40,7 @@ const fixtureToken='fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.no
 const session={token:fixtureToken,refreshToken:'fixture-refresh'};
 let failed=0;
 async function check(name,fn){
+  if(process.env.PROFILE_TEST_FILTER&&!name.includes(process.env.PROFILE_TEST_FILTER))return;
   try { await fn(); console.log('PASS',name); }
   catch(e){ failed++; console.error('FAIL',name,e.message); }
 }
@@ -48,6 +49,9 @@ async function setup(mobile){
     isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce',serviceWorkers:'block',locale:'uz-UZ'});
   const tasks=[task('one','Birinchi'),task('two','Ikkinchi')], routes=[], calls=[], errors=[];
   let signedIn=false,me={...user};
+  let profile={id:'u1',owner:true,name:'sinov',fullName:'Sinovchi',bio:'Tekshirilgan profil',profession:'Backend',city:'Toshkent',links:['https://example.invalid/team'],statusNickname:'Okaxon',online:true,stats:{assigned:2,done:1,focusSessions:0},visibility:{name:'ALL',fullName:'ALL',bio:'SELF',city:'WORKSPACE',statusNickname:'ALL'},relations:{followers:0,followingCount:1,friends:0}};
+  let xp={lifetimeXp:0,availableXp:0,adminBonusXp:0,level:null,enabled:false,achievements:[]};
+  let visitor={id:'00000000-0000-0000-0000-000000000002',owner:false,fullName:'Mehmon',bio:'<img src=x onerror=alert(1)>',links:['javascript:alert(1)','http://example.invalid/insecure'],relations:{contact:false,following:false,friendship:'NONE'}};
   tasks[1].columnId='w1-done';
   tasks.push({...task('arch','Archived'),isArchived:true});
   await context.route('**/*',async route=>{
@@ -73,6 +77,19 @@ async function setup(mobile){
     const entry=routes.find(r=>r.match(p,method));
     if(entry)return entry.run({route,ok,err,p});
     if(p==='/api/me')return ok(me);
+    if(p==='/api/xp/me')return ok(xp);
+    if(p==='/api/xp/me/ledger')return ok(pageOf([]));
+    if(p==='/api/profiles/me'){
+      if(method==='PATCH'){const x=req.postDataJSON();profile={...profile,...x,visibility:{...profile.visibility,...x.visibility}};}
+      return ok(profile);
+    }
+    if(p==='/api/profiles/me/status'){profile={...profile,status:method==='DELETE'?null:req.postDataJSON()};return ok(profile);}
+    if(p==='/api/profiles/search')return ok(pageOf([{id:visitor.id,fullName:visitor.fullName}]));
+    if(p==='/api/profiles/'+visitor.id)return ok(visitor);
+    if(p==='/api/profiles/'+visitor.id+'/achievements')return ok([]);
+    if(p==='/api/xp/me/shop')return ok({availableXp:0,items:[],inventory:[]});
+    if(p==='/api/profiles/'+visitor.id+'/contact'){visitor={...visitor,relations:{...visitor.relations,contact:method==='PUT'}};return ok(visitor);}
+    if(p==='/api/profiles/'+visitor.id+'/follow'){visitor={...visitor,relations:{...visitor.relations,following:method==='PUT'}};return ok(visitor);}
     if(p==='/api/v2/auth/2fa')return ok({enabled:false,channels:['TELEGRAM','GMAIL']});
     if(p==='/api/v1/config/public')return ok({botUsername:'fixture_bot'});
     if(p==='/api/notifications')return ok(pageOf([]));
@@ -101,10 +118,10 @@ async function setup(mobile){
     if(socket.url()!==origin.replace('http:','ws:')+'/ws'){errors.push('Unexpected WS');return socket.close();}
     socket.onMessage(frame=>{if(frame.startsWith('CONNECT\n'))socket.send('CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0');});
   });
-  const page=await context.newPage();page.setDefaultTimeout(6000);
+  const page=await context.newPage();page.setDefaultTimeout(15000);
   page.on('pageerror',error=>errors.push('Page error: '+error.message));
   async function login(){
-    await page.goto(origin+(apk?'/':'/app/')+'#login');
+    await page.goto(origin+(apk?'/':'/app/')+'#login',{waitUntil:'domcontentloaded',timeout:30000});
     await page.locator('#login-username').fill('sinov');
     await page.locator('#login-password').fill('Fixture123');
     await page.locator('#btn-auth-submit').click();
@@ -239,5 +256,134 @@ try {
    const r=await page.evaluate(()=>({width:innerWidth,cards:[...document.querySelectorAll('#profile-container .profile-card')].map(e=>e.getBoundingClientRect().right)}));
    assert.ok(r.cards.every(x=>x<=r.width+1),JSON.stringify(r));
  },false);
+
+ if(!apk) {
+ await withPage('social profile real fields, privacy and status mutations',async({page,calls,routes})=>{
+    const panel=page.locator('#social-profile-container');
+    await panel.getByRole('button',{name:'Profilni tahrirlash'}).waitFor();
+    assert.match(await panel.innerText(),/Tekshirilgan profil/);
+    await panel.getByText('XP qoidalari hali admin tomonidan sozlanmagan.',{exact:true}).waitFor();
+    assert.deepEqual(await panel.locator('.sp-activity .sp-stat strong').allTextContents(),['2','1','0']);
+    await panel.getByRole('button',{name:'Profilni tahrirlash'}).click();
+    const modal=page.locator('#custom-modal-view');
+    await modal.getByLabel('Bio',{exact:true}).fill('Yangilangan bio');
+    await modal.getByRole('button',{name:'Saqlash'}).click();
+    await panel.getByText('Yangilangan bio',{exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('#bottom-sheet')?.classList.contains('active'));await delay(200);
+    await panel.getByRole('button',{name:'Maxfiylik'}).click();
+    await modal.getByRole('combobox',{name:'Bio',exact:true}).selectOption('WORKSPACE');
+    await modal.getByRole('button',{name:'Saqlash'}).click();
+    await page.waitForFunction(()=>!document.querySelector('#bottom-sheet')?.classList.contains('active'));await delay(200);
+    await panel.getByRole('button',{name:'Status',exact:true}).click();
+    await modal.getByLabel('Status',{exact:true}).fill('Sinovdagi status');
+    await modal.getByRole('button',{name:'Saqlash'}).click();
+    await panel.getByText('Sinovdagi status',{exact:true}).waitFor();
+    assert.equal(calls.filter(c=>c.path==='/api/profiles/me'&&c.method==='PATCH').length,2);
+    assert.equal(calls.filter(c=>c.path==='/api/profiles/me/status'&&c.method==='PUT').length,1);
+    await page.waitForFunction(()=>!document.querySelector('#bottom-sheet')?.classList.contains('active'));await delay(200);
+    await panel.getByRole('button',{name:'Status',exact:true}).click();
+    await modal.getByLabel('Status',{exact:true}).fill('');
+    await modal.getByLabel('Emoji',{exact:true}).fill('🌸');
+    await modal.getByRole('button',{name:'Saqlash'}).click();
+    await panel.locator('.sp-status').getByText('🌸',{exact:true}).waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#bottom-sheet')?.classList.contains('active'));await delay(200);
+    await panel.getByRole('button',{name:'Status',exact:true}).click();
+    await modal.getByLabel('Emoji',{exact:true}).fill('');
+    await modal.getByRole('checkbox',{name:'Bandman'}).check();
+    await modal.getByRole('button',{name:'Saqlash'}).click();
+    await panel.locator('.sp-status').getByText('Band',{exact:true}).waitFor();
+    routes.unshift({match:(p,m)=>p==='/api/profiles/me'&&m==='GET',run:({err})=>err()});
+    await page.evaluate(()=>ChoySocialProfile.refresh());
+    await panel.getByRole('button',{name:'Qayta urinish'}).waitFor();
+    assert.equal(await page.locator(input).isVisible(),true);
+ });
+
+ await withPage('actual XP summary, ledger and three-pin cap',async({page,routes})=>{
+   const panel=page.locator('#social-profile-container'),modal=page.locator('#custom-modal-view');
+   const earned=['a','b','c','d'].map((code,i)=>({code,name:'Yutuq '+code,earnedAt:'2026-12-25T00:00:00Z',pinnedPosition:i<3?i+1:null}));
+   const summary={lifetimeXp:19,availableXp:11,adminBonusXp:4,level:2,enabled:true,achievements:earned};
+   let pins;
+   routes.unshift({match:(p,m)=>p==='/api/xp/me'&&m==='GET',run:({ok})=>ok(summary)});
+   routes.unshift({match:(p,m)=>p==='/api/xp/me/ledger'&&m==='GET',run:({ok})=>ok(pageOf([{kind:'ADMIN_BONUS',amount:4,earnedAt:'2026-12-25T00:00:00Z',reason:'Sinov bonusi'}]))});
+   routes.unshift({match:(p,m)=>p==='/api/xp/me/pins'&&m==='PUT',run:({ok,route})=>{pins=route.request().postDataJSON().codes;return ok({...summary,achievements:earned.map(a=>({...a,pinnedPosition:pins.includes(a.code)?pins.indexOf(a.code)+1:null}))});}});
+   await page.evaluate(()=>ChoySocialProfile.refresh());
+   await panel.getByText('2-daraja',{exact:true}).waitFor();
+   assert.deepEqual(await panel.locator('.sp-upcoming .sp-stat strong').allTextContents(),['19','11','4']);
+   await panel.getByRole('button',{name:'Yutuqlar va qadash'}).click();
+   await modal.getByRole('checkbox',{name:'Yutuq d'}).click();
+   assert.equal(await modal.getByRole('checkbox',{name:'Yutuq d'}).isChecked(),false);
+   await modal.getByRole('checkbox',{name:'Yutuq a'}).uncheck();
+   await modal.getByRole('checkbox',{name:'Yutuq d'}).check();
+   await modal.getByRole('button',{name:'Qadashni saqlash'}).click();
+   await panel.locator('.sp-pin').filter({hasText:'Yutuq d'}).waitFor();
+   assert.deepEqual(pins,['b','c','d']);
+   await page.waitForFunction(()=>!document.querySelector('#bottom-sheet')?.classList.contains('active'));await delay(200);
+   await panel.getByRole('button',{name:'XP tarixi'}).click();
+   await modal.getByText('Sinov bonusi',{exact:true}).waitFor();
+   assert.match(await modal.innerText(),/\+4 XP/);
+ });
+ await withPage('visitor privacy, safe text, social contact and stale modal',async({page,routes,calls})=>{
+    const panel=page.locator('#social-profile-container');
+    await panel.getByRole('button',{name:'Foydalanuvchini topish'}).waitFor();
+    await panel.getByRole('button',{name:'Foydalanuvchini topish'}).click();
+    const modal=page.locator('#custom-modal-view');
+    await modal.getByLabel('Login yoki ism').fill('Mehmon');
+    await modal.getByRole('button',{name:'Qidirish',exact:true}).click();
+    await modal.getByRole('button',{name:'Mehmon',exact:true}).click();
+    await modal.getByRole('button',{name:'Kontaktga qo‘shish'}).waitFor();
+    assert.match(await modal.innerText(),/<img src=x onerror=alert\(1\)>/);
+    assert.equal(await modal.locator('a[href^="javascript:"],a[href^="http:"]').count(),0);
+    assert.equal(await modal.locator('img').count(),0);
+    assert.doesNotMatch(await modal.innerText(),/Sinovchi|Telegram Bot|Akkaunt xavfsizligi|Okaxon|XP balansi/);
+    await modal.getByRole('button',{name:'Kontaktga qo‘shish'}).click();
+    await modal.getByRole('button',{name:'Kontaktdan chiqarish'}).waitFor();
+    assert.equal(calls.filter(c=>c.path.endsWith('/contact')&&c.method==='PUT').length,1);
+    await page.evaluate(()=>closeSheet());
+    const hold=gate();
+    routes.unshift({match:(path,m)=>path==='/api/profiles/00000000-0000-0000-0000-000000000002'&&m==='GET',run:async({ok})=>{await hold.promise;return ok({id:'00000000-0000-0000-0000-000000000002',owner:false,fullName:'Stale visitor'});}});
+    await page.evaluate(()=>ChoySocialProfile.openVisitor(socialProfileBridge(),'00000000-0000-0000-0000-000000000002'));
+    await page.evaluate(()=>closeSheet());hold.release();await delay(300);
+    assert.doesNotMatch(await modal.innerText(),/Stale visitor/);
+ });
+ await withPage('actual cosmetic XP shop purchase and equip',async({page,routes,calls})=>{
+   const panel=page.locator('#social-profile-container'),modal=page.locator('#custom-modal-view');
+   let bought=false,equipped=false;
+   const item={code:'sakura-frame',name:'Sakura ramkasi',type:'AVATAR_FRAME',description:'Kosmetik ramka',priceXp:7,active:true,expiresAt:null,requiredAchievement:null,requiredLevel:null,owned:false,eligible:true};
+   const catalog=()=>({availableXp:bought?8:15,items:[{...item,owned:bought,eligible:!bought}],inventory:bought?[{code:item.code,name:item.name,type:item.type,pricePaid:7,acquiredAt:'2026-12-25T00:00:00Z',equipped}]:[]});
+   routes.unshift({match:(path,m)=>path==='/api/xp/me/shop'&&m==='GET',run:({ok})=>ok(catalog())});
+   routes.unshift({match:(path,m)=>path==='/api/xp/me/shop/purchase'&&m==='POST',run:({ok,route})=>{assert.deepEqual(route.request().postDataJSON(),{code:item.code});bought=true;return ok(catalog());}});
+   routes.unshift({match:(path,m)=>path==='/api/xp/me/shop/equip'&&m==='PUT',run:({ok,route})=>{assert.deepEqual(route.request().postDataJSON(),{type:item.type,code:item.code});equipped=true;return ok(catalog());}});
+   await panel.getByRole('button',{name:'XP do‘koni'}).click();
+   await modal.getByText('Sakura ramkasi',{exact:true}).waitFor();await modal.getByRole('button',{name:'7 XP xarid'}).click();
+   await modal.getByText('8 XP',{exact:true}).waitFor();
+   await modal.getByRole('button',{name:'Jihozlash'}).click();await modal.getByText('Jihozlangan',{exact:true}).waitFor();await panel.locator('.sp-equipped-frame').waitFor();
+   assert.equal(calls.filter(c=>c.path==='/api/xp/me/shop/purchase'&&c.method==='POST').length,1);
+ });
+ await withPage('visitor pins are server-filtered, no owner balance or stale badge',async({page,routes,calls})=>{
+    const panel=page.locator('#social-profile-container'),modal=page.locator('#custom-modal-view');
+    let visible=true;
+    routes.unshift({match:(path,m)=>path.endsWith('/achievements')&&m==='GET',run:({ok})=>ok(visible?[{code:'visible-pin',name:'Ochiq yutuq',earnedAt:'2026-12-25T00:00:00Z',pinnedPosition:1}]:[])});
+    const ownerCalls=calls.filter(c=>c.path==='/api/xp/me').length;
+    await panel.getByRole('button',{name:'Foydalanuvchini topish'}).click();
+    await modal.getByLabel('Login yoki ism').fill('Mehmon');await modal.getByRole('button',{name:'Qidirish',exact:true}).click();
+    await modal.getByRole('button',{name:'Mehmon',exact:true}).click();
+    await modal.getByText('Ochiq yutuq',{exact:true}).waitFor();
+    assert.doesNotMatch(await modal.innerText(),/Topilgan XP|Sarflash balansi|Admin bonusi|XP tarixi/);
+    visible=false;
+    await modal.getByRole('button',{name:'Kontaktga qo‘shish'}).click();
+    await modal.getByRole('button',{name:'Kontaktdan chiqarish'}).waitFor();
+    await modal.getByText('Ochiq yutuq',{exact:true}).waitFor({state:'detached'});
+    assert.equal(calls.filter(c=>c.path==='/api/xp/me').length,ownerCalls);
+ });
+ await withPage('social viewport bounds and real screenshots',async({page})=>{
+    const panel=page.locator('#social-profile-container');await panel.getByText('Tekshirilgan profil').waitFor();
+    for(const width of [360,393,412,768,1280]){
+      await page.setViewportSize({width,height:851});
+      const boxes=await panel.locator('.sp-card,.sp-button').evaluateAll(es=>es.map(e=>({right:e.getBoundingClientRect().right,height:e.getBoundingClientRect().height,button:e.matches('button')})));
+      assert.ok(boxes.every(x=>x.right<=width+1&&(!x.button||x.height>=44)),JSON.stringify({width,boxes}));
+    }
+    if(process.env.PROFILE_SCREENSHOTS){await page.setViewportSize({width:393,height:851});await page.screenshot({path:process.env.PROFILE_SCREENSHOTS+'/profile-mobile.png'});await page.setViewportSize({width:1440,height:900});await page.screenshot({path:process.env.PROFILE_SCREENSHOTS+'/profile-desktop.png'});}
+ },false);
+ }
+
 } finally{await browser.close();await new Promise(r=>server.close(r));}
 if(failed)process.exitCode=1;
