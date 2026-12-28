@@ -45,6 +45,22 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void telegramAndroidAttemptsShareTheTelegramRateLimit() throws Exception {
+        var filter = new RateLimitFilter(rateLimitingService, objectMapper, true, false, "");
+        when(rateLimitingService.tryConsumeIpLimit(eq("telegram-auth"), anyString(), anyInt(), anyInt()))
+                .thenReturn(20L);
+        for (String action : java.util.List.of("attempts", "redeem", "cancel")) {
+            var request = new MockHttpServletRequest("POST", "/api/v2/auth/telegram/android/" + action);
+            var response = new MockHttpServletResponse();
+            filter.doFilterInternal(request, response, filterChain);
+            assertEquals(429, response.getStatus(), action);
+            assertEquals("20", response.getHeader("Retry-After"));
+        }
+        verify(rateLimitingService, times(3)).tryConsumeIpLimit(eq("telegram-auth"), anyString(), anyInt(), anyInt());
+        verifyNoInteractions(filterChain);
+    }
+
+    @Test
     @DisplayName("CLIENT_IP_HEADER sozlanganda ko'rsatilgan sarlavhadan IP ni oladi va X-Forwarded-For ga aldanmaydi")
     void usesConfiguredClientIpHeaderAndIgnoresOtherHeaders() throws ServletException, IOException {
         RateLimitFilter filter = new RateLimitFilter(rateLimitingService, objectMapper, true, true, "CF-Connecting-IP");

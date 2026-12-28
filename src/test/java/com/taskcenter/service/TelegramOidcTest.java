@@ -34,7 +34,7 @@ class TelegramOidcTest {
         db.execute("CREATE TABLE telegram_auth_flows(id varchar(64) primary key, payload text, expires_at timestamp)");
         var flows = new TelegramFlowStore(db, new com.fasterxml.jackson.databind.ObjectMapper());
         var oidc = new TelegramOidc(builder, "1234", "test-secret",
-                "https://app.example.test/api/v2/auth/telegram/callback", flows);
+                "https://app.example.test/api/v2/auth/telegram/callback", flows, null);
 
         var auth = oidc.begin(null);
         assertTrue(auth.url().getQuery().contains("code_challenge_method=S256"));
@@ -43,7 +43,7 @@ class TelegramOidcTest {
         // Simulate a deployment between /authorize and /callback.
         var resumed = new TelegramOidc(builder, "1234", "test-secret",
                 "https://app.example.test/api/v2/auth/telegram/callback",
-                new TelegramFlowStore(db, new com.fasterxml.jackson.databind.ObjectMapper()));
+                new TelegramFlowStore(db, new com.fasterxml.jackson.databind.ObjectMapper()), null);
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         var pair = generator.generateKeyPair();

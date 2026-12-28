@@ -6,10 +6,14 @@ import com.taskcenter.dto.AuthResponse;
 import com.taskcenter.model.User;
 import com.taskcenter.security.TelegramInitDataValidator;
 import com.taskcenter.security.TelegramProfile;
+import com.taskcenter.service.TelegramAndroidAttempts;
 import com.taskcenter.service.TelegramLoginService;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.taskcenter.service.TelegramOidc;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,10 +38,14 @@ import java.util.UUID;
 public class TelegramLoginController {
     private static final String COOKIE = "__Secure-tg_state";
     private static final String CHOICE_COOKIE = "__Secure-tg_choice";
+    private static final String ANDROID_STATE_PREFIX = "__Secure-tg_a_";
+    static final String RETURN_COOKIE = "__Secure-tg_android_verified";
+    static final String ANDROID_RETURN = "/auth/telegram-android";
     private final TelegramInitDataValidator validator;
     private final ObjectMapper mapper;
     private final TelegramLoginService login;
     private final TelegramOidc oidc;
+    private final TelegramAndroidAttempts attempts;
 
     public record MiniAppRequest(@NotBlank @Size(max = 16384) String initData) {}
     public record Selection(@NotNull UUID flowId, @NotBlank @Size(max = 255) String userId) {}
@@ -50,9 +58,11 @@ public class TelegramLoginController {
             description = "Kirish oqimining navbatdagi sahifasiga yo'naltiriladi")
     @GetMapping("/authorize")
     public ResponseEntity<Void> authorize(
-            @RequestParam(name = "android_challenge", required = false) String androidChallenge) {
-        var auth = oidc.begin(androidChallenge);
-        return redirect(auth.url(), cookie(auth.state(), Duration.ofMinutes(5)));
+            @RequestParam(name = "android_challenge", required = false) String androidChallenge,
+            @RequestParam(name = "android_attempt", required = false) UUID androidAttempt) {
+        var auth = oidc.begin(androidChallenge, androidAttempt);
+        if (androidAttempt == null) return redirect(auth.url(), cookie(auth.state(), Duration.ofMinutes(5)));
+        return redirect(auth.url(), androidStateCookie(auth.state(), auth.state()), returnCookie("", Duration.ZERO));
     }
 
     @SecurityRequirements
@@ -61,10 +71,18 @@ public class TelegramLoginController {
     @GetMapping("/callback")
     public ResponseEntity<Void> callback(@RequestParam(required = false) String code,
                                          @RequestParam(required = false) String state,
-                                         @CookieValue(name = COOKIE, required = false) String browserState) {
+                                         @CookieValue(name = COOKIE, required = false) String browserState,
+                                         HttpServletRequest request) {
+        String androidState = androidState(request.getCookies(), state);
+        if ("returned".equals(androidState)) return redirect(URI.create(ANDROID_RETURN + "/return"));
         TelegramLoginService.TelegramLoginResult flow;
         try {
-            var result = oidc.exchange(code, state, browserState);
+            var result = oidc.exchange(code, state, androidState == null ? browserState : androidState);
+            if (result.androidAttempt() != null) {
+                log.info("Telegram Android independent confirmation verified");
+                return redirect(URI.create(ANDROID_RETURN + "/return"), androidStateCookie(state, "returned"),
+                        returnCookie(result.androidAttempt().toString(), Duration.ofMinutes(5)));
+            }
             if (result.androidCode() != null) {
                 // A browser can refuse an automatic custom-scheme redirect. A same-origin
                 // landing page gives the user an explicit app-launch gesture; the code is
@@ -76,6 +94,9 @@ public class TelegramLoginController {
             flow = login.browser(result.profile());
         } catch (org.springframework.web.server.ResponseStatusException failure) {
             if (failure.getStatusCode().value() != 401) throw failure;
+            if (androidState != null) {
+                return redirect(URI.create(ANDROID_RETURN + "/return"), androidStateCookie(state, "returned"));
+            }
             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/app/#telegramRetry"))
                     .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
                     .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString()).build();
@@ -97,6 +118,38 @@ public class TelegramLoginController {
                 .header(HttpHeaders.SET_COOKIE,
                         scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString())
                 .body(ApiResponse.success("ok", choice));
+    }
+
+    public record AndroidAttemptStart(@NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String challenge) {}
+    public record AndroidAttemptCreated(UUID attempt) {}
+    public record AndroidAttemptProof(@NotNull UUID attempt,
+            @NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String verifier) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AndroidAttemptResult(TelegramAndroidAttempts.Status status, BrowserChoice choice) {}
+
+    @SecurityRequirements
+    @PostMapping("/android/attempts")
+    public ResponseEntity<ApiResponse<AndroidAttemptCreated>> androidAttempt(@Valid @RequestBody AndroidAttemptStart request) {
+        return noStore(new AndroidAttemptCreated(attempts.create(request.challenge())));
+    }
+
+    @SecurityRequirements
+    @PostMapping("/android/redeem")
+    public ResponseEntity<ApiResponse<AndroidAttemptResult>> androidRedeem(@Valid @RequestBody AndroidAttemptProof proof) {
+        var result = attempts.redeem(proof.attempt(), proof.verifier());
+        if (result.choice() == null) return noStore(new AndroidAttemptResult(result.status(), null));
+        var choice = new BrowserChoice(result.choice().flowId(), result.choice().accounts());
+        log.info("Telegram Android independent redemption completed");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE,
+                        scopedCookie(CHOICE_COOKIE, choice.flowId().toString(), Duration.ofMinutes(5)).toString())
+                .body(ApiResponse.success("ok", new AndroidAttemptResult(result.status(), choice)));
+    }
+
+    @SecurityRequirements
+    @PostMapping("/android/cancel")
+    public ResponseEntity<ApiResponse<AndroidAttemptResult>> androidCancel(@Valid @RequestBody AndroidAttemptProof proof) {
+        return noStore(new AndroidAttemptResult(attempts.cancel(proof.attempt(), proof.verifier()), null));
     }
 
     @SecurityRequirements
@@ -147,9 +200,28 @@ public class TelegramLoginController {
                 .path("/api/v2/auth/telegram/").maxAge(age).build();
     }
 
-    private static ResponseEntity<Void> redirect(URI location, ResponseCookie cookie) {
+    private static String androidState(Cookie[] cookies, String state) {
+        if (cookies == null || state == null || !state.matches(TelegramOidc.ANDROID_VALUE)) return null;
+        for (Cookie cookie : cookies) {
+            if ((ANDROID_STATE_PREFIX + state).equals(cookie.getName())) return cookie.getValue();
+        }
+        return null;
+    }
+
+    private static ResponseCookie androidStateCookie(String state, String value) {
+        return scopedCookie(ANDROID_STATE_PREFIX + state, value, Duration.ofMinutes(5));
+    }
+
+    private static ResponseCookie returnCookie(String value, Duration age) {
+        return ResponseCookie.from(RETURN_COOKIE, value).secure(true).httpOnly(true).sameSite("Lax")
+                .path(ANDROID_RETURN).maxAge(age).build();
+    }
+
+    private static ResponseEntity<Void> redirect(URI location, ResponseCookie... cookies) {
         return ResponseEntity.status(HttpStatus.SEE_OTHER).location(location).cacheControl(CacheControl.noStore())
-                .header("Referrer-Policy", "no-referrer").header(HttpHeaders.SET_COOKIE, cookie.toString()).build();
+                .header("Referrer-Policy", "no-referrer")
+                .header(HttpHeaders.SET_COOKIE, java.util.Arrays.stream(cookies).map(ResponseCookie::toString)
+                        .toArray(String[]::new)).build();
     }
 
     private static <T> ResponseEntity<ApiResponse<T>> noStore(T data) {

@@ -269,7 +269,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
-        log.error("JSON parse xatosi: path={}", getPath(request), ex);
+        String path = getPath(request);
+        if (path.startsWith("/api/v2/auth/telegram/android/")) {
+            // Jackson's exception can quote input containing a verifier.
+            log.warn("JSON parse xatosi: path={}", path);
+        } else {
+            log.error("JSON parse xatosi: path={}", path, ex);
+        }
         ApiError body = ApiError.builder()
                 .status(HttpStatus.BAD_REQUEST.value())
                 .error("BAD_REQUEST")

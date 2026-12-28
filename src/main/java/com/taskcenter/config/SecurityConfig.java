@@ -174,7 +174,8 @@ public class SecurityConfig {
     public SecurityFilterChain appFilterChain(HttpSecurity http) throws Exception {
         String[] frontendPaths = Stream.concat(
                 Stream.of("/", "/auth/verify", "/app", "/app/", "/app/index.html",
-                        "/app/telegram-return.html", "/app/telegram-return.js"),
+                        "/app/telegram-return.html", "/app/telegram-return.js",
+                        "/auth/telegram-android", "/auth/telegram-android/return"),
                 WebMvcConfig.ROOT_ASSET_PATHS.stream().flatMap(path -> Stream.of(path, "/app" + path))
         ).toArray(String[]::new);
 
@@ -234,7 +235,8 @@ public class SecurityConfig {
                             "/api/v2/auth/gmail/reset/*/verify", "/api/v2/auth/gmail/reset/*/complete").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v2/auth/telegram/authorize", "/api/v2/auth/telegram/callback", "/api/v2/auth/telegram/options").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v2/auth/telegram/mini-app", "/api/v2/auth/telegram/select",
-                            "/api/v2/auth/telegram/android/exchange",
+                            "/api/v2/auth/telegram/android/exchange", "/api/v2/auth/telegram/android/attempts",
+                            "/api/v2/auth/telegram/android/redeem", "/api/v2/auth/telegram/android/cancel",
                             "/api/v2/auth/telegram/select-login", "/api/v2/auth/login/*/send",
                             "/api/v2/auth/login/*/verify").permitAll()
                     // Channel endpoints verify the scoped bearer in AuthService without granting application authentication.

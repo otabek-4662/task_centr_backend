@@ -69,7 +69,7 @@
 - `XpRuleVersion.java`
 - `XpUserAchievement.java`
 
-## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 51 ta
+## 2. REST & WebSocket Controllerlar (`controller/*.java`) — Jami: 52 ta
 
 - `AdminChatReportController.java`
 - `AdminController.java`
@@ -113,6 +113,7 @@
 - `TaskControllerV2.java`
 - `TaskDependencyController.java`
 - `TaskDirectController.java`
+- `TelegramAndroidReturnController.java`
 - `TelegramAuthController.java`
 - `TelegramLoginController.java`
 - `TelegramWebhookController.java`
@@ -123,7 +124,7 @@
 - `WorkspaceMemberController.java`
 - `XpController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 71 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 72 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
@@ -178,6 +179,7 @@
 - `TaskDependencyService.java`
 - `TaskService.java`
 - `TelegramAccounts.java`
+- `TelegramAndroidAttempts.java`
 - `TelegramBotService.java`
 - `TelegramFlowStore.java`
 - `TelegramLoginService.java`
@@ -237,7 +239,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 77 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 78 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -316,3 +318,4 @@
 - `V80__social_profiles.sql`
 - `V81__xp_ledger_and_focus_achievements.sql`
 - `V82__xp_cosmetic_shop.sql`
+- `V83__telegram_android_attempts.sql`
