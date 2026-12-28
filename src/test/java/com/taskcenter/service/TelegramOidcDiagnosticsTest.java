@@ -71,13 +71,14 @@ class TelegramOidcDiagnosticsTest {
         var builder = mock(RestTemplateBuilder.class, RETURNS_SELF);
         when(builder.build()).thenReturn(http);
         var oidc = new TelegramOidc(builder, "1234", "private-secret",
-                "https://example.test/api/v2/auth/telegram/callback", flows);
+                "https://example.test/api/v2/auth/telegram/callback", flows, null);
         login = mock(TelegramLoginService.class);
-        controller = new TelegramLoginController(null, null, login, oidc);
+        controller = new TelegramLoginController(null, null, login, oidc, null);
     }
 
     private void rejected(CapturedOutput output, String reason) {
-        var response = controller.callback("private-code", STATE, STATE);
+        var response = controller.callback("private-code", STATE, STATE,
+                new org.springframework.mock.web.MockHttpServletRequest());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
         assertThat(response.getHeaders().getLocation()).hasToString("/app/#telegramRetry");
         assertThat(response.getHeaders().getFirst("Set-Cookie")).contains("Max-Age=0", "HttpOnly", "Secure");
@@ -191,7 +192,8 @@ class TelegramOidcDiagnosticsTest {
         when(login.browser(profile)).thenReturn(new TelegramLoginService.TelegramLoginResult(
                 null, null, null, choice, Instant.now().plusSeconds(300), "SELECT_ACCOUNT", null, null));
 
-        var response = controller.callback("private-code", STATE, STATE);
+        var response = controller.callback("private-code", STATE, STATE,
+                new org.springframework.mock.web.MockHttpServletRequest());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
         assertThat(response.getHeaders().getLocation()).hasToString("/app/#telegramLogin");
         assertThat(response.getHeaders().get("Set-Cookie")).anySatisfy(cookie ->

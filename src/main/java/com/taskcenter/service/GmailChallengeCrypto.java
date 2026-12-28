@@ -51,11 +51,19 @@ public class GmailChallengeCrypto {
     }
 
     String encrypt(UUID id, String proof) {
+        return encrypt(id, proof, "gmail-mail-v1");
+    }
+
+    String encryptTelegramAttempt(UUID id, String profile) {
+        return encrypt(id, profile, "telegram-android-attempt-v1");
+    }
+
+    private String encrypt(UUID id, String proof, String domain) {
         try {
             byte[] nonce = new byte[12];
             random.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key("gmail-mail-v1"), "AES"), new GCMParameterSpec(128, nonce));
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key(domain), "AES"), new GCMParameterSpec(128, nonce));
             cipher.updateAAD(id.toString().getBytes(StandardCharsets.UTF_8));
             byte[] encrypted = cipher.doFinal(proof.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(nonce) + "." + Base64.getEncoder().encodeToString(encrypted);
@@ -65,13 +73,21 @@ public class GmailChallengeCrypto {
     }
 
     String decrypt(UUID id, String payload) {
+        return decrypt(id, payload, "gmail-mail-v1");
+    }
+
+    String decryptTelegramAttempt(UUID id, String payload) {
+        return decrypt(id, payload, "telegram-android-attempt-v1");
+    }
+
+    private String decrypt(UUID id, String payload, String domain) {
         try {
             String[] parts = payload.split("\\.", -1);
             if (parts.length != 2) throw new IllegalArgumentException();
             byte[] nonce = Base64.getDecoder().decode(parts[0]);
             if (nonce.length != 12) throw new IllegalArgumentException();
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key("gmail-mail-v1"), "AES"), new GCMParameterSpec(128, nonce));
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key(domain), "AES"), new GCMParameterSpec(128, nonce));
             cipher.updateAAD(id.toString().getBytes(StandardCharsets.UTF_8));
             return new String(cipher.doFinal(Base64.getDecoder().decode(parts[1])), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {

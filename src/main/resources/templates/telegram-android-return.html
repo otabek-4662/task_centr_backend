@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Choylashamiz · Telegram orqali kirish</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b131f; color: #f1f7ff; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+main { width: min(100%, 400px); padding: 24px; border: 1px solid #345375; border-radius: 22px; background: #101826; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-weight: 700; }
+header span { display: block; width: 38px; height: 18px; overflow: hidden; }
+header img { display: block; width: 38px; height: auto; }
+section { text-align: center; }
+.verified { width: 48px; height: 48px; display: grid; place-items: center; margin: 0 auto 12px;
+  border-radius: 50%; background: #172b3a; color: #85e2bd; font: 700 1.6rem system-ui, sans-serif; }
+h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
+p { margin: 12px 0; color: #bcd0e7; line-height: 1.5; }
+a { display: grid; place-items: center; min-height: 48px; margin: 20px 0 0; padding: 10px 12px; border-radius: 12px;
+  color: #fff; background: #1276a9; text-decoration: none; text-align: center; font-weight: 700; }
+a:focus-visible { outline: 2px solid #f1f7ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><span><img src="/app/choylashamiz-logo.png" alt="" width="38" height="25"></span>CHOYLASHAMIZ</header>
+  <section>
+  {{MARK}}
+  <h1>{{TITLE}}</h1>
+  <p>{{DETAIL}}</p>
+  {{APP_LINK}}
+  <p>Ochilmadimi? Ilovani qo‘lda oching.</p>
+  </section>
+</main>
+</body>
+</html>
