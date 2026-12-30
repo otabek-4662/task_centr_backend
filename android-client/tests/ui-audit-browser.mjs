@@ -245,6 +245,8 @@ async function variantANavigation(page) {
   if(compact){
     const nav=page.locator('.bottom-tab-bar');
     assert.deepEqual(await nav.locator('[data-tab]').evaluateAll(items=>items.map(e=>e.dataset.tab)),['board','mytasks','chat','profile']);
+    assert.ok(await nav.locator('button').evaluateAll(items=>items.every(e=>getComputedStyle(e).appearance==='none')),
+      'Navigation buttons use the app theme instead of native button chrome');
     const more=nav.getByRole('button',{name:'Ko‘proq'});
     await more.click();
     const menu=page.locator('#mobile-more-menu');
@@ -337,6 +339,7 @@ async function isolatedThemes(page) {
     assert.equal(await profileLabel.isVisible(),isSakura,theme+' profile banner');
     profilePalettes.add(await profileLabel.evaluate(node=>getComputedStyle(node.parentElement).backgroundImage));
     await selectTab(page,'board');
+    assert.ok(await page.locator('#main-header #ws').isVisible(),theme+' workspace picker');
     const tree=page.locator('#sakura-tree');
     const dock=page.locator('.sakura-mini');
     if(isSakura) assert.ok(await tree.isVisible()||await dock.isVisible());

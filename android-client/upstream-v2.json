@@ -1,8 +1,8 @@
 {
   "repository": "otabek-4662/task_centr_backend",
-  "revision": "4ba285db0abf964ca56dc9aa8f51a3e4af0d4488",
+  "revision": "02d5ecd0f49ff761333103ddbb47191f717c108b",
   "files": {
-    "index.html": "e05c2a048c176adcc98085b1c79e96882101fe261e088ff7e1177ee4e5eb4e39",
+    "index.html": "6312152cd05d6eccdb855e97329eac5d0e3624130ad42bb6aa7ded2fb0ab6aef",
     "startup.js": "4aa3ec60f4f50e3d22e3de14da057da49efd471339132c954bd8b688e13a63c2",
     "app.js": "dc767b255a0a788d7c9f37fefaea47eb8d398620fb3c1be759433f4fa7e1c561",
     "ui-bind.js": "05076a43ab6451eedcb77f3eeda1ae81df3e82c81dc9ab1511899e76a8f9e01d",
@@ -10,7 +10,7 @@
     "auth-flow.css": "f1c2e170bf934928bbf49ff616b5d7ca363d0af78e16342470b630df76617771",
     "access.css": "1d15324b69f8b11eea551bc249831905ab54bf53b2c96550208e4e65b7bce4d8",
     "home.css": "839405d17f489848144a6c5372aa881c9d70cb765db7253c91e7c3fd2ba9990a",
-    "style.css": "a5216139b6cbfa91e60aeab7b8701d7381fcc99510330016c8612b3f068262e5",
+    "style.css": "52969023faf0f6ba216911409d18aab3f60f8a3cbe7e198f7e98d412cd64872f",
     "anime-timeline.js": "e818a04612dc61878dc2f019fe07a29c1387e294ad9982b8e6ff5c704471f135",
     "home-orbit.js": "1be5f550d9ed1ff044329b0cc2f2d3f2a6e90baa01a5b48691de82dd162a4f84",
     "cosmic-cup.js": "5803d66ffe0326c5da3c374667b7793821ee5686401bf13425f545e22da72130",
@@ -30,7 +30,7 @@
     "eclipse/porcelain.webp": "941f92febbd767a0ccdf73df2a4faab70c47233a98cc741841c02df7c548ca3a",
     "eclipse/scene.css": "21232fbf2a2a285ab1edeade7eac497ffd54c59a81d9c7824ee53d1b3d2162c4",
     "eclipse/scene.js": "404c8ba68d0d39725c76922c4d17bd9828271bb585bd74217a85eeb176d0bf58",
-    "eclipse/theme.css": "b07941460b146afff181a2ebad1f589210072390efda31993a088c2aad89c8c4",
+    "eclipse/theme.css": "975d3e6f44caddb2e94ac48bd27601b99970558a1c1a0d6e7d037ae3cde11192",
     "pixel/Jersey-OFL.txt": "0b700740d19d2817b5db90f0451d6f19a6cc9dd94a251b53abb52fefced4a97f",
     "pixel/jersey.woff2": "23890b5807a7ff918b8f2e715791e4e256c16a83312213e3dadaa676f65bbf4f",
     "pixel/piyola.webp": "d265d36f54432dda61caabc8d26354ca20252da0f9680779c62be852af16248b",
