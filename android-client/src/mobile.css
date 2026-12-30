@@ -126,24 +126,6 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 .board-more button{min-height:48px;min-width:48px;}
 .member-avatar[aria-pressed],.tag-choice[aria-pressed]{font:inherit;}
 
-/* V2 daily navigation: four direct destinations plus accessible More.
-   Large enough for a thumb at 360px; no extra renderer or animated dependency. */
-#app-shell .v2-bottom-nav {display:flex;justify-content:space-evenly;gap:3px}
-#app-shell .v2-bottom-nav .tab-btn {flex:1;max-width:none;min-width:0;min-height:54px;font-size:11px;gap:4px}
-#app-shell .v2-bottom-nav .tab-btn svg {width:21px;height:21px}
-#mobile-more-button {background:none;border:0;color:inherit;font-family:inherit;cursor:pointer}
-#mobile-more-menu {position:fixed;inset:auto 10px max(10px,env(safe-area-inset-bottom));width:calc(100vw - 20px);max-width:440px;max-height:70dvh;margin:0 auto;padding:14px;border:1px solid var(--line,#aab2c2);background:var(--surface,#f9faff);color:var(--text,#18233c);border-radius:16px;box-shadow:0 12px 48px #0005;overflow:auto}
-#mobile-more-menu::backdrop {background:#0007}
-#mobile-more-menu header {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-#mobile-more-menu h2 {font-size:18px;margin:0}
-#mobile-more-close {min-width:48px;min-height:48px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:25px}
-#mobile-more-menu .v2-more-items {display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#mobile-more-menu .tab-btn {min-height:64px;max-width:none;min-width:0;font-size:14px;border:1px solid var(--line,#aab2c2);border-radius:12px;cursor:pointer;color:inherit}
-#mobile-more-menu .tab-btn svg {width:23px;height:23px}
-#mobile-more-menu .tab-btn.active {border:2px solid var(--btn-color,#548ebc)}
-[data-theme=dark] #mobile-more-menu,[data-theme=eclipse] #mobile-more-menu,[data-theme=gold-ai] #mobile-more-menu,[data-theme=lunar] #mobile-more-menu {background:#182036;color:#eef2ff}
-@media(min-width:1024px){#app-shell .v2-bottom-nav{display:none}}
-
 /* Native Home must keep every action usable even with a short visible viewport. */
 @media (max-width:1024px) {
   #home-view :is(.home-primary,.home-secondary,.home-signin,.home-brand,.home-track button,.home-pause,.method-close){min-height:48px}

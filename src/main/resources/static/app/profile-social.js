@@ -52,13 +52,14 @@
     if(dto.focusActive===true)badges.append(el('span','sp-focus','Fokusda'));
     if(badges.childElementCount)name.append(badges);
     identityRow.append(av,name);main.append(identityRow);
+    if(owner)main.append(actions);
     if(hasStatus(dto.status)){const status=el('p','sp-status',[str(dto.status.emoji).trim(),str(dto.status.text).trim()].filter(Boolean).join(' ')||'Band');if(dto.status.busy===true&&(str(dto.status.emoji).trim()||str(dto.status.text).trim()))status.append(el('small','sp-busy','Band'));if(fmtDate(dto.status.expiresAt))status.title='Tugash: '+fmtDate(dto.status.expiresAt);main.append(status);}
     if(str(dto.bio))main.append(el('p','sp-bio',dto.bio));
     const info=el('div','sp-meta');for(const v of [dto.profession,dto.city])if(str(v))info.append(el('span','',v));
     if(dto.lastSeenAt&&dto.online===false&&fmtDate(dto.lastSeenAt))info.append(el('span','','Oxirgi faollik: '+fmtDate(dto.lastSeenAt)));
     if(info.childElementCount)main.append(info);
     const links=el('div','sp-links');if(Array.isArray(dto.links))for(const v of dto.links){const a=link(v);if(a)links.append(a);}if(links.childElementCount)main.append(links);
-    main.append(actions);
+    if(!owner)main.append(actions);
     const relations=el('div','sp-relations');for(const [key,label] of [['followers','Kuzatuvchi'],['followingCount','Kuzatilmoqda'],['friends','Do‘stlar']])if(number(dto.relations?.[key])!==null)relations.append(add(el('div',''),el('strong','',number(dto.relations[key])),el('small','',label)));
     if(relations.childElementCount)main.append(relations);identity.append(main);return identity;
   }
@@ -192,26 +193,47 @@
     if(!s.dto){
       root.append(add(el('div','sp-state'),el('p','',s.error||'Ijtimoiy profil ma’lumotlari yuklanmadi.'),btn('Qayta urinish',()=>load(s),'sp-button')));return;}
     const dto=s.dto,actions=el('div','sp-actions');
-    actions.append(btn('Profilni tahrirlash',()=>edit(s),'sp-button sp-primary',s.busy),btn('Maxfiylik',()=>privacy(s),'sp-button',s.busy),btn('Status',()=>status(s),'sp-button',s.busy),btn('Havolani ulashish',()=>s.bridge.copyShare(dto.id),'sp-button sp-quiet'));
+    actions.append(btn('Profilni tahrirlash',()=>edit(s),'sp-button sp-primary',s.busy),btn('Status',()=>status(s),'sp-button',s.busy),btn('Havolani ulashish',()=>s.bridge.copyShare(dto.id),'sp-button sp-quiet'));
     const grid=el('div','sp-grid');grid.append(hero(dto,true,actions,s.cosmetics||[]),metrics(dto,true,s));root.append(grid);
   }
-  async function load(s){
-    if(!same(s)||s.busy||s.loading)return;
+  function load(s){
+    if(!same(s)||s.busy)return;
+    if(s.loading)return s.pendingLoad;
     const read=++s.read;s.dto=null;s.loading=true;s.error='';ownerRender(s);
-    try{const data=await request(s.bridge,BASE+'/me');if(canRead(s,read)){if(!valid(data,s.id,true))throw Error('INVALID_RESPONSE');s.dto=data;}}
-    catch(e){if(canRead(s,read)){s.error=errorText(e);s.dto=null;}}
-    finally{if(canRead(s,read)){s.loading=false;ownerRender(s);}}
+    s.pendingLoad=(async()=>{
+      try{const data=await request(s.bridge,BASE+'/me');if(canRead(s,read)){if(!valid(data,s.id,true))throw Error('INVALID_RESPONSE');s.dto=data;}}
+      catch(e){if(canRead(s,read)){s.error=errorText(e);s.dto=null;}}
+      finally{if(canRead(s,read)){s.loading=false;ownerRender(s);}}
+    })();
+    return s.pendingLoad;
   }
-  async function ownerMutation(s,current,notice,submit,method,url,payload){
+  async function ownerMutation(s,current,notice,submit,method,url,payload,fullName){
     if(!same(s)||!current()||s.busy||submit.disabled)return;
     s.busy=true;submit.disabled=true;notice.textContent='Saqlanmoqda…';++s.read;
-    try{const dto=await request(s.bridge,url,method,payload);if(!same(s))return;if(!valid(dto,s.id,true))throw Error('INVALID_RESPONSE');s.dto=dto;if(current()){notice.textContent='Saqlandi.';s.bridge.close();s.bridge.toast('Profil yangilandi.');}}
-    catch(e){if(same(s)&&current())notice.textContent=errorText(e);}
+    let savedName=false;
+    try{
+      if(fullName!==undefined){
+        const user=await s.bridge.saveDisplayName(fullName);
+        if(!same(s))return;
+        s.dto={...s.dto,fullName:user.fullName};
+        savedName=true;
+        if(!current())return;
+      }
+      if(method){
+        const dto=await request(s.bridge,url,method,payload);
+        if(!same(s))return;
+        if(!valid(dto,s.id,true))throw Error('INVALID_RESPONSE');
+        s.dto=dto;
+      }
+      if(current()){notice.textContent='Saqlandi.';s.bridge.close();s.bridge.toast('Profil yangilandi.');}
+    }
+    catch(e){if(same(s)&&current())notice.textContent=(savedName?'Ism saqlandi. Qolgan o‘zgarishlar saqlanmadi. ':'')+errorText(e);}
     finally{if(same(s)){s.busy=false;ownerRender(s);}if(current())submit.disabled=false;}
   }
   function edit(s){
     if(!same(s)||!s.dto||s.busy)return;s.bridge.modal('Profilni tahrirlash',(panel,current)=>{
       panel.classList.add('sp-form');const dto=s.dto;
+      const name=label(panel,'To‘liq ism','input',str(dto.fullName),{maxLength:100,autocomplete:'name'});
       const bio=label(panel,'Bio','textarea',str(dto.bio),{maxLength:500,rows:3});
       const profession=label(panel,'Kasb','input',str(dto.profession),{maxLength:80});
       const city=label(panel,'Shahar','input',str(dto.city),{maxLength:80});
@@ -222,8 +244,10 @@
         const payload={};
         for(const [key,value] of Object.entries({bio:bio.value,profession:profession.value,city:city.value}))if(value!==str(dto[key]))payload[key]=value;
         if(JSON.stringify(values)!==JSON.stringify(Array.isArray(dto.links)?dto.links:[]))payload.links=values;
-        if(!Object.keys(payload).length){notice.textContent='O‘zgarish yo‘q.';return;}
-        ownerMutation(s,current,notice,save,'PATCH',BASE+'/me',payload);
+        const fullName=name.value.trim()!==str(s.dto.fullName)?name.value.trim():undefined;
+        const changed=Object.keys(payload).length>0;
+        if(!changed&&fullName===undefined){notice.textContent='O‘zgarish yo‘q.';return;}
+        ownerMutation(s,current,notice,save,changed?'PATCH':null,BASE+'/me',payload,fullName);
       },'sp-button sp-primary');panel.append(save);
     });
   }
@@ -313,10 +337,20 @@
       loadVisitor();
     });
   }
+  async function openOwnerAction(action,current){
+    const s=state;
+    if(!same(s))return;
+    if(!s.dto)await load(s);
+    if(!same(s)||!current())return;
+    if(s.dto)action(s);
+    else s.bridge.toast(s.error||'Profil hali yuklanmoqda. Qayta urinib ko‘ring.');
+  }
   window.ChoySocialProfile={
     mount(host,b){bridge=b;let s=state;if(!s||s.key!==b.key){s=state={key:b.key,id:b.userId,bridge:b,host,dto:null,loading:false,error:'',busy:false,read:0,xp:null,xpRead:0,xpLoading:false,xpBusy:false,xpError:'',cosmetics:[],cosmeticsLoading:false,cosmeticsRead:0};load(s);loadXp(s);loadCosmetics(s);}else{const replace=s.host!==host;s.bridge=b;s.host=host;if(replace)ownerRender(s);}},
     refresh(){if(state&&same(state)){load(state);loadXp(state);loadCosmetics(state);}},
     openVisitor(b,id){visitor(b,id);},
+    openEditor(current){return openOwnerAction(edit,current);},
+    openPrivacy(current){return openOwnerAction(privacy,current);},
     clear(){state=null;bridge=null;}
   };
 })();

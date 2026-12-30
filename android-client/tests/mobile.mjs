@@ -216,16 +216,12 @@ async function columns(page, api) {
 }
 
 async function workspaceControls(page) {
-  await page.locator('#mobile-tab-profile').tap();
-  const panel = page.locator('.mobile-app-controls');
-  if (!await panel.evaluate(details => details.open)) await panel.locator('summary').tap();
   await page.locator('#ws').waitFor();
 }
 
 async function selectWorkspace(page, workspace) {
   await workspaceControls(page);
   await page.locator('#ws').selectOption(workspace);
-  await back(page);
   await boardReady(page, workspace);
 }
 
@@ -247,16 +243,15 @@ async function tasks(page, api, shot) {
   await first.waitFor();
 
   await workspaceControls(page);
-  await page.getByRole('button', { name: 'Yangi loyiha yaratish' }).tap();
+  await page.locator('#ws').selectOption('new-workspace');
   await page.locator('#ws-modal-title').fill('Mobil loyiha');
   await page.locator('#ws-modal-save').tap();
   await page.locator('#bottom-sheet.active').waitFor({ state: 'detached' });
-  await back(page);
   await boardReady(page, 'w2');
   assert.equal(await page.locator('#ws option:checked').textContent(), 'Mobil loyiha');
   assert.equal(await page.locator('#board-container .card').count(), 0);
 
-  await page.locator('#tab-board > .fab').tap();
+  await page.locator('.board-page-actions [data-action="new-task"]').tap();
   await page.locator('#f-title').fill('Ilovani sinash');
   await page.locator('#f-desc').fill('Kichik ekranda tekshirish');
   await page.locator('#f-priority').selectOption('HIGH');
@@ -310,6 +305,7 @@ async function tasks(page, api, shot) {
   await moved.tap();
   await page.getByText('1/1 (100%)', { exact: true }).waitFor();
   page.once('dialog', dialog => dialog.accept());
+  await page.locator('#task-action-menu summary').tap();
   await page.locator('#task-detail-view [data-action="delete-task"]').tap();
   await card.waitFor({ state: 'detached' });
   assert.ok(api.calls.some(key => key.startsWith('DELETE /api/workspaces/w2/tasks/')));
@@ -367,6 +363,7 @@ async function themes(page, api, shot) {
   await boardReady(page);
   for (const theme of ['light', 'dark', 'gold-ai', 'eclipse', 'pixel', 'lunar']) {
     await page.locator('#mobile-tab-profile').tap();
+    await page.locator('#tab-profile [data-tab="settings"]').tap();
     await page.locator(`[data-theme-val="${theme}"]`).tap();
     await page.locator(`html[data-theme="${theme}"] [data-theme-val="${theme}"][aria-pressed="true"]`).waitFor();
     await page.locator('.tab-btn[data-tab="board"]').tap();
@@ -378,6 +375,8 @@ async function themes(page, api, shot) {
   await boardReady(page);
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'lunar');
   await page.locator('#mobile-tab-profile').tap();
+  await page.locator('#tab-profile [data-tab="settings"]').tap();
+  await page.locator('[data-action="settings-section"][data-section="account"]').tap();
   page.once('dialog', dialog => dialog.accept());
   await page.locator('[data-action="logout"]').tap();
   await page.locator('#login-username').waitFor();

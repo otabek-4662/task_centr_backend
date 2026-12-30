@@ -21,7 +21,7 @@ test('V2 startup keeps native CSP/loader and the social script, without eager GP
  const html=adaptIndex(source('index.html'),true,false);
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/src="\/app\/mobile.js"/);
- assert.match(html,/\/app\/profile-social.js\?v=4" data-entry/);
+ assert.match(html,/\/app\/profile-social.js\?v=5" data-entry/);
  assert.doesNotMatch(html,/browser-session.js|fonts.googleapis.com|modulepreload/);
  assert.match(html,/href="#telegram" data-telegram="true"/);
 });

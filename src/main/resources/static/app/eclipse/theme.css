@@ -301,8 +301,6 @@
   [data-theme="eclipse"] .nav-item { min-height: 0; gap: 11px; padding: 10px 12px; font-size: 14px; font-family: inherit; }
   [data-theme="eclipse"] .nav-item svg { width: 18px; height: 18px; }
   [data-theme="eclipse"] .top-header { height: 52px; min-height: 52px; padding: 0 16px; background: var(--surface-glass); border-bottom: 1px solid var(--line); }
-  [data-theme="eclipse"] .top-header .ws-switcher,
-  [data-theme="eclipse"] .top-header [data-action="open-ws-modal"],
   [data-theme="eclipse"] .bottom-tab-bar { display: none !important; }
   [data-theme="eclipse"] .live-indicator { background: var(--ok-soft); padding: 4px 8px; }
   [data-theme="eclipse"] .live-text { display: inline !important; }

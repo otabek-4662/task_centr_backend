@@ -9,9 +9,9 @@
 <link rel="modulepreload" href="/app/cosmic-cup.js?v=3" media="(prefers-reduced-motion: no-preference)">
 <link rel="preload" as="script" href="/app/browser-session.js?v=1" data-entry>
 <link rel="preload" as="script" href="/app/auth-flow.js?v=6" data-entry>
-<link rel="preload" as="script" href="/app/ui-bind.js?v=72" data-entry>
-<link rel="preload" as="script" href="/app/profile-social.js?v=4" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=83" data-entry>
+<link rel="preload" as="script" href="/app/ui-bind.js?v=73" data-entry>
+<link rel="preload" as="script" href="/app/profile-social.js?v=5" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=84" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -87,9 +87,9 @@
 </style>
 <link rel="icon" href="piyola-3d.png" type="image/png">
 <link id="workspace-fonts" media="print" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link data-entry-style media="print" href="style.css?v=71" rel="stylesheet">
+<link data-entry-style media="print" href="style.css?v=73" rel="stylesheet">
 <link data-entry-style media="print" href="/app/profile-social.css?v=5" rel="stylesheet">
-<link data-entry-style media="print" href="/app/eclipse/theme.css?v=3" rel="stylesheet">
+<link data-entry-style media="print" href="/app/eclipse/theme.css?v=4" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/access.css?v=2" rel="stylesheet">
@@ -252,43 +252,37 @@
       </div>
     </div>
 
-    <div class="sidebar-ws-box">
-      <label class="sidebar-label" for="ws-desktop">Ish maydoni (Loyiha)</label>
-      <div class="ws-row">
-        <div class="ws-switcher full"><select id="ws-desktop" aria-label="Ish maydonini tanlash"></select></div>
-        <button type="button" class="icon-btn sm" data-action="open-ws-modal" title="Yangi loyiha yaratish" aria-label="Yangi loyiha yaratish"><svg class="create-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3Zm9-8v5m-2.5-2.5h5"/></svg></button>
-      </div>
-    </div>
-
-    <nav class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Asosiy bo‘limlar">
+      <span class="navigation-group">Kundalik ish</span>
       <button type="button" class="nav-item active" data-tab="board" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-board"/></svg>
-        <span>Vazifalar doskasi</span>
-      </button>
-      <button type="button" class="nav-item" data-tab="stats" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span>Analitika va Hisobot</span>
-      </button>
-      <button type="button" class="nav-item" data-tab="sprints" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        <span>Sprintlar va Reja</span>
+        <span>Doska</span>
       </button>
       <button type="button" class="nav-item" data-tab="mytasks" data-action="tab">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        <span>Mening vazifalarim</span>
+        <span>Vazifalarim</span>
       </button>
       <button type="button" class="nav-item" data-tab="chat" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-chat"/></svg>
-        <span>Jamoaviy muloqot</span>
+        <span>Muloqot</span>
         <span id="nav-chat-badge" class="badge-pill" style="display:none">0</span>
-      </button>
-      <button type="button" class="nav-item" data-tab="workspace" data-action="tab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span>Jamoa va Sozlamalar</span>
       </button>
       <button type="button" class="nav-item" data-tab="profile" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
-        <span>Shaxsiy Profil</span>
+        <span>Profil</span>
+      </button>
+      <span class="navigation-group">Ish maydoni</span>
+      <button type="button" class="nav-item" data-tab="sprints" data-action="tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>Sprintlar</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="stats" data-action="tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Statistika</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="workspace" data-action="tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Ish maydoni</span>
       </button>
       <button type="button" class="nav-item" id="nav-item-games" data-tab="games" data-action="tab" style="display:none">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="11" r="1"/><circle cx="17" cy="13" r="1"/></svg>
@@ -297,7 +291,7 @@
       </button>
       <button type="button" class="nav-item" id="nav-item-admin" data-tab="admin" data-action="tab" style="display:none">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>SuperAdmin</span>
+        <span>Admin markazi</span>
       </button>
     </nav>
 
@@ -317,44 +311,24 @@
     <!-- Top Header -->
     <header id="main-header" class="top-header">
       <div class="header-left">
-        <div class="mobile-brand-mark" data-action="toggle-hero" title="Choylashamiz 3D vitrinasini ko‘rsatish / yig‘ish">
+        <div class="mobile-brand-mark">
           <img src="piyola-3d.png" alt="Choylashamiz" class="header-piyola-icon">
         </div>
         <span class="lunar-mobile-mark lunar-brand-moon" role="img" aria-label="Choylashamiz"></span>
         <div class="ws-switcher"><select id="ws" aria-label="Ish maydonini tanlash"></select></div>
-        <button type="button" class="icon-btn sm" data-action="open-ws-modal" title="Yangi loyiha yaratish" aria-label="Yangi loyiha yaratish"><svg class="create-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3Zm9-8v5m-2.5-2.5h5"/></svg></button>
-        <div class="sprint-filter-wrap">
-          <select id="board-sprint-select" aria-label="Sprint bo‘yicha filtrlash">
-            <option value="">Barcha vazifalar (Doska)</option>
-          </select>
-        </div>
         <div id="live-indicator" class="live-indicator disconnected" title="Jonli ulanish holati">
           <span class="live-dot"></span>
           <span class="live-text">Oflayn</span>
         </div>
       </div>
-
       <div class="header-right">
-        <button type="button" id="header-admin-btn" class="header-admin-pill" data-action="tab" data-tab="admin" title="SuperAdmin Boshqaruv Markazi" style="display:none;">🛡 Admin</button>
-        <button type="button" class="btn-action btn-primary header-new-task-btn" data-action="new-task" aria-label="Yangi vazifa yaratish" title="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span></button>
-        <div class="header-utility-group">
-          <button type="button" id="btn-hero-toggle" class="header-util-btn hero-toggle-pill" data-action="toggle-hero" title="3D Choylashamiz vitrinasini ko‘rsatish yoki yig‘ish">
-            <span>✦ 3D Vitrina</span>
-          </button>
-          <button type="button" class="header-util-btn icon-btn sm" data-action="open-notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar">
+          <button type="button" class="header-util-btn icon-btn global-notifications" data-action="open-notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar">
             <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-notifications"/></svg>
             <span id="notif-badge" class="notif-dot" style="display:none">0</span>
           </button>
-          <button type="button" class="header-util-btn icon-btn sm theme-toggle-btn" id="btn-theme-toggle" data-action="toggle-theme" title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">
-            <span id="theme-btn-icon">☀️</span>
-          </button>
-          <button type="button" id="btn-refresh" class="header-util-btn icon-btn sm" data-action="refresh-board" title="Doskani yangilash" aria-label="Doskani yangilash">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
-        </div>
-        <div id="header-profile-btn" class="header-profile-pill" data-action="tab" data-tab="profile" role="button" tabindex="0" title="Shaxsiy Profil va Sozlamalar" aria-label="Shaxsiy Profil va Sozlamalar">
+        <button type="button" id="header-profile-btn" class="header-profile-pill" data-action="nav-dialog" data-dialog="profile-nav-menu" aria-haspopup="dialog" aria-controls="profile-nav-menu" aria-expanded="false" aria-label="Profil menyusi">
           <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
-        </div>
+        </button>
       </div>
     </header>
 
@@ -408,12 +382,6 @@
               </div>
             </div>
             <div class="hero-cta-row">
-              <button type="button" class="btn-action btn-primary hero-btn-main" data-action="new-task">
-                <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span>
-              </button>
-              <button type="button" class="btn-action btn-gold-outline" data-action="tab" data-tab="stats">
-                <span>📊 Analitika va Hisobot</span>
-              </button>
               <button type="button" class="btn-action btn-soft hero-btn-collapse" data-action="toggle-hero" title="Vitrinani yig‘ish">
                 <span>▲ Yig‘ish</span>
               </button>
@@ -529,6 +497,16 @@
         <button type="button" class="btn-chip-action primary" data-action="stop-focus-timer" style="background:var(--danger);color:#fff;border:none;">⏹ To‘xtatish va yozish</button>
       </div>
 
+      <div class="board-page-actions">
+        <h2>Doska</h2>
+        <div class="header-actions">
+          <button type="button" id="btn-refresh" class="icon-btn" data-action="refresh-board" title="Doskani yangilash" aria-label="Doskani yangilash">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+        <button type="button" class="btn-action btn-primary" data-action="new-task" aria-label="Yangi vazifa yaratish" title="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span></button>
+        </div>
+      </div>
+
       <!-- Board Search & Filter Bar -->
       <div class="filters" id="main-filters">
         <div class="search-bar">
@@ -549,6 +527,11 @@
           <button type="button" class="btn-chip-action" data-action="add-column">+ Ustun</button>
         </div>
         <div id="extra-filters" hidden>
+        <div class="sprint-filter-wrap">
+          <select id="board-sprint-select" aria-label="Sprint bo‘yicha filtrlash">
+            <option value="">Barcha vazifalar (Doska)</option>
+          </select>
+        </div>
           <button type="button" class="chip" data-filter="frontend" data-action="filter" aria-pressed="false">Frontend</button>
           <button type="button" class="chip" data-filter="backend" data-action="filter" aria-pressed="false">Backend va baza</button>
           <button type="button" class="chip" data-filter="overdue" data-action="filter" aria-pressed="false">Muddati o‘tgan</button>
@@ -566,7 +549,6 @@
         <button type="button" id="board-metadata-retry" class="btn-chip-action" hidden>Qayta urinish</button>
       </div>
       <div id="board-container" class="ptr-container"></div>
-      <button type="button" class="fab" data-action="new-task" aria-label="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg></button>
     </div>
 
     <!-- TAB 2: SPRINTS & BACKLOG -->
@@ -591,9 +573,12 @@
           <h2>Mening vazifalarim</h2>
           <p class="hint">Barcha ish maydonlarida sizga biriktirilgan vazifalar muddati bo‘yicha guruhlangan</p>
         </div>
+        <div class="header-actions">
+<button type="button" class="btn-action btn-primary" data-action="new-task" aria-label="Yangi vazifa yaratish" title="Yangi vazifa yaratish"><svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-add"/></svg><span>Yangi vazifa</span></button>
         <button type="button" class="icon-btn" data-action="refresh-mytasks" aria-label="Yangilash">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
         </button>
+        </div>
       </div>
       <div id="mytasks-container" class="page-scroll-body"></div>
     </div>
@@ -604,9 +589,6 @@
         <div class="muloqot-brand"><span class="muloqot-mark"><img src="piyola-3d.png" alt=""></span><div><div class="muloqot-eyebrow">CHOYLASHAMIZ <span class="muloqot-theme-name"><b aria-hidden="true">✦</b> <span>Sakura Dusk</span></span></div><h2>Muloqot<span>.</span></h2></div></div>
         <div class="muloqot-tools">
           <span id="chat-mobile-live" class="live-indicator disconnected" role="status" title="Jonli ulanish holati"><span class="live-dot"></span><span class="live-text">Oflayn</span></span>
-          <button type="button" class="icon-btn" id="chat-mobile-notifications" data-action="open-notifications" title="Bildirishnomalar" aria-label="Bildirishnomalar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="chat-notif-badge" class="notif-dot" style="display:none">0</span>
-          </button>
           <button type="button" class="icon-btn" data-action="chat-theme" aria-label="Muloqot mavzusini almashtirish" title="Muloqot mavzusi">☀</button>
           <button type="button" class="btn-chip-action primary" data-action="chat-new-group" aria-label="Yangi guruh">＋ <span>Yangi guruh</span></button>
         </div>
@@ -702,14 +684,27 @@
           <p class="hint">Profil, faoliyat va akkaunt sozlamalari</p>
         </div>
         <div class="header-actions">
-          <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="profile">🔄 Yangilash</button>
+          <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="settings">Sozlamalar</button>
         </div>
       </div>
-      <details class="mobile-app-controls">
-        <summary>Ish maydoni va tezkor amallar</summary>
-        <div id="mobile-app-controls" class="mobile-app-controls-body"></div>
-      </details>
       <div id="profile-container" class="page-scroll-body profile-dashboard-grid"></div>
+    </div>
+
+    <div id="tab-settings" class="tab-content" style="display:none">
+      <div class="tab-header">
+        <div><h2>Sozlamalar</h2></div>
+        <div class="header-actions"><button type="button" class="btn-action btn-soft" data-action="tab" data-tab="profile">Profilga qaytish</button></div>
+      </div>
+      <div class="page-scroll-body settings-page">
+        <nav class="settings-sections" aria-label="Sozlamalar bo‘limlari">
+          <button type="button" class="btn-chip-action" data-action="settings-section" data-section="appearance">Ko‘rinish</button>
+          <button type="button" class="btn-chip-action" data-action="settings-section" data-section="account">Akkaunt va xavfsizlik</button>
+          <button type="button" class="btn-chip-action" data-action="settings-section" data-section="privacy">Maxfiylik</button>
+          <button type="button" class="btn-chip-action" data-action="settings-section" data-section="notifications">Bildirishnomalar</button>
+          <button type="button" class="btn-chip-action" data-action="settings-section" data-section="advanced">Qo‘shimcha</button>
+        </nav>
+        <div id="settings-container"></div>
+      </div>
     </div>
 
     <!-- TAB 7: SUPERADMIN PLATFORM PANEL -->
@@ -826,43 +821,47 @@
 
     <!-- Mobile Bottom Navigation -->
     <nav class="bottom-tab-bar" aria-label="Mobil navigatsiya">
-      <div class="tab-btn active" data-tab="board" data-action="tab" role="button" tabindex="0">
+      <button type="button" class="tab-btn active" aria-current="page" data-tab="board" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-board"/></svg>
         <span>Doska</span>
-      </div>
-      <div class="tab-btn" data-tab="stats" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span>Analitika</span>
-      </div>
-      <div class="tab-btn" data-tab="sprints" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        <span>Sprintlar</span>
-      </div>
-      <div class="tab-btn" data-tab="mytasks" data-action="tab" role="button" tabindex="0">
+      </button>
+      <button type="button" class="tab-btn" data-tab="mytasks" data-action="tab">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>Vazifalarim</span>
-      </div>
-      <div class="tab-btn" data-tab="chat" data-action="tab" role="button" tabindex="0">
+      </button>
+      <button type="button" class="tab-btn" data-tab="chat" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-chat"/></svg>
         <span>Muloqot</span><span id="mobile-chat-badge" class="badge-pill" style="display:none" aria-label="O‘qilmagan xabarlar">0</span>
-      </div>
-      <div class="tab-btn" data-tab="workspace" data-action="tab" role="button" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
-        <span>Jamoa</span>
-      </div>
-      <div class="tab-btn" id="mobile-tab-profile" data-tab="profile" data-action="tab" role="button" tabindex="0">
+      </button>
+      <button type="button" class="tab-btn" id="mobile-tab-profile" data-tab="profile" data-action="tab">
         <svg class="action-sticker" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-profile"/></svg>
         <span>Profil</span>
-      </div>
-      <div class="tab-btn" id="mobile-tab-games" data-tab="games" data-action="tab" role="button" tabindex="0" style="display:none">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="11" r="1"/><circle cx="17" cy="13" r="1"/></svg>
-        <span>O‘yinlar</span>
-      </div>
-      <div class="tab-btn" id="mobile-tab-admin" data-tab="admin" data-action="tab" role="button" tabindex="0" style="display:none">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>Admin</span>
-      </div>
+      </button>
+      <button type="button" class="tab-btn" id="mobile-more-button" data-action="nav-dialog" data-dialog="mobile-more-menu" aria-haspopup="dialog" aria-controls="mobile-more-menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        <span>Ko‘proq</span>
+      </button>
     </nav>
+    <dialog class="app-nav-menu" id="mobile-more-menu" aria-labelledby="mobile-more-menu-title">
+      <div class="app-nav-menu-heading"><h2 id="mobile-more-menu-title">Ko‘proq</h2><button type="button" class="icon-btn" data-action="close-nav-dialog" aria-label="Yopish">×</button>
+      </div>
+      <div class="app-nav-menu-items">
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="sprints">Sprintlar</button>
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="stats">Statistika</button>
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="workspace">Ish maydoni</button>
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="settings">Sozlamalar</button>
+        <button type="button" class="btn-action btn-soft" id="mobile-tab-games" style="display:none" data-action="tab" data-tab="games">O‘yinlar</button>
+        <button type="button" class="btn-action btn-soft" id="mobile-tab-admin" style="display:none" data-action="tab" data-tab="admin">Admin markazi</button>
+      </div>
+    </dialog>
+    <dialog class="app-nav-menu" id="profile-nav-menu" aria-labelledby="profile-nav-menu-title">
+      <div class="app-nav-menu-heading"><h2 id="profile-nav-menu-title">Profil menyusi</h2><button type="button" class="icon-btn" data-action="close-nav-dialog" aria-label="Yopish">×</button>
+      </div>
+      <div class="app-nav-menu-items">
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="profile">Profilim</button>
+        <button type="button" class="btn-action btn-soft" data-action="edit-own-profile">Profilni tahrirlash</button>
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="settings">Sozlamalar</button>
+      </div>
+    </dialog>
   </div>
 </div>
 
@@ -969,14 +968,22 @@
   <div id="task-detail-view" style="display:none">
     <div class="detail-header-meta">
       <span id="d-public-id" class="task-key-badge">LOY-1</span>
-      <div class="detail-quick-pills">
-        <button type="button" id="btn-focus-timer" class="btn-chip-action primary" data-action="start-focus-timer">🍅 Fokus (25m)</button>
-        <button type="button" id="btn-watch-task" class="btn-chip-action" data-action="toggle-watch">👁 Kuzatish</button>
-        <button type="button" id="btn-archive-task" class="btn-chip-action" data-action="toggle-archive">📦 Arxivlash</button>
-      </div>
     </div>
 
     <div class="detail-title" id="d-title"></div>
+    <div class="detail-actions task-detail-actions">
+      <button type="button" class="btn-action btn-primary" data-action="edit-task">✏️ Tahrirlash</button>
+      <button type="button" id="btn-focus-timer" class="btn-chip-action primary" data-action="start-focus-timer">🍅 Fokus (25m)</button>
+      <details id="task-action-menu">
+        <summary class="btn-chip-action">Boshqa amallar</summary>
+        <div class="task-action-list">
+          <button type="button" id="btn-watch-task" class="btn-chip-action" data-action="toggle-watch">👁 Kuzatish</button>
+          <button type="button" class="btn-action btn-soft" data-action="share-task">🔗 Ulashish</button>
+          <button type="button" id="btn-archive-task" class="btn-chip-action" data-action="toggle-archive">📦 Arxivlash</button>
+          <button type="button" class="btn-action btn-danger" data-action="delete-task">🗑 O‘chirish</button>
+        </div>
+      </details>
+    </div>
     <div class="badges" id="d-badges" style="margin-bottom:14px"></div>
 
     <div class="form-row">
@@ -992,11 +999,6 @@
 
     <div class="detail-desc" id="d-desc"></div>
 
-    <div class="detail-actions" style="margin-top:12px;margin-bottom:16px">
-      <button type="button" class="btn-action btn-soft" data-action="share-task">🔗 Ulashish</button>
-      <button type="button" class="btn-action btn-primary" data-action="edit-task">✏️ Tahrirlash</button>
-      <button type="button" class="btn-action btn-danger" data-action="delete-task">🗑 O‘chirish</button>
-    </div>
 
     <!-- Sub-tabs inside Task Details -->
     <div class="sub-tabs" role="tablist">
