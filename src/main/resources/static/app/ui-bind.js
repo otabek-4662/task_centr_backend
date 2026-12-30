@@ -268,6 +268,11 @@
       case 'tab':
         call('switchTab', el.dataset.tab);
         break;
+      case 'nav-dialog': call('openAppNavigation', el); break;
+      case 'close-nav-dialog': call('closeAppNavigation'); break;
+      case 'settings-section': call('selectSettingsSection', el.dataset.section); break;
+      case 'edit-own-profile': call('openOwnProfileEditor'); break;
+      case 'profile-privacy': call('openOwnProfilePrivacy'); break;
       case 'detail-subtab':
         call('switchDetailSubtab', el.dataset.subtab);
         break;
@@ -322,11 +327,11 @@
       }
       return;
     }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('#eclipse-piyola, #sidebar-user, #header-profile-btn')) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('#eclipse-piyola, #sidebar-user')) {
       e.preventDefault();
       e.target.click();
     }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab-btn')) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab-btn:not(button)')) {
       e.preventDefault();
       call('switchTab', e.target.dataset.tab);
     }
@@ -396,7 +401,7 @@
       call('setEclipseOption', t.dataset.eclipseOption, t.checked);
       return;
     }
-    if (t.id === 'ws' || t.id === 'ws-desktop') call('selectWorkspace', t.value);
+    if (t.id === 'ws') call('chooseWorkspace', t);
     else if (t.id === 'stats-ws') call('loadStats');
     else if (t.id === 'board-sprint-select' || t.id === 'filter-direction' || t.id === 'filter-label') {
       call('applyFilters');
