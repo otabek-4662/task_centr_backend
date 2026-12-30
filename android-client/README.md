@@ -1,4 +1,4 @@
-# CHOYLASHAMIZ Android · 2.0.0-rc.3
+# CHOYLASHAMIZ Android · 2.0.0-rc.4
 
 
 Piyola loading, lokal ish maydoni interfeysi, Kanban, vazifalar, chat va mavjud mavzular bilan Android ilova. Production serverga ulanish faqat amaldagi REST va STOMP kontraktlari orqali. Android 7.0 (API 24) va yangiroq, yangilangan Android System WebView tavsiya qilinadi. `applicationId` — `uz.choylashamiz.app`.

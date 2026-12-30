@@ -22,8 +22,8 @@ const pkg=badging.match(/^package: name='([^']+)' versionCode='(\d+)' versionNam
 if (!pkg || pkg[1]!=='uz.choylashamiz.app' || Number(pkg[2])<=5 || /^application-debuggable/m.test(badging)) throw Error('Not production package or version');
 const profile=JSON.parse(execute('unzip',['-p',apk,'assets/public/app/build-profile.json']));
 const upstream=JSON.parse(readFileSync(profile.schema===2?'upstream-v2.json':'upstream.json','utf8'));
-if(profile.schema===2&&(profile.backendContractRevision!==backendContractSha||pkg[3]!=='2.0.0-rc.3'||
-    Number(pkg[2])!==12||profile.releaseCandidate!==true||profile.telegramIndependentAttempt!==true)) {
+if(profile.schema===2&&(profile.backendContractRevision!==backendContractSha||pkg[3]!=='2.0.0-rc.4'||
+    Number(pkg[2])!==13||profile.releaseCandidate!==true||profile.telegramIndependentAttempt!==true)) {
   throw Error('V2 candidate contract mismatch');
 }
 if (profile.qa!==false || typeof profile.telegramNativeHandoff!=='boolean' || profile.embeddedWebRevision!==upstream.revision) throw Error('Build profile mismatch');
