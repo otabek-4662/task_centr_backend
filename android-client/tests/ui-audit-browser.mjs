@@ -176,7 +176,15 @@ async function deletedOpener(page) {
 }
 
 const ratio = locator => locator.evaluate(element => {
-  const rgb = color => color.match(/[0-9.]+/g).map(Number);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const pixel = canvas.getContext('2d', {willReadFrequently: true});
+  const rgb = color => {
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = color;
+    pixel.fillRect(0, 0, 1, 1);
+    return [...pixel.getImageData(0, 0, 1, 1).data];
+  };
   const brightness = color => color.slice(0,3).reduce((sum, channel, index) => {
     const fraction = channel / 255;
     return sum + [.2126,.7152,.0722][index] * (fraction <= .04045 ? fraction / 12.92 : ((fraction+.055)/1.055)**2.4);
@@ -185,7 +193,7 @@ const ratio = locator => locator.evaluate(element => {
   const background = node => {
     if (!node) throw Error('No opaque surface under the control');
     const value = rgb(getComputedStyle(node).backgroundColor);
-    return value.length === 3 || value[3] === 1 ? value : background(node.parentElement);
+    return value[3] === 255 ? value : background(node.parentElement);
   };
   const values = [brightness(foreground), brightness(background(element))].sort((a,b)=>b-a);
   return (values[0]+.05)/(values[1]+.05);
@@ -199,9 +207,10 @@ async function contrast(page, _context, screenshot) {
   const failures = [];
   for (const theme of ['light','dark','gold-ai','pixel']) {
     await setTheme(page, theme);
-    await selectTab(page,'profile');
+    await selectTab(page,theme==='pixel'?'profile':'settings');
+    if(theme!=='pixel')await page.locator('[data-action="settings-section"][data-section="account"]').click();
     const target = theme==='pixel' ? '#social-profile-container .sp-button' :
-      theme==='light' ? '[data-action="link-telegram"]' : '[data-step="devices"]';
+      theme==='light' ? '[data-action="link-telegram"]:enabled' : '[data-step="devices"]:enabled';
     const locator = page.locator(target).first();
     failures.push(await reaches(locator, 4.5, theme+' profile button'));
     if (theme === 'pixel') await locator.scrollIntoViewIfNeeded();
@@ -224,12 +233,98 @@ async function contrast(page, _context, screenshot) {
   }
   assert.deepEqual(failures.filter(Boolean),[], 'Text and icons meet contrast thresholds');
 }
+async function variantANavigation(page) {
+  await selectTab(page,'board');
+  const workspace=page.locator('#main-header #ws');
+  const notification=page.locator('#main-header [data-action="open-notifications"]');
+  const compact=page.viewportSize().width<760;
+  await workspace.waitFor({timeout:1500});
+  await notification.waitFor({timeout:1500});
+  assert.equal(await page.locator('#tab-board [data-action="new-task"]:visible').filter({hasText:'Yangi vazifa'}).count(),1);
+
+  if(compact){
+    const nav=page.locator('.bottom-tab-bar');
+    assert.deepEqual(await nav.locator('[data-tab]').evaluateAll(items=>items.map(e=>e.dataset.tab)),['board','mytasks','chat','profile']);
+    const more=nav.getByRole('button',{name:'Ko‘proq'});
+    await more.click();
+    const menu=page.locator('#mobile-more-menu');
+    await menu.locator('[data-tab="sprints"]').click();
+    await page.locator('#tab-sprints').waitFor();
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await more.getAttribute('aria-expanded'),'false');
+  }
+
+  await selectTab(page,'chat');
+  await workspace.waitFor();  // The mobile roster retains the global header.
+  await notification.waitFor();
+  for(const control of [workspace,notification,page.locator('#header-profile-btn')]){
+    const bounds=await control.boundingBox();
+    assert.ok(bounds.width>=48&&bounds.height>=48,'Global controls provide 48 px touch targets');
+  }
+  assert.equal(await page.locator('#tab-chat [data-action="open-notifications"]:visible').count(),0);
+  await selectTab(page,'profile');
+  await page.locator('#tab-profile').getByRole('button',{name:'Sozlamalar',exact:true}).click();
+  await page.locator('#tab-settings').waitFor();
+  await page.locator('#tab-settings [data-theme-val="sakura"]').waitFor();
+  assert.equal(await page.locator('#tab-profile [data-theme-val]').count(),0);
+  await page.locator('#tab-settings [data-action="settings-section"][data-section="account"]').click();
+  await page.locator('#tab-settings [data-step="devices"]').waitFor();
+  assert.equal(await page.locator('#tab-profile [data-step="devices"]').count(),0);
+  await selectTab(page,'board');
+  const avatar=page.locator('#header-profile-btn');
+  await avatar.click();
+  await page.locator('#profile-nav-menu').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await avatar.evaluate(e=>e===document.activeElement),true);
+}
+
+async function variantAProfileSave(page, context) {
+  let name='Aziza Karimova',bio='Sinov profili',attempts=0,nameWrites=0;
+  const user=()=>({id:'u1',name:'sinov',fullName:name,role:'USER',accountNumber:42});
+  const profile=()=>({...user(),owner:true,bio,visibility:{bio:'ALL'},statistics:{assigned:1,done:0}});
+  const accountPattern='**/api/users/me';
+  const profilePattern='**/api/profiles/me';
+  const account=route=>{
+    if(route.request().method()!=='PATCH')return route.fallback();
+    const body=route.request().postDataJSON();
+    assert.deepEqual(body,{fullName:'Aziza Soliyeva'});
+    name=body.fullName;nameWrites++;
+    return route.fulfill({json:wrapped(user())});
+  };
+  const social=route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:wrapped(profile())});
+    assert.equal(route.request().method(),'PATCH');
+    assert.deepEqual(route.request().postDataJSON(),{bio:'Yangilangan bio'});
+    if(++attempts===1)return route.fulfill({status:503,json:{success:false}});
+    bio='Yangilangan bio';
+    return route.fulfill({json:wrapped(profile())});
+  };
+  await context.route(accountPattern,account);
+  await context.route(profilePattern,social);
+  try {
+    await page.locator('#header-profile-btn').click();
+    await page.locator('#profile-nav-menu [data-action="edit-own-profile"]').click();
+    const panel = page.locator('#custom-modal-view');
+    await panel.getByLabel('To‘liq ism',{exact:true}).fill('Aziza Soliyeva');
+    await panel.getByLabel('Bio',{exact:true}).fill('Yangilangan bio');
+    await panel.getByRole('button',{name:'Saqlash',exact:true}).click();
+    await panel.getByText(/Ism saqlandi/).waitFor();
+    assert.equal(nameWrites,1);
+    await panel.getByRole('button',{name:'Saqlash',exact:true}).click();
+    await page.locator('#social-profile-container').getByText('Yangilangan bio',{exact:true}).waitFor();
+    assert.equal(nameWrites,1,'A successful name change is not replayed after a bio failure');
+  } finally {
+    await context.unroute(accountPattern,account);
+    await context.unroute(profilePattern,social);
+  }
+}
+
 async function isolatedThemes(page) {
   const themes=['light','dark','gold-ai','eclipse','lunar','pixel','sakura'];
   const chatPalettes=new Set(), profilePalettes=new Set();
-  const profiles=page.locator('#profile-container .theme-card');
+  const profiles=page.locator('#settings-container .theme-card');
   await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+05:00'));
-  await selectTab(page,'profile');
+  await selectTab(page,'settings');
   await profiles.first().waitFor();
   assert.deepEqual(await profiles.evaluateAll(cards=>cards.map(card=>card.dataset.themeVal)),themes);
 
@@ -371,9 +466,8 @@ async function notifications(page, context) {
 
 async function deepRegressions(page, context) {
   const pixel = page.locator('[data-theme-val="pixel"]');
-  await selectTab(page,'profile');
+  await selectTab(page,'settings');
   await pixel.waitFor();
-  await page.waitForFunction(() => document.getElementById('profile-container').getAttribute('aria-busy') === 'false');
   await pixel.focus();
   await page.keyboard.press('Enter');
   assert.ok(await pixel.evaluate(el=>el === document.activeElement),'Theme card retains keyboard focus');
@@ -421,7 +515,7 @@ async function deepRegressions(page, context) {
     const column=el.closest('.col');
     column.scrollIntoView({block:'nearest',inline:'start'});
     const a=column.querySelector('.composer-expand-btn').getBoundingClientRect();
-    const b=document.querySelector('#tab-board > .fab').getBoundingClientRect();
+    const b=document.querySelector('.board-page-actions [data-action="new-task"]').getBoundingClientRect();
     return {fit:el.clientWidth>=el.scrollWidth,overlap:a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y};
   });
   assert.deepEqual(layout,{fit:true,overlap:false},'Pixel complete column label fits and composer remains unobstructed');
@@ -523,11 +617,11 @@ async function warmStats(page, context) {
 
 try {
   const contexts = [testContext('android',320,568,{
-    isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
+    variantANavigation,isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
   })];
   if(webServer)contexts.push(
-    testContext('web',1440,900,{isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,notifications,deepRegressions}),
-    testContext('mini',390,780,{isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,contrast,deepRegressions})
+    testContext('web',1440,900,{variantANavigation,variantAProfileSave,isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,notifications,deepRegressions}),
+    testContext('mini',390,780,{variantANavigation,isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,contrast,deepRegressions})
   );
   const results = await Promise.allSettled(contexts);
   for(const result of results)if(result.status==='rejected'){

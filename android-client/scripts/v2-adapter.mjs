@@ -23,15 +23,7 @@ export function adaptIndex(s,handoff,qa){
     ['Telegram orqali<b',handoff?'Telegram orqali <b':'Telegram · brauzerda<b'],
     ['</svg>Telegram</a>',handoff?'</svg>Telegram orqali</a>':'</svg>Telegram · veb</a>']
   ]);
-  const nav=/<nav class="bottom-tab-bar"[^>]*>([\s\S]*?)<\/nav>/.exec(html);
-  if(!nav)throw Error('V2 bottom navigation missing');
-  const tabs=[...nav[1].matchAll(/<div class="tab-btn[^>]*data-tab="([^"]+)"[^>]*>[\s\S]*?<\/div>/g)];
-  const daily=['board','mytasks','chat','profile'],secondary=['stats','sprints','workspace','games','admin'];
-  const find=name=>{const tab=tabs.find(t=>t[1]===name);if(!tab)throw Error('Missing navigation '+name);return tab[0];};
-  const compact='<nav class="bottom-tab-bar v2-bottom-nav" aria-label="Mobil navigatsiya">'+daily.map(find).join('')+
-    '<button type="button" class="tab-btn" id="mobile-more-button" aria-haspopup="dialog" aria-controls="mobile-more-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>Ko‘proq</span></button></nav>';
-  const menu='<dialog id="mobile-more-menu" aria-labelledby="mobile-more-title"><header><h2 id="mobile-more-title">Ko‘proq</h2><button type="button" id="mobile-more-close" aria-label="Yopish">×</button></header><div class="v2-more-items">'+secondary.map(find).join('')+'</div></dialog>';
-  return html.replace(nav[0],compact+menu);
+  return html;
 }
 export function adaptAuth(s){
   return many(s,[
@@ -46,8 +38,6 @@ export function adaptApp(s,{qa=false}={}){
   s=many(s,[
     [/^const tg = [^\n]+;\nconst isTma = [^\n]+;/,'const tg = {};\nconst isTma = false;'],
     ['const API = location.origin;','const API = Mobile.origin;'],
-    ["window.switchTab = function (tabId) {","window.switchTab = function (tabId) {\n  closeMobileMore();"],
-    ["  currentTab = tabId;","  currentTab = tabId;\n  document.getElementById('mobile-more-button')?.classList.toggle('active',['stats','sprints','workspace','admin'].includes(tabId));"],
     [/function haptic\([\s\S]*?\n}/,'function haptic(type){Mobile.haptic(type)}'],
     [/const urlToken = [\s\S]*?\n}\n/,''],
     [/await fetch\(/g,'await Mobile.request('],
