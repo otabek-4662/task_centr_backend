@@ -1925,7 +1925,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 #sheet-overlay.active { opacity: 1; visibility: visible; }
 
-#toast {
+#toast, #error-toast {
   --toast-safe-bottom: max(var(--safe-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
   position: fixed;
   inset-inline-start: 50%;
@@ -1946,22 +1946,57 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   pointer-events: none;
   transition: opacity .25s;
 }
-#toast.visible { opacity: 1; }
+#toast.visible, #error-toast.visible { opacity: 1; }
+#error-toast {
+  z-index: 1003;
+  background: #982b3c;
+  color: #fff;
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+#toast.visible + #error-toast { bottom: calc(88px + var(--toast-safe-bottom)); }
 @media (max-width: 760px) {
-  #app-shell:not([hidden]) ~ #toast {
+  #app-shell:not([hidden]) ~ :is(#toast, #error-toast) {
     bottom: calc(var(--tabbar-h) + var(--toast-safe-bottom) + 12px);
   }
-  #app-shell[data-active-tab="board"]:not([hidden]) ~ #toast {
+  #app-shell[data-active-tab="board"]:not([hidden]) ~ :is(#toast, #error-toast) {
     bottom: calc(var(--tabbar-h) + var(--toast-safe-bottom) + 76px);
   }
-  #app-shell.muloqot-room-open ~ #toast {
+  #app-shell.muloqot-room-open ~ :is(#toast, #error-toast) {
     bottom: calc(80px + var(--toast-safe-bottom));
     bottom: calc(80px + var(--toast-safe-bottom) + max(0px, 100dvh - var(--chat-viewport-height, 100dvh)));
   }
+  #app-shell:not([hidden]) ~ #toast.visible + #error-toast {
+    bottom: calc(var(--tabbar-h) + var(--toast-safe-bottom) + 76px);
+  }
+  #app-shell[data-active-tab="board"]:not([hidden]) ~ #toast.visible + #error-toast {
+    bottom: calc(var(--tabbar-h) + var(--toast-safe-bottom) + 140px);
+  }
+  #app-shell.muloqot-room-open ~ #toast.visible + #error-toast {
+    bottom: calc(144px + var(--toast-safe-bottom));
+    bottom: calc(144px + var(--toast-safe-bottom) + max(0px, 100dvh - var(--chat-viewport-height, 100dvh)));
+  }
 }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(#toast, #error-toast) { transition: none; } }
 .notification-actions:not([hidden]) { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 #notifs-list-box { max-height: 360px; overflow-y: auto; }
+.notification-row {
+  width: 100%;
+  min-height: 48px;
+  color: var(--text-color);
+  text-align: start;
+  background: var(--sec-bg-color);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.notification-row[data-read="false"] { border-inline-start: 4px solid var(--link-color); }
+.notification-row:focus-visible { outline: 2px solid var(--link-color); outline-offset: -2px; }
+#btn-more-notifs { min-height: 48px; margin: 8px 0; }
+#profile-container [data-action="logout"] { color: var(--danger); }
+:root[data-theme="light"] #profile-container [data-action="logout"] { color: #a6293a; }
 
 #bottom-sheet {
   position: fixed;
@@ -3800,6 +3835,26 @@ input:checked + .toggle-slider:before {
   #tab-stats .header-actions .ws-switcher { grid-column: 1 / -1; }
   #stats-ws { max-width: none; min-height: 48px; }
   #tab-stats .header-actions button { min-width: 0; min-height: 48px; white-space: normal; }
+}
+@media (max-width: 480px) {
+  [data-theme="pixel"] #board-container .col-header { flex-wrap: wrap; }
+  [data-theme="pixel"] #board-container .ec-col-menu {
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--ink);
+    background: var(--lilac);
+    color: var(--ink);
+    border-radius: 1px;
+  }
+  [data-theme="pixel"] #board-container .col-header-actions { display: none; }
+  [data-theme="pixel"] #board-container .ec-menu-open .col-header-actions {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  [data-theme="pixel"] #tab-board > .fab {
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 74px);
+  }
 }
 @media (max-width: 369px) {
   [data-theme="pixel"] #board-container .col { flex-basis: min(calc(100vw - 30px), 340px); }

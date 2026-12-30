@@ -75,6 +75,14 @@ class OpenApiDocumentationTest {
         // 3. Paths tekshiruvi: operationId unikal bo'lishi va kamida 1 ta response bo'lishi
         JsonNode paths = root.path("paths");
         assertThat(paths.isObject()).isTrue();
+        var notificationParams = paths.path("/api/notifications").at("/get/parameters");
+        var unreadOnly = new ArrayList<JsonNode>();
+        notificationParams.forEach(parameter -> {
+            if (parameter.path("name").asText().equals("unreadOnly")) unreadOnly.add(parameter);
+        });
+        assertThat(unreadOnly).hasSize(1);
+        assertThat(unreadOnly.get(0).path("required").asBoolean()).isFalse();
+        assertThat(unreadOnly.get(0).at("/schema/type").asText()).isEqualTo("boolean");
         JsonNode directionPost = paths.path("/api/workspaces/{workspaceId}/directions").path("post");
         assertThat(directionPost.at("/requestBody/content/application~1json/schema/$ref").asText())
                 .isEqualTo("#/components/schemas/CreateDirectionRequest");

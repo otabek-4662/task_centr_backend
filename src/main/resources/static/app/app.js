@@ -287,20 +287,13 @@ function showToast(msg) {
 
 function showErrorNotification(msg) {
   haptic('notification', 'error');
-  let t = document.getElementById('error-toast');
-  if (!t) {
-    t = document.createElement('div');
-    t.id = 'error-toast';
-    t.style = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#ef4444;color:#fff;padding:11px 18px;border-radius:12px;font-size:13.5px;box-shadow:0 6px 20px rgba(239,68,68,0.35);z-index:99999;transition:opacity 0.3s,top 0.3s;opacity:0;pointer-events:none;max-width:90%;text-align:center;font-weight:600;line-height:1.4;white-space:pre-wrap;';
-    document.body.appendChild(t);
-  }
-  t.textContent = msg;
-  t.style.top = '18px';
-  t.style.opacity = '1';
+  const alert = document.getElementById('error-toast');
+  alert.textContent = msg;
+  alert.classList.add('visible');
   clearTimeout(errorTimer);
   errorTimer = setTimeout(() => {
-    t.style.opacity = '0';
-    t.style.top = '-50px';
+    alert.classList.remove('visible');
+    alert.textContent = '';
   }, 4000);
 }
 
@@ -2716,6 +2709,7 @@ const sheetTitle = document.getElementById('sheet-title');
 const sheetOverlay = document.getElementById('sheet-overlay');
 const appShell = document.getElementById('app-shell');
 let sheetOpener = null;
+let sheetBackPending = false;
 
 function syncSheetInteractivity() {
   const onEntry = !token || entry.style.display !== 'none';
@@ -2771,7 +2765,7 @@ function hideAllSheetViews() {
 }
 
 function pushSheetState() {
-  if (!window._tcSheetOpen) {
+  if (!sheetBackPending && !window._tcSheetOpen) {
     window._tcSheetOpen = true;
     try {
       history.pushState({ tcSheet: true }, '');
@@ -3055,20 +3049,25 @@ window.closeSheet = function (fromPopState = false) {
   if (window._tcSheetOpen && !fromPopState) {
     window._tcSheetOpen = false;
     try {
-      if (history.state && history.state.tcSheet) {
+      if (history.state?.tcSheet && !sheetBackPending) {
+        sheetBackPending = true;
         history.back();
       }
-    } catch (e) {}
+    } catch {
+      sheetBackPending = false;
+    }
   } else {
     window._tcSheetOpen = false;
   }
 };
 
 window.addEventListener('popstate', () => {
-  const sheet = document.getElementById('bottom-sheet');
-  if (sheet && sheet.classList.contains('active')) {
-    closeSheet(true);
+  if (sheetBackPending) {
+    sheetBackPending = false;
+    if (sheetDialog.classList.contains('active')) pushSheetState();
+    return;
   }
+  if (sheetDialog.classList.contains('active')) closeSheet(true);
 });
 
 let savingTask = false;
@@ -5678,7 +5677,13 @@ function redrawProfilePreferences(){
   if(currentTab!=='profile')return;
   const state=activeProfileState();
   captureProfileDraft(state);
+  const container = document.getElementById('profile-container');
+  const focused = document.activeElement;
+  const preference = container?.contains(focused) && focused.dataset.themeVal;
   renderProfileView(state);
+  if (preference) {
+    container.querySelector('[data-theme-val="' + CSS.escape(preference) + '"]')?.focus({preventScroll: true});
+  }
 }
 window.renderProfileTab = async function () {
   const state=activeProfileState();
@@ -5882,7 +5887,7 @@ function renderProfileView(state) {
         <button type="button" class="btn-chip-action" data-action="clear-local-cache"${state.mutation?' disabled':''} style="height:38px;justify-content:flex-start;padding:0 14px;">
           🧹 Lokal keshni tozalash va qayta yuklash
         </button>
-        <button type="button" class="btn-chip-action" data-action="logout" style="height:38px;justify-content:flex-start;padding:0 14px;color:var(--danger);border-color:rgba(239,68,68,0.3);">
+        <button type="button" class="btn-chip-action" data-action="logout" style="height:38px;justify-content:flex-start;padding:0 14px;border-color:rgba(239,68,68,0.3);">
           🚪 Chiqish (Tizimdan chiqish)
         </button>
       </div>
@@ -6085,88 +6090,162 @@ window.openWorkspaceModal = function () {
   });
 };
 
+let notificationBadgeRequest = 0;
+
+async function getUnreadNotificationCount() {
+  const response = await api('/api/notifications?unreadOnly=true&size=1', {silent: true});
+  const count = response?.data?.totalElements;
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid unread count');
+  return count;
+}
+
 async function refreshNotificationsBadge() {
+  const epoch = sessionEpoch;
+  const request = ++notificationBadgeRequest;
   try {
-    const res = await api('/api/notifications?size=30');
-    const items = res?.data?.content || res?.data || [];
-    const unread = items.filter(n => !n.read).length;
+    const unread = await getUnreadNotificationCount();
+    if (epoch !== sessionEpoch || request !== notificationBadgeRequest) return;
     for (const badge of document.querySelectorAll('#notif-badge,#chat-notif-badge')) {
       badge.style.display = unread > 0 ? 'grid' : 'none';
       badge.textContent = unread > 99 ? '99+' : unread;
     }
-  } catch (e) {}
+  } catch {}
 }
 
-window.openNotificationsModal = async function () {
-  openCustomModal("Bildirishnomalar", async (body) => {
+window.openNotificationsModal = function () {
+  openCustomModal("Bildirishnomalar", body => {
     const revision = sheetRevision;
-    const current = () => revision === sheetRevision && !sheetDialog.hasAttribute('inert');
-    body.innerHTML = '<div class="hint">Yuklanmoqda...</div>';
-    try {
-      const res = await api('/api/notifications?size=30');
-      if (!current()) return;
-      const items = res?.data?.content || res?.data || [];
-      body.innerHTML = `
-        <div class="notification-actions" hidden>
-          <button type="button" class="btn-chip-action" id="btn-read-all-notifs">✓ Barchasini o'qilgan qilish</button>
-        </div>
-        <div id="notifs-list-box"></div>
-      `;
-      const readAll = body.querySelector('#btn-read-all-notifs');
-      readAll.parentElement.hidden = !items.some(n => !n.read);
-      readAll.onclick = async () => {
-        if (!current() || readAll.disabled) return;
-        const restoreFocus = document.activeElement === readAll;
-        readAll.disabled = true;
-        try {
-          await api('/api/notifications/read-all', {method: 'PUT'});
-          if (!current()) return;
-          void refreshNotificationsBadge();
-          openNotificationsModal();
-        } catch {
-          if (current()) {
-            readAll.disabled = false;
-            if (restoreFocus && document.activeElement === document.body) readAll.focus();
+    const epoch = sessionEpoch;
+    const current = () => epoch === sessionEpoch && revision === sheetRevision && !sheetDialog.hasAttribute('inert');
+    body.innerHTML = `
+      <div class="notification-actions" hidden>
+        <button type="button" class="btn-chip-action" id="btn-read-all-notifs">Barchasini o‘qilgan qilish</button>
+      </div>
+      <div id="notifs-list-box"></div>
+      <button type="button" class="btn-chip-action" id="btn-more-notifs" hidden>Yana yuklash</button>
+      <div class="hint" role="status" id="notifs-status"></div>
+    `;
+    const readAll = body.querySelector('#btn-read-all-notifs');
+    const list = body.querySelector('#notifs-list-box');
+    const more = body.querySelector('#btn-more-notifs');
+    const status = body.querySelector('#notifs-status');
+    const rendered = new Set();
+    let nextPage = 0;
+    let unreadLoaded = false;
+    let countRevision = 0;
+
+    async function updateReadAll() {
+      const request = ++countRevision;
+      try {
+        const unread = await getUnreadNotificationCount();
+        if (current() && request === countRevision) readAll.parentElement.hidden = unread === 0;
+      } catch {
+        if (current() && request === countRevision) readAll.parentElement.hidden = !unreadLoaded;
+      }
+    }
+
+    function renderNotification(notification) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'checklist-item notification-row';
+      row.dataset.read = String(Boolean(notification.read));
+      const title = document.createElement('strong');
+      title.textContent = notification.title || 'Xabar';
+      const message = document.createElement('span');
+      message.className = 'hint';
+      message.textContent = notification.message || '';
+      row.append(title, message);
+      row.onclick = async () => {
+        if (!current() || row.disabled || readAll.disabled) return;
+        if (row.dataset.read !== 'true') {
+          row.disabled = true;
+          try {
+            await api('/api/notifications/' + encodeURIComponent(notification.id) + '/read', {method: 'PUT'});
+            if (!current()) return;
+            row.dataset.read = 'true';
+            unreadLoaded = Boolean(list.querySelector('[data-read="false"]'));
+            void updateReadAll();
+            void refreshNotificationsBadge();
+          } catch {
+            row.disabled = false;
+            if (current()) row.focus();
+            return;
+          } finally {
+            row.disabled = false;
           }
         }
+        if (!current()) return;
+        if (notification.referenceId && tasksData.some(task => task.id === notification.referenceId)) {
+          openSheet('view', notification.referenceId);
+        } else {
+          row.focus();
+        }
       };
-      const listBox = body.querySelector('#notifs-list-box');
-      if (!items.length) {
-        listBox.innerHTML = '<div class="empty-placeholder">Bildirishnomalar yo\'q</div>';
-        return;
-      }
-      items.forEach(n => {
-        const row = document.createElement('div');
-        row.className = 'checklist-item';
-        row.style.opacity = n.read ? '0.65' : '1';
-        row.innerHTML = `
-          <div style="flex:1;">
-            <strong class="n-title"></strong>
-            <div class="hint n-msg"></div>
-          </div>
-        `;
-        row.querySelector('.n-title').textContent = n.title || 'Xabar';
-        row.querySelector('.n-msg').textContent = n.message || '';
-        row.onclick = async () => {
-          if (!n.read) {
-            try { await api(`/api/notifications/${n.id}/read`, {method: 'PUT'}); }
-            catch { return; }
-            if (!current()) return;
-            void refreshNotificationsBadge();
-          }
-          if (n.referenceId && tasksData.some(t => t.id === n.referenceId)) {
-            openSheet('view', n.referenceId);
-          } else if (!n.read) {
-            n.read = true;
-            row.style.opacity = '0.65';
-            readAll.parentElement.hidden = items.every(item => item.read);
-          }
-        };
-        listBox.appendChild(row);
-      });
-    } catch {
-      if (current()) body.innerHTML = '<div class="hint">Xatolik yuz berdi</div>';
+      list.append(row);
     }
+
+    async function loadPage() {
+      if (!current() || more.disabled || readAll.disabled) return;
+      const restoreFocus = document.activeElement === more;
+      more.disabled = true;
+      status.textContent = 'Yuklanmoqda…';
+      try {
+        const response = await api('/api/notifications?size=30&page=' + nextPage, {silent: true});
+        if (!current()) return;
+        const data = response?.data;
+        const items = Array.isArray(data?.content) ? data.content : Array.isArray(data) ? data : [];
+        const newRowsStart = list.children.length;
+        for (const item of items) {
+          if (!item.id || rendered.has(item.id)) continue;
+          rendered.add(item.id);
+          renderNotification(item);
+        }
+        if (!rendered.size) list.innerHTML = '<div class="empty-placeholder">Bildirishnomalar yo‘q</div>';
+        unreadLoaded = Boolean(list.querySelector('[data-read="false"]'));
+        if (unreadLoaded) readAll.parentElement.hidden = false;
+        nextPage++;
+        more.hidden = nextPage >= (data?.totalPages ?? 1);
+        more.textContent = 'Yana yuklash';
+        status.textContent = '';
+        more.disabled = false;
+        if (restoreFocus) (list.children[newRowsStart] || (!more.hidden ? more : sheetTitle)).focus();
+      } catch {
+        if (!current()) return;
+        status.textContent = 'Bildirishnomalar yuklanmadi.';
+        more.hidden = false;
+        more.textContent = 'Qayta urinish';
+        more.disabled = false;
+        if (restoreFocus) more.focus();
+      } finally {
+        more.disabled = false;
+      }
+    }
+
+    more.onclick = loadPage;
+    readAll.onclick = async () => {
+      if (!current() || readAll.disabled || more.disabled) return;
+      const restoreFocus = document.activeElement === readAll;
+      readAll.disabled = true;
+      try {
+        await api('/api/notifications/read-all', {method: 'PUT'});
+        if (!current()) return;
+        ++countRevision;
+        for (const row of list.querySelectorAll('.notification-row')) row.dataset.read = 'true';
+        unreadLoaded = false;
+        readAll.parentElement.hidden = true;
+        if (restoreFocus) sheetTitle.focus();
+        void refreshNotificationsBadge();
+      } catch {
+        if (current() && restoreFocus) {
+          readAll.disabled = false;
+          readAll.focus();
+        }
+      } finally {
+        readAll.disabled = false;
+      }
+    };
+    void loadPage();
+    void updateReadAll();
   });
 };
 

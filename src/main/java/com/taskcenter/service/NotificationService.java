@@ -36,6 +36,11 @@ public class NotificationService {
         return notificationRepository.findByUserId(currentUser.getId(), pageable).map(this::toDto);
     }
 
+    @Transactional(readOnly = true)
+    public Page<NotificationDto> getUnreadNotifications(User currentUser, Pageable pageable) {
+        return notificationRepository.findByUserIdAndReadFalse(currentUser.getId(), pageable).map(this::toDto);
+    }
+
     @Transactional
     public void markAsRead(String id, User currentUser) {
         Notification notification = notificationRepository.findById(id).orElseThrow();
