@@ -1,6 +1,6 @@
 // Read-only end-to-end browser fixture for embedded /app/. All API and STOMP
 // traffic is handled in memory; no production network, credentials or writes.
-// PLAYWRIGHT_MODULE=/abs/path/playwright/index.mjs SORTABLE_JS=/abs/path/Sortable.min.js CHROME=/path/to/chrome node scripts/test-sakura-season.mjs
+// WEB_STATIC=../src/main/resources/static CHROME=/path/to/chrome node tests/v2-fixtures/sakura.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -134,7 +134,7 @@ try {
    await page.locator('#home-view').waitFor();
    assert.equal(await page.locator('#home-view .sakura-tree').count(),0);
    await f.login(); await f.ready();
-   await page.evaluate(()=>setTheme('dark'));
+   await page.evaluate(()=>setTheme('sakura'));
    await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();
    const tree=page.locator('#sakura-tree');
    await tree.waitFor();
@@ -158,13 +158,14 @@ try {
   }finally{await f.context.close();}
  });
 
- await check('Sakura season boundaries, reduced motion and lazy loading',async()=>{
+ await check('Sakura opt-in, seasonal snow, reduced motion and lazy loading',async()=>{
   const f=await setup(true,'high');const {page}=f;
   const requested=[];page.on('request',r=>{if(r.url().includes('/app/sakura/scene.js'))requested.push(r.url());});
   try{
     await f.login();await f.ready();await page.evaluate(()=>setTheme('dark'));
     assert.equal(await page.locator('#sakura-tree').isVisible(),false);
     assert.equal(requested.length,0);
+    await page.evaluate(()=>setTheme('sakura'));
     await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();
     await page.locator('#sakura-tree').waitFor();
     assert.equal(requested.length,0);
@@ -179,19 +180,22 @@ try {
     if(process.env.SAKURA_ARTIFACTS){await page.waitForTimeout(1300);await page.screenshot({path:process.env.SAKURA_ARTIFACTS+'/sakura-board.png',timeout:30000,animations:'disabled'});}
     await page.locator('#sakura-tree').click();await page.locator('#sakura-summary').waitFor();
     if(process.env.SAKURA_ARTIFACTS){await page.waitForTimeout(500);await page.screenshot({path:process.env.SAKURA_ARTIFACTS+'/sakura-summary.png',timeout:30000,animations:'disabled'});}
-    await page.evaluate(()=>closeSheet());await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>closeSheet());await page.emulateMedia({reducedMotion:'no-preference'});
     await page.clock.setFixedTime(new Date('2027-01-08T00:00:00+05:00'));
-    await page.evaluate(()=>{switchTab('board');});
+    await page.evaluate(()=>handleRealTimeEvent({type:'NEW_NOTIFICATION',data:{id:'demo-after-season',read:false,type:'MENTION'}},'destination:/user/queue/notifications\n\n'));
+    assert.equal(await page.locator('#sakura-tree').isVisible(),true);
+    assert.equal(await page.locator('#sakura-tree').evaluate(e=>e.classList.contains('sakura-notice')),false);
+    await page.evaluate(()=>setTheme('dark'));
     assert.equal(await page.locator('#sakura-tree').isVisible(),false);
     assert.equal(await page.locator('.hero-3d-scene').isVisible(),true);
     assert.deepEqual(f.errors,[]);
   }finally{await f.context.close();}
  });
- await check('Sakura Android low RAM uses static tree even when animation preferred',async()=>{
+ if(apk)await check('Sakura Android low RAM uses static tree even when animation preferred',async()=>{
   const f=await setup(true,'low');const {page}=f;const requested=[];
   page.on('request',r=>{if(r.url().includes('/app/sakura/scene.js'))requested.push(r.url());});
   try{
-   await f.login();await f.ready();await page.evaluate(()=>setTheme('dark'));
+   await f.login();await f.ready();await page.evaluate(()=>setTheme('sakura'));
    await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();await page.locator('#sakura-tree').waitFor();
    await page.emulateMedia({reducedMotion:'no-preference'});
    assert.equal(await page.evaluate(()=>Mobile.lite),true);
@@ -204,7 +208,7 @@ try {
  await check('Sakura no archived or foreign data and unknown workspace stats',async()=>{
   const f=await setup(true);const {page}=f;
   try{
-   await f.login();await f.ready();await page.evaluate(()=>setTheme('dark'));
+   await f.login();await f.ready();await page.evaluate(()=>setTheme('sakura'));
    await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();await page.locator('#sakura-tree').click();
    assert.equal(await page.locator('#sakura-mine-total').innerText(),'2');
    await page.evaluate(()=>{closeSheet();boardSnapshot=null;updateSakuraProgress();});await page.locator('#sakura-tree').click();

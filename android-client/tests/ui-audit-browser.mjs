@@ -65,7 +65,7 @@ async function fixture(ctx, origin, mode) {
    if(p==='/api/workspaces')return r.fulfill({json:wrapped({content:[{id:'w1',title:'Jamoa',role:'OWNER'}],totalPages:1})});
    if(p==='/api/workspaces/w1/columns')return r.fulfill({json:wrapped([{id:'w1-todo',title:'Rejada',tasks:[mine]},{id:'w1-done',title:'Bajarildi',isDone:true,tasks:[]}])});
    if(p==='/api/workspaces/w1/members')return r.fulfill({json:wrapped([{id:'u1',name:'sinov',fullName:'Aziza Karimova'}])});
-   if(p==='/api/profiles/me')return r.fulfill({json:wrapped({id:'u1',name:'sinov',fullName:'Aziza Karimova',bio:'Sinov profili',visibility:{},statistics:{assigned:1,done:0}})});
+   if(p==='/api/profiles/me')return r.fulfill({json:wrapped({id:'u1',name:'sinov',fullName:'Aziza Karimova',owner:true,bio:'Sinov profili',visibility:{},statistics:{assigned:1,done:0}})});
    if(p==='/api/chat/conversations/unified')return r.fulfill({json:wrapped({items:[{kind:'PUBLIC',key:'global',title:'Umumiy xona',unread:1,pinned:false,archived:false,notificationMode:'ALL'}],hasMore:false})});
    if(p==='/api/chat/public')return r.fulfill({json:wrapped({content:[{id:'audit-msg',content:'Audit sinov xabari',senderName:'Sardor',senderId:'u2'}],totalPages:1})});
    if(p.startsWith('/api/auth/browser/')||p.endsWith('/mini-app')||p.endsWith('/reports/summary')||p.endsWith('/sprints/velocity')||p.endsWith('/activities'))return r.fallback();
@@ -209,16 +209,59 @@ async function contrast(page, _context, screenshot) {
   await selectTab(page, 'chat');
   const row = page.locator('[data-chat-kind=PUBLIC] .chat-select-user');
   if (!await page.locator('#tab-chat.chat-open').count()) await row.click();
+  for (const action of ['search-chat','chat-room-details']) {
+    failures.push(await reaches(page.locator('.icon-btn[data-action="'+action+'"]'),3,'pixel '+action));
+  }
+  await screenshot('pixel-chat');
+  await setTheme(page,'sakura');
   for (const tone of ['dark','light']) {
     await page.evaluate(tone => {
       if (document.querySelector('#tab-chat').dataset.chatTone !== tone) window.toggleChatTone();
     }, tone);
     for (const action of ['search-chat','chat-room-details']) {
-      failures.push(await reaches(page.locator('.icon-btn[data-action="'+action+'"]'),3,tone+' pixel '+action));
+      failures.push(await reaches(page.locator('.icon-btn[data-action="'+action+'"]'),3,tone+' Sakura '+action));
     }
   }
-  await screenshot('pixel-chat');
   assert.deepEqual(failures.filter(Boolean),[], 'Text and icons meet contrast thresholds');
+}
+async function isolatedThemes(page) {
+  const themes=['light','dark','gold-ai','eclipse','lunar','pixel','sakura'];
+  const chatPalettes=new Set(), profilePalettes=new Set();
+  const profiles=page.locator('#profile-container .theme-card');
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+05:00'));
+  await selectTab(page,'profile');
+  await profiles.first().waitFor();
+  assert.deepEqual(await profiles.evaluateAll(cards=>cards.map(card=>card.dataset.themeVal)),themes);
+
+  for(const theme of themes){
+    const isSakura=theme==='sakura';
+    await setTheme(page,theme);
+    await selectTab(page,'profile');
+    const profileLabel=page.locator('#social-profile-container .sp-banner-label');
+    await profileLabel.waitFor({state:'attached'});
+    assert.equal(await profileLabel.isVisible(),isSakura,theme+' profile banner');
+    profilePalettes.add(await profileLabel.evaluate(node=>getComputedStyle(node.parentElement).backgroundImage));
+    await selectTab(page,'board');
+    const tree=page.locator('#sakura-tree');
+    const dock=page.locator('.sakura-mini');
+    if(isSakura) assert.ok(await tree.isVisible()||await dock.isVisible());
+    else assert.equal(await tree.isVisible()||await dock.isVisible(),false,theme+' shows Sakura artwork');
+
+    await selectTab(page,'chat');
+    assert.equal(await page.locator('#tab-chat').getByText('Sakura Dusk',{exact:true}).isVisible(),isSakura);
+    assert.equal(await page.locator('[data-action="chat-theme"]').isVisible(),isSakura);
+    chatPalettes.add(await page.locator('#tab-chat').evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.backgroundColor,style.getPropertyValue('--chat-accent').trim()].join(':');
+    }));
+  }
+  assert.equal(chatPalettes.size,themes.length,'Each theme gives Muloqot its own palette');
+  assert.equal(profilePalettes.size,themes.length,'Each theme gives the profile its own banner');
+  await setTheme(page,'light');
+  await page.reload();
+  await page.locator('.list[data-col="w1-todo"] .card').waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  assert.equal(await page.locator('#sakura-tree').isVisible(),false);
 }
 async function statsReflow(page, _context, screenshot) {
   await setTheme(page,'eclipse');
@@ -480,11 +523,11 @@ async function warmStats(page, context) {
 
 try {
   const contexts = [testContext('android',320,568,{
-    fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
+    isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
   })];
   if(webServer)contexts.push(
-    testContext('web',1440,900,{fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,notifications,deepRegressions}),
-    testContext('mini',390,780,{fastReturnAndRetry,warmStats,focusCycle,contrast,deepRegressions})
+    testContext('web',1440,900,{isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,notifications,deepRegressions}),
+    testContext('mini',390,780,{isolatedThemes,fastReturnAndRetry,warmStats,focusCycle,contrast,deepRegressions})
   );
   const results = await Promise.allSettled(contexts);
   for(const result of results)if(result.status==='rejected'){
