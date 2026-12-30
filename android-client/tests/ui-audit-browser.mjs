@@ -107,7 +107,7 @@ async function testContext(mode, width, height, checks) {
     for (const [name, check] of Object.entries(checks)) {
       try {
         await login();
-        await check(page, context, screenshot);
+        await check(page, context, screenshot, base);
         console.log('PASS', mode, width, name);
       } catch (error) {
         process.exitCode=1;
@@ -392,13 +392,99 @@ async function deepRegressions(page, context) {
   assert.ok(a.y>=b.y+b.height,'Chat error avoids the focused search control');
 }
 
+async function fastReturnAndRetry(page, context, _screenshot, base) {
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const workspaces = '**/api/workspaces?*';
+  const columns = '**/api/workspaces/w1/columns';
+  const config = '**/api/v1/config/public';
+  let releaseConfig;
+  const configPending = new Promise(resolve => { releaseConfig = resolve; });
+  let failList = true, failBoard = true;
+  const readWorkspaces = async route => {
+    await waiting;
+    if (failList) return route.abort();
+    return route.fallback();
+  };
+  const readColumns = route => failBoard ? route.abort() : route.fallback();
+  const readConfig = async route => { await configPending; await route.fallback(); };
+  await context.route(workspaces, readWorkspaces);
+  await context.route(columns, readColumns);
+  await context.route(config, readConfig);
+  try {
+    const start = performance.now();
+    await page.goto(base);
+    await page.locator('#loader').waitFor({state:'hidden',timeout:1600});
+    await page.getByText('Ish maydonlari yuklanmoqda…',{exact:true}).waitFor();
+    console.log('WORKSPACE-SHELL', page.viewportSize().width, Math.round(performance.now()-start), 'ms, workspace request held');
+    release();
+    await page.getByText('Ish maydonlari yuklanmadi.',{exact:true}).waitFor();
+    const retry = page.locator('#workspace-load-retry');
+    failList = false;
+    await retry.click();
+    await page.getByText('Doska yuklanmadi.',{exact:true}).waitFor();
+    failBoard = false;
+    await retry.click();
+    await page.locator('.list[data-col="w1-todo"] .card').waitFor();
+    assert.equal(await retry.isVisible(),false);
+  } finally {
+    release();
+    releaseConfig();
+    await context.unroute(workspaces,readWorkspaces);
+    await context.unroute(columns,readColumns);
+    await context.unroute(config,readConfig);
+  }
+}
+
+async function warmStats(page, context) {
+  await selectTab(page,'stats');
+  const total = page.locator('.stats-grid [data-count="7"]');
+  await total.waitFor();
+  await page.getByText('1-sprint',{exact:true}).waitFor();
+  await selectTab(page,'board');
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const stats = '**/api/workspaces/w1/reports/summary';
+  let fail = true, denied = false;
+  const readSummary = async route => {
+    await waiting;
+    if (denied) return route.fulfill({status:403,json:{success:false}});
+    if (fail) return route.abort();
+    return route.fallback();
+  };
+  await context.route(stats, readSummary);
+  try {
+    await selectTab(page,'stats');
+    await total.waitFor({timeout:1200});
+    release();
+    const retry = page.locator('#stats-container').getByRole('button',{name:'Qayta urinish'});
+    await retry.waitFor();
+    assert.equal(await total.isVisible(),true);
+    fail = false;
+    await retry.click();
+    await retry.waitFor({state:'hidden'});
+    assert.equal(await total.isVisible(),true);
+    await page.getByText('Statistika yangilanmoqda…',{exact:true}).waitFor({state:'hidden'});
+    await selectTab(page,'board');
+    denied = true;
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/reports/summary') && response.status()===403),
+      selectTab(page,'stats')
+    ]);
+    await total.waitFor({state:'hidden'});
+  } finally {
+    release();
+    await context.unroute(stats,readSummary);
+  }
+}
+
 try {
   const contexts = [testContext('android',320,568,{
-    focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
+    fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,deletedOpener,contrast,statsReflow,touchTargets,toastPosition,notifications,deepRegressions
   })];
   if(webServer)contexts.push(
-    testContext('web',1440,900,{focusCycle,nestedAndBack,notifications,deepRegressions}),
-    testContext('mini',390,780,{focusCycle,contrast,deepRegressions})
+    testContext('web',1440,900,{fastReturnAndRetry,warmStats,focusCycle,nestedAndBack,notifications,deepRegressions}),
+    testContext('mini',390,780,{fastReturnAndRetry,warmStats,focusCycle,contrast,deepRegressions})
   );
   const results = await Promise.allSettled(contexts);
   for(const result of results)if(result.status==='rejected'){

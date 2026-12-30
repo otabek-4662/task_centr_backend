@@ -4198,3 +4198,13 @@ input:checked + .toggle-slider:before {
 [data-sakura-season="on"] .sakura-original-label{display:none}
 
 .sakura-mini{position:relative;overflow:hidden}
+.board-load-status:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 4px 16px;
+  color: var(--text-color);
+}
+.board-load-status > button { min-height: 48px; }
