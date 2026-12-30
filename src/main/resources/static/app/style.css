@@ -1875,6 +1875,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .bottom-tab-bar::-webkit-scrollbar { display: none; }
 .tab-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-family: inherit;
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -3332,11 +3337,15 @@ input:checked + .toggle-slider:before {
   box-shadow: var(--shadow-gold);
 }
 .header-profile-pill {
+  appearance: none;
+  background: var(--sec-bg-color);
+  border: 1px solid var(--line);
+  color: var(--btn-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   transition: transform 0.15s;
 }
 .header-profile-pill:hover {
