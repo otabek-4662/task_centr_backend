@@ -66,6 +66,33 @@ class BackendOtherNPlusOneTest {
     AdminServiceImpl admin() {
         return new AdminServiceImpl(users,workspaces,members,tasks,attachments,null,null,null,activities);
     }
+    @Test
+    void unreadNotificationCountIncludesItemsBeyondTheNewestPageWithoutCountingOtherUsers() {
+        User owner = user("notification-owner", 481L, false);
+        User other = user("notification-other", 482L, false);
+        var startTime = java.time.LocalDateTime.of(2026, 12, 1, 0, 0);
+        em.persist(Notification.builder().userId(owner.getId()).title("Earlier unread")
+                .message("Check the board").type("TEST").createdAt(startTime).build());
+        em.persist(Notification.builder().userId(other.getId()).title("Another user's unread")
+                .message("Private notice").type("TEST").createdAt(startTime).build());
+        for (int i = 1; i <= 30; i++) {
+            em.persist(Notification.builder().userId(owner.getId()).title("Read " + i)
+                    .message("Read").type("TEST").read(true).createdAt(startTime.plusMinutes(i)).build());
+        }
+        em.flush();
+        var service = new NotificationService(notifications, users, mock(WebSocketNotifier.class), em);
+        Sort newestFirst = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        var newest = service.getUserNotifications(owner, PageRequest.of(0, 30, newestFirst));
+        assertThat(newest.getContent()).allMatch(com.taskcenter.dto.NotificationDto::isRead);
+        assertThat(newest.getTotalPages()).isEqualTo(2);
+        assertThat(service.getUserNotifications(owner, PageRequest.of(1, 30, newestFirst)).getContent())
+                .extracting(com.taskcenter.dto.NotificationDto::getTitle).containsExactly("Earlier unread");
+        var unread = service.getUnreadNotifications(owner, PageRequest.of(0, 1, newestFirst));
+        assertThat(unread.getTotalElements()).isEqualTo(1);
+        assertThat(unread.getContent()).extracting(com.taskcenter.dto.NotificationDto::getTitle)
+                .containsExactly("Earlier unread");
+    }
+
     @Test void adminPagesStayBoundedAndPreserveZeroOwnerAndTaskCounts() {
         for (int i=0;i<55;i++) {
             User u = user("adminfixture"+i,10000+i,false);

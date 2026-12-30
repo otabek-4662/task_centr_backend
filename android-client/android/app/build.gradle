@@ -1,0 +1,74 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "uz.choylashamiz.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "uz.choylashamiz.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 12
+        versionName "2.0.0-rc.3"
+        manifestPlaceholders = [choyScheme: "choylashamiz", choyAppHost: "task-centr-backend.onrender.com", choyAppLinkVerify: "true"]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    def signingNames = ['CHOY_KEYSTORE', 'CHOY_STORE_PASSWORD', 'CHOY_KEY_ALIAS', 'CHOY_KEY_PASSWORD']
+    def signingValues = signingNames.collectEntries { [(it): System.getenv(it)] }
+    def signedRelease = signingValues.values().every { it }
+    if (signingValues.values().any { it } && !signedRelease) {
+        throw new GradleException('Release signing requires all four CHOY signing variables.')
+    }
+    signingConfigs {
+        if (signedRelease) {
+            ownerRelease {
+                storeFile file(signingValues.CHOY_KEYSTORE)
+                storePassword signingValues.CHOY_STORE_PASSWORD
+                keyAlias signingValues.CHOY_KEY_ALIAS
+                keyPassword signingValues.CHOY_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // Optional side-by-side QA install never replaces existing user data.
+            if (project.hasProperty('choyQaSideBySide')) {
+                applicationIdSuffix ".qa"
+                versionNameSuffix "-qa"
+                resValue "string", "app_name", "CHOYLASHAMIZ QA"
+                manifestPlaceholders = [choyScheme: "choylashamiz-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
+            }
+        }
+        release {
+            if (signedRelease) signingConfig signingConfigs.ownerRelease
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    testImplementation "org.json:json:20240303"
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

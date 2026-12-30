@@ -1,0 +1,168 @@
+{
+  "backendRevision": "1a21e17cbfd18dee6046e1ead142af546cac4e2f",
+  "embeddedWebRevision": "dd5c2641d18eaaa92296e392598df7fa68330839",
+  "savedOpenApiSha256": "56dfd487e352955da4bb714ee987e64ce22760cc9eb403ff06331fdce2837a95",
+  "evidence": "Local saved OpenAPI plus pinned source supplementation for two handoff mappings and hidden legacy velocity. Not a generated OpenAPI export or a live endpoint test.",
+  "operations": {
+    "/api/v2/auth/telegram/authorize": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/v2/auth/telegram/android/exchange": {
+      "methods": [
+        "post"
+      ],
+      "evidence": "controller"
+    },
+    "/api/v2/auth/telegram/select-login": {
+      "methods": [
+        "post"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/auth/refresh": {
+      "methods": [
+        "post"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/auth/logout": {
+      "methods": [
+        "post"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/tasks/{taskId}/attachments": {
+      "methods": [
+        "get",
+        "post"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/attachments/{attachmentId}/download": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/attachments/{attachmentId}": {
+      "methods": [
+        "delete"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/workspaces/{workspaceId}/reports/summary": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/workspaces/{workspaceId}/columns": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/workspaces/{workspaceId}/sprints/velocity": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "controller"
+    },
+    "/api/workspaces/{workspaceId}/activities": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/workspaces/{workspaceId}/export/daily-report.pdf": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    },
+    "/api/workspaces/{workspaceId}/export/csv": {
+      "methods": [
+        "get"
+      ],
+      "evidence": "saved-openapi"
+    }
+  },
+  "pinnedOperationsMissingFromSavedOpenApi": [],
+  "fields": {
+    "TokenRefreshResponse": [
+      "accessToken",
+      "refreshToken"
+    ],
+    "AuthResponse": [
+      "token",
+      "refreshToken",
+      "user"
+    ],
+    "AttachmentDto": [
+      "id",
+      "taskId",
+      "uploaderId",
+      "uploaderName",
+      "fileName",
+      "fileType",
+      "fileSize",
+      "downloadUrl",
+      "createdAt"
+    ],
+    "WorkspaceReportDto": [
+      "totalTasks",
+      "todoTasks",
+      "inProgressTasks",
+      "doneTasks",
+      "completionPercentage",
+      "workload"
+    ],
+    "BrowserChoice": [
+      "flowId",
+      "accounts"
+    ],
+    "Account": [
+      "id",
+      "name",
+      "accountNumber"
+    ],
+    "TaskActivityDto": [
+      "id",
+      "taskId",
+      "userId",
+      "userName",
+      "userFullName",
+      "actionType",
+      "fieldName",
+      "oldValue",
+      "newValue",
+      "createdAt"
+    ]
+  },
+  "telegram": {
+    "challengeQuery": "android_challenge",
+    "challengeRequired": false,
+    "exchangeBodyRequired": [
+      "code",
+      "verifier"
+    ],
+    "encodingPattern": "[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]",
+    "response": "ApiResponseBrowserChoice",
+    "selectionCookie": "__Secure-tg_choice",
+    "callback": "choylashamiz://telegram?code=",
+    "codeLifetimeSeconds": 60,
+    "choiceCookieLifetimeSeconds": 300,
+    "exchangeSuccess": 200,
+    "invalidExchange": 401
+  },
+  "attachment": {
+    "multipartField": "file",
+    "maxFileBytes": 10485760,
+    "uploadSuccess": 201,
+    "downloadBinary": true,
+    "downloadRequiresBearerAuth": true
+  }
+}

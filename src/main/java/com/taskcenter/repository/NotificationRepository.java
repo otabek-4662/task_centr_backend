@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 public interface NotificationRepository extends JpaRepository<Notification, String> {
     org.springframework.data.domain.Page<Notification> findByUserId(String userId, org.springframework.data.domain.Pageable pageable);
 
+    org.springframework.data.domain.Page<Notification> findByUserIdAndReadFalse(String userId, org.springframework.data.domain.Pageable pageable);
+
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Notification n SET n.read = true WHERE n.userId = :userId AND n.read = false")
     int markAllAsReadByUserId(@Param("userId") String userId);

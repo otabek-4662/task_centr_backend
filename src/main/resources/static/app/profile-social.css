@@ -27,7 +27,9 @@
 .sp-button:hover{border-color:var(--sp-accent,var(--accent-color))}.sp-button:focus-visible,.sp-input:focus-visible{outline:2px solid var(--sp-accent,#a26cbd);outline-offset:2px}.sp-button:disabled{opacity:.55;cursor:default}
 .sp-primary{color:#2d203a;background:linear-gradient(135deg,#c4a9ed,#edbdd8);border-color:#ffffff20}
 [data-theme="light"] .sp-primary{background:#98547f;color:white}
-.sp-quiet{background:transparent}.sp-danger{color:var(--danger,#f87171)}
+.sp-quiet{background:transparent}
+[data-theme="pixel"] .sp-toolbar .sp-quiet{background:var(--lilac);color:var(--ink);border-color:var(--ink)}
+.sp-danger{color:var(--danger,#f87171)}
 .sp-relations{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:10px;border-top:1px solid var(--sp-line);padding-top:9px;font-size:11px}
 .sp-relations div{display:flex;gap:4px;align-items:baseline}.sp-relations strong{font-size:13px;color:var(--sp-text)}.sp-relations small{font-size:11px;color:var(--sp-muted)}
 .sp-metrics{display:grid;gap:12px}.sp-activity,.sp-upcoming{padding:13px}

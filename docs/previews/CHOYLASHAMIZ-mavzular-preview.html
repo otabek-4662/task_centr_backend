@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="uz">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CHOYLASHAMIZ · Mavzular preview’i</title>
+<style>
+@font-face{font-family:Manrope;src:url("../../src/main/resources/static/app/manrope.woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:Orbit;src:url("../../src/main/resources/static/app/serif.woff2");font-display:swap}
+@font-face{font-family:Rufina;src:url("../../src/main/resources/static/app/eclipse/fonts/rufina-bold.ttf");font-weight:700;font-display:swap}
+@font-face{font-family:Barlow;src:url("../../src/main/resources/static/app/eclipse/fonts/barlow-semi-bold.ttf");font-weight:600;font-display:swap}
+@font-face{font-family:Jersey;src:url("../../src/main/resources/static/app/pixel/jersey.woff2");font-display:swap}
+:root{color-scheme:light;--ink:#192821;--muted:#4e6157;--paper:#f6f5ef;--line:#dbdfd5;--green:#214a3c;--white:#fff;--selector:#e5eee7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.48 Manrope,system-ui,sans-serif}
+button,select,input{font:inherit}
+button,select{cursor:pointer}
+button{color:inherit}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #317a58;outline-offset:3px}
+[hidden]{display:none!important}
+.mast{border-bottom:1px solid var(--line);background:#fbfaf5}
+.mast-inner{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1480px;margin:auto;padding:12px 36px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.11em;font-size:12px}
+.brand img{width:32px;height:32px;object-fit:contain}
+.mast-note{margin:0;color:var(--muted);font-size:12px}
+.studio{max-width:1480px;margin:auto;padding:34px 36px 45px}
+.title-row{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:26px}
+h1{font:clamp(38px,6vw,72px)/.97 Orbit,Georgia,serif;letter-spacing:-.055em;margin:0 0 9px}
+.title-row p{color:var(--muted);margin:0;max-width:610px;text-wrap:pretty}
+.variants{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:#eaece4;border-radius:13px}
+.variants button{border:1px solid transparent;border-radius:10px;background:none;padding:7px 12px;min-height:48px;white-space:nowrap;font-weight:800}
+.variants [aria-pressed=true]{background:#fff;border-color:var(--line);box-shadow:0 2px 3px #1b302210}
+.theme-picker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:20px}
+.theme-picker button{min-height:62px;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:12px;font-weight:800}
+.theme-picker button[aria-pressed=true]{border:2px solid var(--green);padding:7px 9px;background:var(--selector)}
+.swatch{width:26px;height:26px;flex:0 0 26px;border-radius:7px;border:1px solid #0004;background:linear-gradient(135deg,var(--a) 52%,var(--b) 52%)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 274px;gap:16px;align-items:start}
+.frame{min-width:0}
+.tabs{display:flex;gap:4px;padding:0 0 8px;overflow:auto}
+.tabs button{background:transparent;border:1px solid transparent;border-radius:10px;white-space:nowrap;padding:8px 13px;min-height:48px;font-size:13px;font-weight:800}
+.tabs button[aria-pressed=true]{background:#fff;border-color:var(--line)}
+.variant-note{font-size:12px;color:var(--muted);margin:12px 2px 0}
+.settings{background:#fff;border:1px solid var(--line);border-radius:15px;min-width:0;overflow:hidden}
+.settings summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;min-height:54px;font-weight:800;padding:12px 16px}
+.settings summary::after{content:"+";font-size:19px;color:var(--muted)}
+.settings[open] summary::after{content:"−"}
+.settings-body{padding:0 15px 14px}
+.settings p{color:var(--muted);font-size:12px;margin:0 0 14px}
+ .settings-sample.preview {
+  min-height: 0; margin-bottom: 11px; padding: var(--inset); border-radius: 9px;
+  box-shadow: none; display: flex; justify-content: space-between; gap: var(--gap); align-items: center;
+}
+.settings-sample .pill { white-space: normal; }
+.motion-hint { margin: 0 0 8px!important; }
+.select-row{display:grid;grid-template-columns:1fr minmax(95px,auto);gap:9px;align-items:center;font-weight:750;border-top:1px solid var(--line);padding:8px 0}
+.select-row select{width:100%;min-height:48px;border:1px solid var(--line);background:#f9faf7;border-radius:8px;color:var(--ink);padding:7px 4px}
+.switches label{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:1px solid var(--line);font-weight:750;cursor:pointer}
+.switches input{width:20px;height:20px;accent-color:var(--green)}
+.reset{width:100%;min-height:48px;background:#f5f8f2;border:1px solid var(--line);border-radius:10px;margin-top:8px;font-weight:800}
+.status{min-height:20px;margin:7px 0 0!important;font-size:12px}
+.preview{--bg:#f7f1e6;--bar:#fffdf6;--card:#fffdf7;--text:#252a22;--secondary:#555d52;--edge:#ddd5c2;--accent:#205447;--accent-fill:#d7ebe3;--accent-ink:#172e25;--glow:#c29363;--grid:transparent;--rim:15px;--heading:Orbit,Georgia,serif;--gap:13px;--inset:18px;--art:url("../../src/main/resources/static/app/eclipse/porcelain.webp");--stage:linear-gradient(115deg,#fff9e9,#e8d7ad);min-width:0;min-height:550px;border-radius:16px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:0 8px 28px #142f1b12;border:1px solid var(--edge);font-size:13px}
+.preview[data-theme=dark]{--bg:#101a21;--bar:#14212a;--card:#192a34;--text:#edf5f5;--secondary:#b8c9d1;--edge:#3e535c;--accent:#a7e9e2;--accent-fill:#a7e9e2;--accent-ink:#153938;--glow:#57d2cc;--rim:19px;--heading:Manrope,system-ui,sans-serif;--art:url("../../src/main/resources/static/app/piyola-sm.webp");--stage:radial-gradient(ellipse at right bottom,#2a5558,#17232c 64%)}
+.preview[data-theme=gold]{--bg:#1a1716;--bar:#201b18;--card:#2a241c;--text:#fff4dc;--secondary:#e6caa9;--edge:#695741;--accent:#eecb85;--accent-fill:#f4d493;--accent-ink:#2b1d10;--glow:#d89439;--rim:7px;--heading:Rufina,Georgia,serif;--art:url("../../src/main/resources/static/app/home-cup.webp");--stage:linear-gradient(105deg,#231c17,#67452b)}
+.preview[data-theme=eclipse]{--bg:#180e2c;--bar:#211334;--card:#2f1a43;--text:#fff0ff;--secondary:#e7cdef;--edge:#77558e;--accent:#f5b7e8;--accent-fill:#f7b9ee;--accent-ink:#391f3b;--glow:#c777df;--rim:18px;--art:url("../../src/main/resources/static/app/eclipse/piyola.webp");--stage:linear-gradient(90deg,#2b153bf5 26%,#482a6377),url("../../src/main/resources/static/app/eclipse/cosmos.webp") center 48%/cover}
+.preview[data-theme=lunar]{--bg:#101823;--bar:#152032;--card:#1b2a40;--text:#edf4ff;--secondary:#c2d5ee;--edge:#4d6687;--accent:#bcdaff;--accent-fill:#c6e0ff;--accent-ink:#182b45;--glow:#87b2ff;--rim:24px;--heading:Barlow,Manrope,sans-serif;--art:url("../../src/main/resources/static/app/lunar/oy.webp");--stage:radial-gradient(ellipse at 94% 95%,#335d82,#172941 56%,#152235)}
+.preview[data-theme=pixel]{--bg:#e3d8f7;--bar:#fff3d7;--card:#fff6df;--text:#2d1d4a;--secondary:#50396f;--edge:#634e8a;--accent:#4b2a79;--accent-fill:#ffcd68;--accent-ink:#2d1d4a;--glow:#a183e0;--grid:#9b7cc426;--rim:3px;--heading:Jersey,Manrope,sans-serif;--art:url("../../src/main/resources/static/app/pixel/piyola.webp");--stage:linear-gradient(115deg,#fff2d1 39%,#cdb9f2)}
+.preview[data-accent=jade]{--accent-fill:#ace3c7;--accent-ink:#173b2d}
+.preview[data-accent=amber]{--accent-fill:#f5d090;--accent-ink:#3d2917}
+.preview[data-accent=lavender]{--accent-fill:#e0cff7;--accent-ink:#342146}
+.preview{--text-factor:1}
+.preview[data-text=large]{font-size:16px;--text-factor:1.23}
+.preview[data-density=compact]{--gap:8px;--inset:12px}
+.preview[data-density=airy]{--gap:19px;--inset:22px}
+.app-top{background:var(--bar);border-bottom:1px solid var(--edge);padding:10px var(--inset);min-height:51px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.app-top strong{font-size:.93em;font-weight:800;letter-spacing:.07em}
+.status-key{color:var(--secondary);display:flex;align-items:center;gap:6px;font-size:.85em}
+.status-key::before{content:"";width:7px;height:7px;border-radius:50%;background:#55a583}
+.app-content{padding:var(--inset);background-image:linear-gradient(45deg,var(--grid) 25%,transparent 25%,transparent 75%,var(--grid) 75%),linear-gradient(45deg,var(--grid) 25%,transparent 25%,transparent 75%,var(--grid) 75%);background-position:0 0,10px 10px;background-size:20px 20px}
+.hero{isolation:isolate;position:relative;min-height:169px;padding:19px;display:grid;align-content:end;justify-items:start;gap:2px;overflow:hidden;border:1px solid var(--edge);border-radius:var(--rim);background:var(--stage)}
+.hero::before{content:"";position:absolute;z-index:-1;width:47%;height:110%;right:0;top:-5%;background:var(--art) center/contain no-repeat;filter:drop-shadow(0 7px 13px #0003)}
+.hero::after{content:"";position:absolute;z-index:-2;right:9%;top:14%;width:31%;height:75%;background:var(--glow);opacity:.22;filter:blur(27px);border-radius:50%}
+.preview[data-theme=pixel] .hero::before{width:38%;height:100%;right:0;top:0;background-size:cover;border-left:2px solid var(--edge);filter:none}
+.hero h2{margin:0;max-width:70%;font:calc(clamp(27px,4vw,57px) * var(--text-factor))/1 var(--heading);letter-spacing:-.028em;text-wrap:balance}
+.hero p{margin:4px 0 0;max-width:62%;color:var(--secondary);text-wrap:pretty}
+.hero .section-name{font-size:.85em;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:800}
+/* A signature accent and material for each theme. */
+.preview[data-look=signature][data-theme=light] .hero{border-inline-start:4px solid #a48042}
+.preview[data-look=signature][data-theme=dark] .hero h2{font-weight:800}
+.preview[data-look=signature][data-theme=dark] .hero::before{background-size:cover;right:0;width:42%;height:100%;top:0;mask-image:linear-gradient(to right,transparent 0,#000 29%)}
+.preview[data-look=signature][data-theme=dark] .column{box-shadow:inset 0 1px #acd9e32b}
+.preview[data-look=signature][data-theme=gold] .hero h2{font-weight:700}
+.preview[data-look=signature][data-theme=gold] .hero{border-block-start:2px solid #b79660}
+.preview[data-look=signature][data-theme=eclipse] .hero::after{border:2px solid #f0abf6;box-shadow:0 0 15px #cd7aff,inset 0 0 15px #cd7aff;background:none;filter:none;opacity:.45;transform:rotate(-17deg);top:26%;width:39%;height:49%;right:4%}
+.preview[data-look=signature][data-theme=lunar] .hero h2{font-weight:600}
+.preview[data-look=signature][data-theme=lunar] .column-title{padding-block-end:7px;border-bottom:1px dashed var(--edge)}
+.preview[data-look=signature][data-theme=pixel] .hero h2{font-size:calc(clamp(29px,4vw,59px) * var(--text-factor))}
+.preview[data-look=work] .hero{min-height:102px;background:var(--bar);border-radius:10px}
+.preview[data-look=work] .hero h2{font:bold calc(clamp(24px,3vw,34px) * var(--text-factor))/1.1 Manrope,system-ui,sans-serif;max-width:78%}
+.preview[data-look=work] .hero::before{width:18%;height:76%;top:12%;right:3%;background-size:contain;border:0;opacity:.76}
+.preview[data-look=work] .hero::after{display:none}
+.preview[data-look=work] .app-content,.preview[data-art=off] .app-content{background-image:none}
+.preview[data-look=work] :is(.column,.task,.info-card,.message){border-radius:9px;box-shadow:none}
+.preview[data-art=off] .hero{background:var(--bar)}
+.preview[data-art=off] .hero::before,.preview[data-art=off] .hero::after{display:none}
+.preview[data-art=off] .hero :is(h2,p){max-width:100%}
+.preview[data-motion=on] .hero::after{animation:glow 5s ease-in-out infinite alternate}
+@keyframes glow{to{transform:translateX(9%);opacity:.42}}
+.board-bar{margin:var(--gap) 0 9px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.board-bar h3{margin:0;font-weight:800;font-size:1.08em}
+.pill{border-radius:var(--rim);padding:4px 9px;background:var(--accent-fill);color:var(--accent-ink);font-weight:800;font-size:.83em;white-space:nowrap}
+.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.column{min-width:0;border:1px solid var(--edge);border-radius:var(--rim);background:var(--bar);padding:var(--gap);min-height:248px}
+.column-title{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:.93em;margin:0 0 10px;font-weight:800;color:var(--text)}
+.column-state{color:var(--secondary);font-size:.78em;font-weight:800}
+.task{border:1px solid var(--edge);border-radius:var(--rim);padding:var(--gap);background:var(--card);margin-bottom:8px;min-width:0}
+.preview[data-theme=gold] .task{border-inline-start:3px solid var(--accent)}
+.preview[data-theme=pixel][data-look=signature] .task{box-shadow:2px 2px 0 var(--edge)}
+.task small{display:block;color:var(--secondary);font-size:.76em;margin-bottom:4px}
+.task strong{display:block;overflow-wrap:anywhere}
+.task-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px;margin-top:9px;color:var(--secondary);font-size:.8em}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin:var(--gap) 0}
+.info-card,.message{background:var(--card);border:1px solid var(--edge);border-radius:var(--rim);padding:var(--gap)}
+.info-card strong{font-size:1.8em;display:block}
+.info-card small,.message small{color:var(--secondary)}
+.thread{display:grid;grid-template-columns:minmax(110px,25%) minmax(0,1fr);gap:var(--gap);margin-top:var(--gap)}
+.room-list,.messages{background:var(--bar);border-radius:var(--rim);border:1px solid var(--edge);padding:var(--gap)}
+.room-list h3,.messages h3{margin:0 0 10px}
+.room-list button{display:block;min-height:48px;width:100%;margin:0 0 5px;padding:8px 6px;overflow-wrap:anywhere;text-align:start;background:transparent;border:1px solid var(--edge);border-radius:var(--rim)}
+.room-list button[aria-pressed=true]{background:var(--accent-fill);color:var(--accent-ink);font-weight:800}
+.messages{display:flex;flex-direction:column;min-height:180px}
+.message{margin-bottom:7px;align-self:start;max-width:92%}
+.message.mine{align-self:end;background:var(--accent-fill);color:var(--accent-ink);border-color:transparent}
+.message p{margin:2px 0 0}
+.profile-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);margin-top:var(--gap)}
+.profile-row h3{margin:0 0 7px}
+.profile-row p{margin:0 0 5px}
+.chart{min-height:130px;margin-top:var(--gap);display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.chart-bar{flex:1 1 80px;display:grid;gap:6px;justify-items:center;color:var(--secondary);text-align:center}
+.chart-bar b{width:76%;background:var(--accent-fill);border-radius:var(--rim) var(--rim) 3px 3px}
+@media(max-width:1080px){.layout{grid-template-columns:minmax(0,1fr) 220px}.theme-picker{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+  .mast-inner,.studio{padding-inline:14px}
+  .studio{padding-top:23px}
+  .title-row{display:grid;gap:13px;align-items:start;margin-bottom:15px}
+  .theme-picker{gap:5px;margin-bottom:12px}
+  .theme-picker button,.theme-picker button[aria-pressed=true]{min-height:54px;padding:4px 6px;gap:5px;font-size:10px;overflow-wrap:anywhere}
+  .swatch{width:17px;height:17px;flex-basis:17px}
+  .layout{grid-template-columns:minmax(0,1fr);gap:12px}
+  .settings{grid-row:1;overflow:visible}
+  .settings-sample.preview{position:sticky;top:0;z-index:2}
+  .preview{min-height:0}
+  .columns{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:87%;overflow:auto;scroll-snap-type:x proximity;padding-bottom:7px}
+  .column{min-height:183px;scroll-snap-align:start}
+  .hero{min-height:129px;padding:13px}
+  .preview[data-look=work] .hero{min-height:95px}
+  .hero h2{max-width:67%}
+  .hero p{max-width:66%;font-size:.9em}
+  .app-content{padding:12px}
+  .mast-note{font-size:10px}
+  .tabs button{padding-inline:9px}
+  .frame{scroll-margin-top:8px}
+  .profile-row{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .thread{grid-template-columns:minmax(0,1fr)}
+  .room-list{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .room-list h3{grid-column:1/-1}
+}
+@media(max-width:370px){.variants button{flex:1}}
+@media(prefers-reduced-motion:reduce){.preview .hero::after{animation:none!important}}
+</style>
+<header class="mast"><div class="mast-inner"><div class="brand"><img src="../../src/main/resources/static/app/choylashamiz-logo.png" alt="">CHOYLASHAMIZ</div><p class="mast-note">Interaktiv dizayn preview’i</p></div></header>
+<main class="studio">
+  <div class="title-row">
+    <div><h1>Mavzular</h1><p>Mavzuni tanlang. Doska, Muloqot, Analitika va Profil yangi uslubda qanday ko‘rinishini sinang.</p></div>
+    <div class="variants" role="group" aria-label="Dizayn yo‘nalishi">
+      <button type="button" data-look-button="signature" aria-pressed="true">O‘ziga xos</button>
+      <button type="button" data-look-button="work" aria-pressed="false">Kundalik</button>
+    </div>
+  </div>
+  <div class="theme-picker" role="group" aria-label="Mavzu"></div>
+  <div class="layout">
+    <section class="frame" aria-label="Interfeys namunasi">
+      <nav class="tabs" aria-label="Ekran namunalari">
+        <button type="button" data-screen="board" aria-pressed="true">Doska</button>
+        <button type="button" data-screen="chat" aria-pressed="false">Muloqot</button>
+        <button type="button" data-screen="stats" aria-pressed="false">Analitika</button>
+        <button type="button" data-screen="profile" aria-pressed="false">Profil</button>
+      </nav>
+      <div class="preview" data-theme="eclipse" data-look="signature">
+        <div class="app-top"><strong>CHOYLASHAMIZ</strong><span id="current-theme" class="status-key">ECLIPSE</span></div>
+        <div class="app-content">
+          <header class="hero"><span class="section-name" id="screen-name">Ish maydoni</span><h2 id="screen-title">Ijodiy jamoa</h2><p id="screen-summary">Haftalik reja va jamoaning amaldagi vazifalari.</p></header>
+          <section id="board">
+            <div class="board-bar"><h3>Vazifalar doskasi</h3><span class="pill">2 ta bajarildi</span></div>
+            <div class="columns" tabindex="0" role="region" aria-label="Vazifa ustunlari"></div>
+          </section>
+          <section id="chat" hidden>
+            <div class="thread">
+              <div class="room-list" aria-label="Suhbat namunalari"><h3>Suhbatlar</h3>
+                <button type="button" data-room="public" aria-pressed="true">Umumiy xona</button>
+                <button type="button" data-room="design" aria-pressed="false">Dizayn jamoasi</button>
+              </div>
+              <div class="messages"><h3 id="room-title">Umumiy xona</h3>
+                <div class="message"><small id="room-sender">Aziza · 10:24</small><p id="room-question">Mobil maketni bugun ko‘rib chiqamizmi?</p></div>
+                <div class="message mine"><strong>Javob · 10:26</strong><p id="room-answer">Ha, 320 px variantini ham tayyorladim.</p></div>
+              </div>
+            </div>
+          </section>
+          <section id="stats" hidden>
+            <div class="kpis">
+              <div class="info-card"><strong>6</strong><small>Jami vazifa</small></div>
+              <div class="info-card"><strong>2</strong><small>Bajarildi</small></div>
+              <div class="info-card"><strong>33%</strong><small>Yakunlangan</small></div>
+            </div>
+            <div class="chart info-card" aria-label="Vazifalar bo‘yicha taqsimot">
+              <div class="chart-bar"><b style="height:81px"></b>Rejada · 3</div>
+              <div class="chart-bar"><b style="height:27px"></b>Jarayonda · 1</div>
+              <div class="chart-bar"><b style="height:54px"></b>Bajarildi · 2</div>
+            </div>
+          </section>
+          <section id="profile" hidden>
+            <div class="profile-row">
+              <div class="info-card"><h3>Aziza Karimova</h3><p>Ijodiy jamoa · Dizayner</p><small>Fokus rejimida · 45 daqiqa</small></div>
+              <div class="info-card"><h3>Yutuqlar</h3><p>Izchil reja · 7 kun</p><p>Jamoa bilan hamkorlik · 3 vazifa</p></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <p class="variant-note" id="variant-note"></p>
+    </section>
+    <details class="settings">
+      <summary>Ko‘rinishni sozlash</summary>
+      <div class="settings-body">
+        <p>Tanlovlar har mavzu uchun alohida saqlanadi.</p>
+        <div class="settings-sample preview" aria-label="Sozlamalarning jonli namunasi">
+          <strong id="sample-theme"></strong><span class="pill">Faol aksent</span>
+        </div>
+        <label class="select-row"><span>Aksent</span><select data-pref="accent"><option value="default">Mavzuniki</option><option value="jade">Yashil</option><option value="amber">Qahrabo</option><option value="lavender">Lavanda</option></select></label>
+        <label class="select-row"><span>Zichlik</span><select data-pref="density"><option value="compact">Ixcham</option><option value="normal">Odatiy</option><option value="airy">Keng</option></select></label>
+        <label class="select-row"><span>Matn</span><select data-pref="text"><option value="normal">Odatiy</option><option value="large">Yirik</option></select></label>
+        <div class="switches">
+          <label>Fon va tasvir <input type="checkbox" data-pref="art"></label>
+          <label>Harakat <input type="checkbox" data-pref="motion" aria-describedby="motion-hint"></label>
+        </div>
+        <p id="motion-hint" class="motion-hint" hidden>Harakat «O‘ziga xos» rejimida fon bilan ishlaydi.</p>
+        <button type="button" class="reset">Mavzu sozlamalarini tiklash</button>
+        <p class="status" role="status"></p>
+      </div>
+    </details>
+  </div>
+</main>
+<script>
+const themes = {
+  light: {name:'Oq minimal', colors:['#fff6dd','#205447'], note:'Iliq qog‘oz, kulolchilik naqshi va yashil boshqaruvlar.'},
+  dark: {name:'Qora shisha', colors:['#152731','#a7e9e2'], note:'To‘q shisha sirtlar, moviy-yashil qirralar va ravshan matn.'},
+  gold: {name:'Royal Gold AI', colors:['#2a241c','#eecb85'], note:'To‘q bronza, shampan rangidagi detallar va tahririy tipografika.'},
+  eclipse: {name:'ECLIPSE', colors:['#291645','#f5b7e8'], note:'Kosmik ufq, binafsha orbit va yorug‘ qirrali panellar.'},
+  lunar: {name:'Oy ufqi', colors:['#172941','#bcdaff'], note:'Oy tasviri, sovuq kumush va to‘q moviy sirtlar.'},
+  pixel: {name:'Pixel 2000', colors:['#e3d8f7','#ffcd68'], note:'Piksel shrift, katakli fon, kvadrat qirralar va sariq aksent.'}
+};
+const screens = {
+  board:['Ish maydoni','Ijodiy jamoa','Haftalik reja va jamoaning amaldagi vazifalari.'],
+  chat:['Jamoaviy muloqot','Umumiy xona','Jamoa suhbatlari va oxirgi xabarlar.'],
+  stats:['Analitika','Haftalik natija','Vazifalar holati va bajarilish sur’ati.'],
+  profile:['Shaxsiy profil','Aziza Karimova','Ijodiy jamoa · Dizayner']
+};
+const columns = [
+  {name:'Rejada', count:3, tasks:[['G-14','Mobil menyu namunasini tayyorlash','Aziza','Bugun'],['G-15','Mavzular bo‘yicha ko‘rinishlarni solishtirish','Sardor','Ertaga'],['G-16','Klaviatura oqimini tekshirish','Aziza','Ertaga']]},
+  {name:'Jarayonda', count:1, tasks:[['G-12','Jamoa doskasini tekshirish','Otabek','Bugun']]},
+  {name:'Bajarildi', count:2, tasks:[['G-08','Profil ranglari tekshirildi','Aziza','28-dek'],['G-09','Xabar yuborish oqimi sinovdan o‘tdi','Jamoa','28-dek']]}
+];
+const defaults = {accent:'default', density:'normal', text:'normal', art:'on', motion:'off'};
+const choices = {accent:['default','jade','amber','lavender'], density:['compact','normal','airy'], text:['normal','large'], art:['on','off'], motion:['on','off']};
+const prefix = 'choy-theme-preview-v2:';
+const transient = new Map();
+let legacy = {};
+try {
+  const parsed = JSON.parse(localStorage.getItem('choy-theme-preview-v1'));
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) legacy = parsed;
+} catch {}
+
+function read(key) {
+  if (transient.has(key)) return transient.get(key);
+  try { return localStorage.getItem(prefix + key); } catch { return null; }
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(prefix + key, value);
+    transient.delete(key);
+    return true;
+  } catch {
+    transient.set(key, value);
+    return false;
+  }
+}
+function preferences(theme) {
+  const old = legacy.prefs && typeof legacy.prefs === 'object' ? legacy.prefs[theme] : null;
+  return Object.fromEntries(Object.entries(choices).map(([key, allowed]) => {
+    const value = read(theme + ':' + key) ?? old?.[key];
+    return [key, allowed.includes(value) ? value : defaults[key]];
+  }));
+}
+const initialTheme = read('theme') ?? legacy.theme;
+let active = Object.hasOwn(themes, initialTheme) ? initialTheme : 'eclipse';
+let look = (read('look') ?? legacy.look) === 'work' ? 'work' : 'signature';
+let screen = 'board';
+const preview = document.querySelector('.app-content').closest('.preview');
+const sample = document.querySelector('.settings-sample');
+const controls = [...document.querySelectorAll('[data-pref]')];
+const status = document.querySelector('.status');
+const picker = document.querySelector('.theme-picker');
+for (const [id, theme] of Object.entries(themes)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.themeButton = id;
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  swatch.setAttribute('aria-hidden','true');
+  swatch.style.setProperty('--a', theme.colors[0]);
+  swatch.style.setProperty('--b', theme.colors[1]);
+  const title = document.createElement('span');
+  title.textContent = theme.name;
+  button.append(swatch,title);
+  button.addEventListener('click',() => { active = id; write('theme', active); status.textContent = ''; render(); });
+  picker.append(button);
+}
+document.querySelector('.columns').innerHTML = columns.map(column => `<article class="column">
+  <h4 class="column-title">${column.name}<span class="column-state">${column.count} ta</span></h4>
+  ${column.tasks.map(([key,title,owner,date]) => `<div class="task"><small>${key}</small><strong>${title}</strong><div class="task-meta"><span>${owner}</span><span>${date}</span></div></div>`).join('')}
+</article>`).join('');
+function render() {
+  const prefs = preferences(active);
+  for (const panel of [preview, sample]) {
+    panel.dataset.theme = active;
+    panel.dataset.look = look;
+    for (const key of Object.keys(defaults)) panel.dataset[key] = prefs[key];
+  }
+  const motionAvailable = look === 'signature' && prefs.art === 'on';
+  document.querySelector('[data-pref=motion]').disabled = !motionAvailable;
+  document.getElementById('motion-hint').hidden = motionAvailable;
+  document.getElementById('sample-theme').textContent = themes[active].name;
+  for (const control of controls) {
+    const value = prefs[control.dataset.pref];
+    if (control.type === 'checkbox') control.checked = value === 'on';
+    else control.value = value;
+  }
+  for (const [selector,key,value] of [['[data-theme-button]','themeButton',active],['[data-look-button]','lookButton',look],['[data-screen]','screen',screen]]) {
+    document.querySelectorAll(selector).forEach(button => button.setAttribute('aria-pressed', String(button.dataset[key] === value)));
+  }
+  document.getElementById('current-theme').textContent = themes[active].name;
+  const [name,title,summary] = screens[screen];
+  document.getElementById('screen-name').textContent = name;
+  document.getElementById('screen-title').textContent = title;
+  document.getElementById('screen-summary').textContent = summary;
+  Object.keys(screens).forEach(id => document.getElementById(id).hidden = id !== screen);
+  document.getElementById('variant-note').textContent = look === 'signature' ? themes[active].note : 'Ixcham sarlavha, sokin fon va bir xil boshqaruv joylashuvi.';
+}
+for (const button of document.querySelectorAll('[data-look-button]')) {
+  button.addEventListener('click', () => { look = button.dataset.lookButton; write('look', look); render(); });
+}
+for (const button of document.querySelectorAll('[data-screen]')) {
+  button.addEventListener('click', () => { screen = button.dataset.screen; render(); });
+}
+const rooms = {
+  public: ['Umumiy xona', 'Aziza · 10:24', 'Mobil maketni bugun ko‘rib chiqamizmi?', 'Ha, 320 px variantini ham tayyorladim.'],
+  design: ['Dizayn jamoasi', 'Sardor · 11:05', 'Pixel mavzusida kontrastni o‘lchadim.', 'Natijani mavzular jadvalida solishtiramiz.']
+};
+for (const button of document.querySelectorAll('[data-room]')) {
+  button.addEventListener('click', () => {
+    const room = button.dataset.room;
+    for (const item of document.querySelectorAll('[data-room]')) item.setAttribute('aria-pressed', String(item === button));
+    document.getElementById('room-title').textContent = rooms[room][0];
+    document.getElementById('room-sender').textContent = rooms[room][1];
+    document.getElementById('room-question').textContent = rooms[room][2];
+    document.getElementById('room-answer').textContent = rooms[room][3];
+  });
+}
+for (const control of controls) {
+  control.addEventListener('change', () => {
+    const value = control.type === 'checkbox' ? (control.checked ? 'on' : 'off') : control.value;
+    const persisted = write(active + ':' + control.dataset.pref, value);
+    render();
+    status.textContent = persisted ? 'Sozlama preview uchun saqlandi.' : 'Sozlama shu tabda qo‘llandi.';
+  });
+}
+document.querySelector('.reset').addEventListener('click', () => {
+  let persisted = true;
+  for (const [key, value] of Object.entries(defaults)) persisted = write(active + ':' + key, value) && persisted;
+  render();
+  status.textContent = persisted ? 'Mavzuning boshlang‘ich ko‘rinishi tiklandi.' : 'Boshlang‘ich ko‘rinish shu tabda tiklandi.';
+});
+window.addEventListener('storage', event => {
+  if (event.key?.startsWith(prefix + active + ':')) render();
+});
+document.querySelector('.settings').open = matchMedia('(min-width: 761px)').matches;
+render();
+</script>
+</html>

@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,9 +33,14 @@ public class NotificationController {
     )
     @GetMapping
     public ApiResponse<Page<NotificationDto>> getMyNotifications(
-            @org.springdoc.core.annotations.ParameterObject Pageable pageable,
+            @org.springdoc.core.annotations.ParameterObject
+            @PageableDefault(size = 20, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
             @AuthenticationPrincipal User currentUser) {
-        return ApiResponse.success("ok", notificationService.getUserNotifications(currentUser, pageable));
+        Page<NotificationDto> notifications = unreadOnly
+                ? notificationService.getUnreadNotifications(currentUser, pageable)
+                : notificationService.getUserNotifications(currentUser, pageable);
+        return ApiResponse.success("ok", notifications);
     }
 
     @Operation(

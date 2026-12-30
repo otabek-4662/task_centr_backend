@@ -1,0 +1,422 @@
+// ===== TAB 7: DEDICATED PROFILE & DEVELOPER HUB =====
+// All self-profile writes share one session-scoped editor. The draft belongs to
+// this authenticated account, never to a workspace, theme or replaced DOM node.
+let profileState = null;
+let profileViewState = null;
+const profileFields = {fullName:'prof-fullname-input', name:'prof-name-input'};
+function profileValues(user) {
+  return {fullName:user?.fullName ?? user?.name ?? '',name:user?.name ?? ''};
+}
+function activeProfileState() {
+  if (!profileState || profileState.epoch !== sessionEpoch || profileState.userId !== currentUserId) {
+    const base = profileValues(currentUser);
+    profileState = {epoch:sessionEpoch,userId:currentUserId,base,draft:{...base},read:0,
+      status:'idle',mutation:null,security:null,error:'',notice:''};
+  }
+  return profileState;
+}
+function profileStateCurrent(state) {
+  return Boolean(token && state===profileState && state.epoch===sessionEpoch && state.userId===currentUserId);
+}
+function captureProfileDraft(state) {
+  if(profileViewState!==state)return;
+  for(const [key,id] of Object.entries(profileFields)){
+    const el=document.getElementById(id);
+    if(el)state.draft[key]=el.value;
+  }
+}
+function applyProfileRead(state, data) {
+  captureProfileDraft(state);
+  const next = profileValues(data);
+  for(const key of Object.keys(profileFields)){
+    if(state.draft[key]===state.base[key])state.draft[key]=next[key];
+  }
+  state.base=next;
+  currentUser=data;
+  updateSidebarUser();
+}
+function profileCanWrite(state) {
+  return profileStateCurrent(state)&&state.status==='ready'&&!state.mutation;
+}
+function profileCanUnlink(state) {
+  const security=state.security;
+  return Boolean(currentUser?.telegramLinked===true && security &&
+    (security.channels.includes('GMAIL') ||
+      (currentUser.credentialsConfigured===true && security.enabled===false)));
+}
+function profileErrorText(error) {
+  return error?.status===409 ? 'Profil yangilanmadi yoki bu login band. Ma’lumotlarni tekshirib qayta urinib ko‘ring.'
+    : error?.status===403 || error?.message==='AUTH' ? 'Ruxsat tasdiqlanmadi. Qayta kiring yoki profilni yangilang.'
+    : 'So‘rov bajarilmadi. Internetni tekshirib, qayta urinib ko‘ring.';
+}
+function profileKpis() {
+  const ws=(typeof allWorkspaces!=='undefined'?allWorkspaces:[]).find(w=>w.id===currentWsId);
+  const scope=ws?.title||ws?.name||'Joriy ish maydoni';
+  // The board loader exposes the last successful, scoped snapshot. During
+  // loading/failure we show unavailable values, not fabricated zeros.
+  const ready=Boolean(currentWsId && (
+    typeof window.profileBoardKnown==='function' ? window.profileBoardKnown()
+      : typeof boardMetadataReady==='function' ? boardMetadataReady()
+      : typeof currentMobileBoardMetadata==='function'
+        && currentMobileBoardMetadata(currentWsId,boardLoadVersion)
+        && boardMetadataState?.status==='ready'));
+  if(!ready)return {scope,known:false,assigned:'—',done:'—',remaining:'—'};
+  const columns=new Map(colsData.map(c=>[c.id,c]));
+  const ownTasks=(tasksData||[]).filter(t=>!t.isArchived &&
+    (!t.workspaceId||t.workspaceId===currentWsId) && columns.has(t.columnId) &&
+    (t.assignees||[]).some(a=>a.id===currentUserId));
+  const done=ownTasks.filter(t=>columns.get(t.columnId)?.isDone===true).length;
+  return {scope,known:true,assigned:ownTasks.length,done,remaining:ownTasks.length-done};
+}
+window.updateProfileKpis=function(){
+  if(currentTab!=='profile')return;
+  const kpi=profileKpis();
+  for(const [id,val] of Object.entries({'profile-kpi-scope':kpi.scope,'profile-kpi-assigned':kpi.assigned,
+    'profile-kpi-done':kpi.done,'profile-kpi-remaining':kpi.remaining,
+    'profile-kpi-known':kpi.known?'Joriy ish maydonining arxivlanmagan vazifalari.':'Doska ma’lumotlari hali tasdiqlanmagan.'})){
+      const el=document.getElementById(id);if(el)el.textContent=String(val);
+  }
+};
+window.openProfileMineBoard=function(){
+  if(!currentWsId)return;
+  switchTab('board');
+  const chip=document.querySelector('#main-filters [data-filter="mine"]');
+  if(chip)setFilter(chip);
+};
+function redrawProfilePreferences(){
+  if(currentTab!=='profile')return;
+  const state=activeProfileState();
+  captureProfileDraft(state);
+  renderProfileView(state);
+}
+window.renderProfileTab = async function () {
+  const state=activeProfileState();
+  if(!profileStateCurrent(state) || !document.getElementById('profile-container'))return;
+  captureProfileDraft(state);
+  if(state.mutation){renderProfileView(state);return;}
+  const read=++state.read;
+  state.status='loading';
+  state.security=null;
+  state.error='';
+  renderProfileView(state);
+  try {
+    const {data}=await api('/api/me',{silent:true});
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    if(!data||String(data.id)!==String(state.userId))throw new Error('AUTH');
+    applyProfileRead(state,data);
+    renderProfileView(state);
+    // Verified channels cannot be inferred from the legacy email field.
+    if(data.telegramLinked===true){
+      try {
+        const {data:security}=await api('/api/v2/auth/2fa',{silent:true});
+        if(!profileStateCurrent(state)||read!==state.read)return;
+        if(security&&typeof security.enabled==='boolean'&&Array.isArray(security.channels))state.security=security;
+      } catch {}
+    }
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    captureProfileDraft(state);
+    state.status='ready';
+    renderProfileView(state);
+    if(currentTab==='profile'&&currentUser?.credentialsConfigured===false)authFlow.remind();
+  } catch(error) {
+    if(!profileStateCurrent(state)||read!==state.read)return;
+    captureProfileDraft(state);
+    state.status='error';
+    state.error=profileErrorText(error);
+    renderProfileView(state);
+  }
+};
+function renderProfileView(state) {
+  const container=document.getElementById('profile-container');
+  if(!container||currentTab!=='profile'||!profileStateCurrent(state))return;
+  profileViewState=state;
+  const displayName=escapeHtmlText(currentUser?.fullName||currentUser?.name||'Foydalanuvchi');
+  const username=escapeHtmlText(currentUser?.name||'user');
+  const initials=escapeHtmlText(getInitials(currentUser?.fullName||currentUser?.name||'Foydalanuvchi'));
+  const currentTheme=document.documentElement.getAttribute('data-theme')||'light';
+  const isAnimDisabled=localStorage.getItem('tc_anim_disabled')==='1';
+  const isGamesEnabled=gamesMenuEnabled();
+  const kpi=profileKpis();
+  const writable=profileCanWrite(state);
+  const disabled=writable?'':' disabled';
+  const unlinkAllowed=writable&&profileCanUnlink(state);
+  const unlinkHint=state.security
+    ? 'Telegramni uzishdan oldin boshqa kirish usulini tasdiqlang: Gmail’ni ulang yoki parolni sozlang. Ikki bosqichli himoya yoqilgan bo‘lsa, Gmail kerak.'
+    : 'Kirish usullari tasdiqlanmadi. Profilni yangilang.';
+  // A fully known snapshot is required before credential or identity mutations.
+  const statusText=state.status==='loading'?'Profil ma’lumotlari yangilanmoqda…'
+    : state.status==='error'?'Profil ma’lumotlari yangilanmadi. Ko‘rsatilgan eski ma’lumotlar tasdiqlanmagan.'
+    : state.mutation?'So‘rov bajarilmoqda…':state.notice;
+  container.innerHTML = `
+    <!-- Card 1: Identity & Role Badge -->
+    <div class="profile-card">
+      <div id="profile-status" role="status" aria-live="polite" aria-atomic="true">
+        <span>${escapeHtmlText(statusText)}</span>
+        ${state.error?'<span class="hint"> '+escapeHtmlText(state.error)+'</span>':''}
+        ${state.status==='error'||(state.status==='ready'&&!state.mutation)
+          ? '<button type="button" class="btn-chip-action" data-action="retry-profile">'+(state.status==='error'?'Qayta urinish':'Yangilash')+'</button>':''}
+      </div>
+      <div class="profile-card-header">
+        <div class="profile-card-title">👤 Shaxsiy Ma’lumotlar va Rol</div>
+        <span class="badge" style="background:var(--accent-soft);color:var(--btn-color);font-weight:700;">${escapeHtmlText(currentUser?.role || 'MEMBER')}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;">
+        <div class="assignee-avatar lg" style="font-size:22px;width:56px;height:56px;">${initials}</div>
+        <div style="min-width:0;flex:1;">
+          <h3 style="margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${displayName}</h3>
+          <div class="hint" style="font-size:13px;">@${username} ${authFlow.number(currentUser?.accountNumber)}</div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:1;">
+          <label for="prof-fullname-input">To‘liq ism</label>
+          <input type="text" id="prof-fullname-input" autocomplete="name" value="${escapeHtmlText(state.draft.fullName)}"${state.mutation?' readonly':''} style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label for="prof-name-input">Foydalanuvchi nomi</label>
+          <input type="text" id="prof-name-input" autocomplete="username" value="${escapeHtmlText(state.draft.name)}"${state.mutation?' readonly':''} style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sec-bg-color);width:100%;">
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
+        <div>
+          <span style="font-size:12.5px;font-weight:700;">✈️ Telegram Bot:</span>
+          <span class="hint" style="font-size:12px;">${currentUser?.telegramLinked ? '✅ Ulangan' : '❌ Ulanmagan'}</span>
+        </div>
+        <div class="profile-action-row">
+          ${currentUser?.telegramLinked 
+            ? '<button type="button" class="btn-chip-action" style="color:var(--danger);" data-action="unlink-telegram"'+(unlinkAllowed?'':' disabled aria-describedby="profile-unlink-hint"')+'>Telegramni uzish</button>'
+            : '<button type="button" class="btn-chip-action primary" data-action="link-telegram"'+disabled+'>🔗 Botga ulash</button>'
+          }
+          ${isTma && currentUser?.telegramLinked ? `
+            <button type="button" class="btn-chip-action" data-action="add-telegram-account"${disabled}>Akkaunt qo‘shish</button>
+            <button type="button" class="btn-chip-action" data-action="switch-telegram-account"${disabled}>Akkauntni almashtirish</button>
+          ` : ''}
+          <button type="button" class="btn-action btn-primary" data-action="save-profile"${disabled} style="padding:6px 14px;font-size:12.5px;">Saqlash</button>
+        </div>
+      </div>
+      ${currentUser?.telegramLinked===true&&!profileCanUnlink(state)?'<div class="hint" id="profile-unlink-hint">'+escapeHtmlText(unlinkHint)+'</div>':''}
+    </div>
+
+    <div class="profile-card">
+      <button type="button" class="btn-action btn-primary" data-action="auth-flow" data-step="settings"${disabled}>${authFlow.t('Akkaunt xavfsizligi','Account security')}</button>
+      <button type="button" class="btn-action" data-action="auth-flow" data-step="devices"${disabled}>${authFlow.t('Faol qurilmalar','Active devices')}</button>
+      ${currentUser?.credentialsConfigured === false ? '<button type="button" class="btn-action" data-action="auth-flow" data-step="setup"'+disabled+'>' + authFlow.t('Foydalanuvchi nomi va parolni o‘rnating','Set your username and password') + '</button>' : ''}
+    </div>
+
+    <!-- Card 2: Personal Productivity KPIs -->
+    <div class="profile-card">
+      <div class="profile-card-header">
+        <div class="profile-card-title">📊 Shaxsiy Unumdorlik Ko‘rsatkichlari</div>
+        <span class="badge" style="background:var(--gold-soft);color:var(--gold-deep);font-weight:700;" id="profile-kpi-scope">${escapeHtmlText(kpi.scope)}</span>
+      </div>
+      <div class="hint" id="profile-kpi-known">${kpi.known?'Joriy ish maydonining arxivlanmagan vazifalari.':'Doska ma’lumotlari hali tasdiqlanmagan.'}</div>
+      <div class="profile-kpi-grid">
+        <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
+          <div id="profile-kpi-assigned" class="kpi-chip-val" style="color:var(--btn-color);font-size:22px;">${kpi.assigned}</div>
+          <div class="kpi-chip-lbl" style="font-size:11px;">Menga biriktirilgan</div>
+        </div>
+        <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
+          <div id="profile-kpi-done" class="kpi-chip-val" style="color:var(--ok);font-size:22px;">${kpi.done}</div>
+          <div class="kpi-chip-lbl" style="font-size:11px;">Bajarilgan</div>
+        </div>
+        <div class="hero-kpi-chip" style="text-align:center;padding:12px 8px;">
+          <div id="profile-kpi-remaining" class="kpi-chip-val" style="color:var(--warn);font-size:22px;">${kpi.remaining}</div>
+          <div class="kpi-chip-lbl" style="font-size:11px;">Bajarilmagan</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+        <button type="button" class="btn-action btn-soft" data-action="tab" data-tab="mytasks" style="width:100%;justify-content:center;">📋 Mening barcha vazifalarimga o‘tish</button>
+        <button type="button" class="btn-chip-action" data-action="profile-board-mine"${currentWsId?'':' disabled'} style="width:100%;justify-content:center;height:34px;">🎯 Doskada faqat mening vazifalarimni ko‘rish</button>
+      </div>
+    </div>
+
+    <!-- Card 3: Interface & Personal Preferences -->
+    <div class="profile-card">
+      <div class="profile-card-header">
+        <div class="profile-card-title">🎨 Dizayn va Ko‘rinish Sozlamalari</div>
+      </div>
+      <div>
+        <div class="sidebar-label">Mavzuni tanlang</div>
+        <div class="theme-cards-grid">
+          ${Object.entries(appThemes).map(([name, theme]) => `
+            <button type="button" class="theme-card ${currentTheme === name ? 'active' : ''}" data-action="set-theme" data-theme-val="${name}" aria-pressed="${currentTheme === name}">
+              <span class="theme-swatch ${name}" aria-hidden="true"></span>
+              <span class="theme-title">${theme.label}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+      ${currentTheme === 'eclipse' ? Object.entries(eclipseOptions).map(([key, label]) => `
+        <label class="ec-option"><span>${label}</span>
+          <input type="checkbox" data-eclipse-option="${key}" ${document.documentElement.getAttribute('data-eclipse-' + key) === 'on' ? 'checked' : ''}>
+        </label>`).join('') : `
+      <div class="setting-toggle-row lunar-hide">
+        <div>
+          <strong style="font-size:13px;">✦ 3D Vitrina & Piyola</strong>
+          <div class="hint" style="font-size:11px;">Bosh sahifadagi 3D vitrinani ko‘rsatish yoki mini-dock rejimiga yig‘ish</div>
+        </div>
+        <button type="button" class="btn-chip-action" data-action="toggle-hero" style="height:32px;">Almashtirish</button>
+      </div>
+      <div class="setting-toggle-row">
+        <div>
+          <strong style="font-size:13px;">${currentTheme === 'lunar' ? 'Oy foni animatsiyasi' : '🍵 Piyola va fon animatsiyalari'}</strong>
+          <div class="hint" style="font-size:11px;">${currentTheme === "lunar" ? "Asteroid va ufq nurining harakatini boshqarish" : "Resurslarni tejash uchun 3D aylanish va choy bug‘i harakatini to‘xtatish"}</div>
+        </div>
+        <button type="button" class="btn-chip-action ${isAnimDisabled ? '' : 'primary'}" data-action="toggle-tea-animation" style="height:32px;">
+          ${isAnimDisabled ? 'O‘chirilgan' : 'Yoqilgan'}
+        </button>
+      </div>`}
+      ${typeof Mobile==='undefined'? `
+      <div class="setting-toggle-row">
+        <div>
+          <strong style="font-size:13px;">🎮 Choyxona Arcade menyusi</strong>
+          <div class="hint" style="font-size:11px;">O‘yinlar bo‘limini navigatsiya menyusida ko‘rsatish</div>
+        </div>
+        <button type="button" id="profile-games-menu-toggle" class="btn-chip-action ${isGamesEnabled ? 'primary' : ''}" data-action="toggle-games-menu" style="height:32px;">
+          ${isGamesEnabled ? 'Yashirish' : 'Ko‘rsatish'}
+        </button>
+      </div>` : ''}
+    </div>
+
+    <!-- Card 4: Security & Developer Tools -->
+    <div class="profile-card">
+      <div class="profile-card-header">
+        <div class="profile-card-title">🛡 Xavfsizlik va Dasturchi Vositalari</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button type="button" class="btn-chip-action" data-action="open-change-password"${disabled}${currentUser?.credentialsConfigured===false?' disabled':''} style="height:38px;justify-content:flex-start;padding:0 14px;">
+          🔒 Parolni o‘zgartirish (Change Password)
+        </button>
+        <button type="button" class="btn-chip-action" data-action="clear-local-cache"${state.mutation?' disabled':''} style="height:38px;justify-content:flex-start;padding:0 14px;">
+          🧹 Lokal keshni tozalash va qayta yuklash
+        </button>
+        <button type="button" class="btn-chip-action" data-action="logout" style="height:38px;justify-content:flex-start;padding:0 14px;color:var(--danger);border-color:rgba(239,68,68,0.3);">
+          🚪 Chiqish (Tizimdan chiqish)
+        </button>
+      </div>
+    </div>
+  `;
+
+  for(const [key,id] of Object.entries(profileFields)){
+    const el=document.getElementById(id);
+    if(el)el.oninput=()=>{if(profileStateCurrent(state)&&profileViewState===state)state.draft[key]=el.value;};
+  }
+  container.setAttribute('aria-busy',String(state.status==='loading'||Boolean(state.mutation)));
+}
+// The existing credential-setup flow also updates the username. Merge its
+// server response without discarding the user's unrelated profile draft.
+window.applyProfileUsernameChange=function(data,epoch){
+  if(epoch!==sessionEpoch||!token||!data||String(data.id)!==String(currentUserId))return false;
+  const state=activeProfileState();
+  captureProfileDraft(state);
+  ++state.read;
+  currentUser={...currentUser,...data};
+  state.base=profileValues(currentUser);
+  state.draft.name=state.base.name;
+  updateSidebarUser();
+  if(currentTab==='profile'){renderProfileView(state);void renderProfileTab();}
+  return true;
+};
+window.saveProfileData=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state))return;
+  captureProfileDraft(state);
+  const payload={};
+  for(const key of Object.keys(profileFields)){
+    const value=state.draft[key].trim();
+    if(value!==state.base[key])payload[key]=value;
+  }
+  if(!Object.keys(payload).length){state.notice='O‘zgarish yo‘q.';state.error='';renderProfileView(state);return;}
+  state.mutation='save';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  try{
+    const {data}=await api('/api/users/me',{method:'PATCH',body:JSON.stringify(payload),silent:true},false);
+    if(!profileStateCurrent(state))return;
+    if(!data||String(data.id)!==String(state.userId)){
+      state.status='error';throw new Error('INVALID_RESPONSE');
+    }
+    currentUser={...currentUser,...data};
+    state.base=profileValues(currentUser);state.draft={...state.base};
+    updateSidebarUser();
+    state.notice='Profil saqlandi.';
+  }catch(error){
+    if(profileStateCurrent(state))state.error=profileErrorText(error);
+  }finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);}
+  }
+};
+
+window.changeTelegramAccount = async function (add, button) {
+  if (!isTma || button.disabled || (add && !window.confirm('Yangi akkaunt yaratilsinmi?'))) return;
+  button.disabled = true;
+  try {
+    const session = add ? (await api(telegramAuth + '/accounts', {
+      method: 'POST', body: JSON.stringify({ initData: tg.initData })
+    }, false)).data : await miniAppLogin();
+    await storeSession(session);
+    location.reload();
+  } catch (error) {
+    if (error.message !== 'AUTH' && !error.isHandled) showErrorNotification(error.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+
+window.linkTelegramAccount=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state)||currentUser?.telegramLinked)return;
+  captureProfileDraft(state);state.mutation='link';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  let refresh=false;
+  try{
+    if(isTma){
+      await api('/api/users/me/telegram',{method:'POST',body:JSON.stringify({initData:tg.initData}),silent:true},false);
+      if(!profileStateCurrent(state))return;
+      refresh=true;state.notice='Telegram akkauntga ulandi.';
+    }else{
+      const {data}=await api('/api/users/me/telegram-link-token',{silent:true},false);
+      if(!profileStateCurrent(state))return;
+      if(data?.link){
+        if(typeof Mobile!=='undefined'&&Mobile.open)await Mobile.open(data.link);
+        else window.open(data.link,'_blank','noopener');
+      }else if(data?.token)fallbackCopy('/start '+data.token);
+      else throw new Error('INVALID_RESPONSE');
+      state.notice='Botda ulanishni tasdiqlang, so‘ng profilni yangilang.';
+    }
+  }catch(error){if(profileStateCurrent(state))state.error=profileErrorText(error);}
+  finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);if(refresh)await renderProfileTab();}
+  }
+};
+window.unlinkTelegramAccount=async function(){
+  const state=activeProfileState();
+  if(!profileCanWrite(state)||!profileCanUnlink(state))return;
+  captureProfileDraft(state);state.mutation='unlink';++state.read;state.error='';state.notice='';
+  renderProfileView(state);
+  let refresh=false;
+  try{
+    const confirmed=await new Promise(resolve=>tgConfirm('Telegram hisobini uzishni tasdiqlaysizmi?',resolve));
+    if(!confirmed||!profileStateCurrent(state)||!profileCanUnlink(state))return;
+    await api('/api/users/me/telegram',{method:'DELETE',silent:true},false);
+    if(!profileStateCurrent(state))return;
+    currentUser={...currentUser,telegramLinked:false};state.security=null;
+    state.notice='Telegram hisobi uzildi.';refresh=true;
+  }catch(error){if(profileStateCurrent(state)){state.error=profileErrorText(error);state.security=null;}}
+  finally{
+    if(profileStateCurrent(state)){state.mutation=null;renderProfileView(state);if(refresh)await renderProfileTab();}
+  }
+};
+window.toggleTeaAnimationPreference = function () {
+  const enabled = document.documentElement.dataset.eclipseMotion === 'off';
+  setEclipseOption('motion', enabled);
+  showToast(enabled ? 'Animatsiyalar yoqildi' : 'Animatsiyalar o‘chirildi');
+  haptic('impact', 'light');
+  if (currentTab === 'profile') redrawProfilePreferences();
+};
+
+window.clearLocalCache = function () {
+  browserSession.purge();
+  showToast("🧹 Lokal kesh tozalandi!");
+  haptic('notification', 'success');
+  setTimeout(() => location.reload(), 400);
+};
+

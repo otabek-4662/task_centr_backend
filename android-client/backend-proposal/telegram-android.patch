@@ -1,0 +1,459 @@
+diff --git a/src/main/java/com/taskcenter/config/SecurityConfig.java b/src/main/java/com/taskcenter/config/SecurityConfig.java
+index d8bac88..21b9b3c 100644
+--- a/src/main/java/com/taskcenter/config/SecurityConfig.java
++++ b/src/main/java/com/taskcenter/config/SecurityConfig.java
+@@ -230,6 +230,7 @@ public class SecurityConfig {
+                             "/api/v2/auth/gmail/reset/*/verify", "/api/v2/auth/gmail/reset/*/complete").permitAll()
+                     .requestMatchers(HttpMethod.GET, "/api/v2/auth/telegram/authorize", "/api/v2/auth/telegram/callback", "/api/v2/auth/telegram/options").permitAll()
+                     .requestMatchers(HttpMethod.POST, "/api/v2/auth/telegram/mini-app", "/api/v2/auth/telegram/select",
++                            "/api/v2/auth/telegram/android/exchange",
+                             "/api/v2/auth/telegram/select-login", "/api/v2/auth/login/*/send",
+                             "/api/v2/auth/login/*/verify").permitAll()
+                     // Channel endpoints verify the scoped bearer in AuthService without granting application authentication.
+diff --git a/src/main/java/com/taskcenter/controller/TelegramLoginController.java b/src/main/java/com/taskcenter/controller/TelegramLoginController.java
+index 0122ed0..62ce365 100644
+--- a/src/main/java/com/taskcenter/controller/TelegramLoginController.java
++++ b/src/main/java/com/taskcenter/controller/TelegramLoginController.java
+@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.http.*;
+@@ -38,13 +39,17 @@ public class TelegramLoginController {
+
+     public record MiniAppRequest(@NotBlank @Size(max = 16384) String initData) {}
+     public record Selection(@NotNull UUID flowId, @NotBlank @Size(max = 255) String userId) {}
++    public record AndroidExchange(
++            @NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String code,
++            @NotNull @Pattern(regexp = TelegramOidc.ANDROID_VALUE) String verifier) {}
+
+     @SecurityRequirements
+     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "303",
+             description = "Kirish oqimining navbatdagi sahifasiga yo'naltiriladi")
+     @GetMapping("/authorize")
+-    public ResponseEntity<Void> authorize() {
+-        var auth = oidc.begin();
++    public ResponseEntity<Void> authorize(
++            @RequestParam(name = "android_challenge", required = false) String androidChallenge) {
++        var auth = oidc.begin(androidChallenge);
+         return redirect(auth.url(), cookie(auth.state(), Duration.ofMinutes(5)));
+     }
+
+@@ -57,7 +62,12 @@ public class TelegramLoginController {
+                                          @CookieValue(name = COOKIE, required = false) String browserState) {
+         TelegramLoginService.TelegramLoginResult flow;
+         try {
+-            flow = login.browser(oidc.exchange(code, state, browserState));
++            var result = oidc.exchange(code, state, browserState);
++            if (result.androidCode() != null) {
++                return redirect(URI.create("choylashamiz://telegram?code=" + result.androidCode()),
++                        cookie("", Duration.ZERO));
++            }
++            flow = login.browser(result.profile());
+         } catch (org.springframework.web.server.ResponseStatusException failure) {
+             if (failure.getStatusCode().value() != 401) throw failure;
+             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/app/#telegramRetry"))
+@@ -70,6 +80,18 @@ public class TelegramLoginController {
+                         scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString()).build();
+     }
+
++    @SecurityRequirements
++    @io.swagger.v3.oas.annotations.Operation(summary = "Android bir martalik kodini Telegram akkaunt tanloviga almashtirish")
++    @PostMapping("/android/exchange")
++    public ResponseEntity<ApiResponse<BrowserChoice>> androidExchange(@Valid @RequestBody AndroidExchange request) {
++        var flow = login.browser(oidc.redeemAndroid(request.code(), request.verifier()));
++        var choice = new BrowserChoice(flow.flowId(), flow.accounts());
++        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
++                .header(HttpHeaders.SET_COOKIE,
++                        scopedCookie(CHOICE_COOKIE, flow.flowId().toString(), Duration.ofMinutes(5)).toString())
++                .body(ApiResponse.success("ok", choice));
++    }
++
+     @SecurityRequirements
+     @PostMapping("/mini-app")
+     public ResponseEntity<ApiResponse<TelegramLoginService.TelegramLoginResult>> miniApp(@Valid @RequestBody MiniAppRequest request) {
+diff --git a/src/main/java/com/taskcenter/service/TelegramFlowStore.java b/src/main/java/com/taskcenter/service/TelegramFlowStore.java
+index e9d9c8d..ebf9d3b 100644
+--- a/src/main/java/com/taskcenter/service/TelegramFlowStore.java
++++ b/src/main/java/com/taskcenter/service/TelegramFlowStore.java
+@@ -12,11 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
+ import java.nio.charset.StandardCharsets;
+ import java.security.MessageDigest;
+ import java.security.NoSuchAlgorithmException;
++import java.time.Duration;
+ import java.util.Base64;
+ import java.util.HexFormat;
+ import java.util.UUID;
+
+-/** Only the browser or Mini App holds the random capability. Never store it alongside the ciphertext. */
++/** Keep the random capability with the client, never alongside the ciphertext. */
+ @Service
+ @RequiredArgsConstructor
+ public class TelegramFlowStore {
+@@ -40,11 +41,15 @@ public class TelegramFlowStore {
+     }
+
+     void save(String token, Object state) {
++        save(token, state, Duration.ofMinutes(5));
++    }
++
++    void save(String token, Object state, Duration lifetime) {
+         try {
+             String key = id(token);
+             String encrypted = cipher(token).encrypt(UUID.nameUUIDFromBytes(digest(key)), json.writeValueAsString(state));
+             db.update("INSERT INTO telegram_auth_flows(id,payload,expires_at) VALUES (?,?,?)",
+-                    key, encrypted, AppTime.nowUtc().plusMinutes(5));
++                    key, encrypted, AppTime.nowUtc().plus(lifetime));
+         } catch (JsonProcessingException invalid) {
+             throw new IllegalStateException("Telegram holati saqlanmadi");
+         }
+@@ -68,10 +73,10 @@ public class TelegramFlowStore {
+     }
+
+     @Transactional
+-    public String consumeVerifier(String state) {
+-        String token = "oidc:" + state;
+-        String verifier = read(token, String.class);
+-        return verifier != null && remove(token) ? verifier : null;
++    public <T> T consume(String token, Class<T> type) {
++        T value = read(token, type);
++        // Only the transaction that deleted the still-valid row may use its contents.
++        return value != null && remove(token) ? value : null;
+     }
+
+     @Scheduled(cron = "${app.auth.cleanup-cron:0 * * * * *}")
+diff --git a/src/main/java/com/taskcenter/service/TelegramOidc.java b/src/main/java/com/taskcenter/service/TelegramOidc.java
+index 0f96c50..7729c31 100644
+--- a/src/main/java/com/taskcenter/service/TelegramOidc.java
++++ b/src/main/java/com/taskcenter/service/TelegramOidc.java
+@@ -1,5 +1,7 @@
+ package com.taskcenter.service;
+
++import com.fasterxml.jackson.annotation.JsonCreator;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import com.fasterxml.jackson.databind.DeserializationFeature;
+ import com.fasterxml.jackson.databind.JsonNode;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+@@ -35,6 +37,8 @@ import java.util.zip.GZIPInputStream;
+
+ @Service
+ public class TelegramOidc {
++    // Canonical unpadded base64url of 32 bytes. The final two bits must be zero.
++    public static final String ANDROID_VALUE = "[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]";
+     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TelegramOidc.class);
+     private static final String ISSUER = "https://oauth.telegram.org";
+     private static final int MAX_RESPONSE_BYTES = 64 * 1024;
+@@ -61,12 +65,24 @@ public class TelegramOidc {
+     }
+
+     public record Authorization(URI url, String state) {}
++    public record Callback(TelegramProfile profile, String androidCode) {}
++    record Pending(@JsonProperty("verifier") String verifier, @JsonProperty("androidChallenge") String androidChallenge) {
++        @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
++        Pending {}
+
+-    public Authorization begin() {
++        // Existing browser sessions store the Telegram PKCE verifier as a JSON string.
++        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
++        Pending(String verifier) { this(verifier, null); }
++    }
++
++    public Authorization begin(String androidChallenge) {
++        if (androidChallenge != null && !androidChallenge.matches(ANDROID_VALUE)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Android kirish parametri yaroqsiz");
++        }
+         requireConfiguration();
+         String state = random();
+         String verifier = random();
+-        flows.save("oidc:" + state, verifier);
++        flows.save("oidc:" + state, androidChallenge == null ? verifier : new Pending(verifier, androidChallenge));
+         return new Authorization(UriComponentsBuilder.fromHttpUrl(ISSUER + "/auth")
+                 .queryParam("client_id", clientId).queryParam("redirect_uri", "{callback}")
+                 .queryParam("response_type", "code").queryParam("scope", "openid profile")
+@@ -74,13 +90,13 @@ public class TelegramOidc {
+                 .queryParam("code_challenge_method", "S256").encode().buildAndExpand(callback).toUri(), state);
+     }
+
+-    public TelegramProfile exchange(String code, String state, String browserState) {
++    public Callback exchange(String code, String state, String browserState) {
+         requireConfiguration();
+         if (state == null) throw rejected("STATE_MISSING");
+         if (browserState == null) throw rejected("STATE_COOKIE_MISSING");
+         if (!state.equals(browserState)) throw rejected("STATE_MISMATCH");
+-        String verifier = flows.consumeVerifier(state);
+-        if (verifier == null) throw rejected("STATE_EXPIRED_OR_USED");
++        Pending pending = flows.consume("oidc:" + state, Pending.class);
++        if (pending == null) throw rejected("STATE_EXPIRED_OR_USED");
+         if (code == null || code.isBlank()) throw rejected("CODE_MISSING");
+         if (code.length() > 2048) throw rejected("CODE_TOO_LONG");
+         try {
+@@ -89,14 +105,18 @@ public class TelegramOidc {
+             form.add("client_id", clientId);
+             form.add("redirect_uri", callback);
+             form.add("code", code);
+-            form.add("code_verifier", verifier);
++            form.add("code_verifier", pending.verifier());
+             var headers = new HttpHeaders();
+             headers.setBasicAuth(clientId, secret);
+             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+             JsonNode token = fetch("TOKEN", "/token", HttpMethod.POST, new HttpEntity<>(form, headers));
+             String idToken = token.path("id_token").textValue();
+             if (idToken == null || idToken.isBlank()) throw rejected("TOKEN_MISSING_ID_TOKEN");
+-            return verify(idToken);
++            TelegramProfile profile = verify(idToken);
++            if (pending.androidChallenge() == null) return new Callback(profile, null);
++            String androidCode = random();
++            flows.save(androidKey(androidCode, pending.androidChallenge()), profile, Duration.ofSeconds(60));
++            return new Callback(null, androidCode);
+         } catch (ResponseStatusException rejected) {
+             throw rejected;
+         } catch (ExpiredJwtException expired) {
+@@ -124,6 +144,17 @@ public class TelegramOidc {
+         }
+     }
+
++    public TelegramProfile redeemAndroid(String code, String verifier) {
++        TelegramProfile profile = flows.consume(androidKey(code, pkce(verifier)), TelegramProfile.class);
++        if (profile == null) throw rejected("ANDROID_EXCHANGE_INVALID");
++        return profile;
++    }
++
++    // The challenge participates in both lookup and encryption. A wrong verifier cannot consume the code.
++    private static String androidKey(String code, String challenge) {
++        return "android:" + code + ":" + challenge;
++    }
++
+     private JsonNode fetch(String endpoint, String path, HttpMethod method, HttpEntity<?> request) {
+         try {
+             JsonNode response = http.execute(ISSUER + path, method, http.httpEntityCallback(request, JsonNode.class),
+diff --git a/src/test/java/com/taskcenter/service/TelegramAndroidHandoffTest.java b/src/test/java/com/taskcenter/service/TelegramAndroidHandoffTest.java
+new file mode 100644
+index 0000000..073050e
+--- /dev/null
++++ b/src/test/java/com/taskcenter/service/TelegramAndroidHandoffTest.java
+@@ -0,0 +1,184 @@
++package com.taskcenter.service;
++
++import com.fasterxml.jackson.databind.ObjectMapper;
++import com.taskcenter.model.User;
++import com.taskcenter.security.TelegramProfile;
++import com.taskcenter.util.AppTime;
++import jakarta.servlet.http.Cookie;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.mock.mockito.MockBean;
++import org.springframework.boot.test.mock.mockito.SpyBean;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.util.ReflectionTestUtils;
++import org.springframework.test.web.client.MockRestServiceServer;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import org.springframework.web.client.RestTemplate;
++import org.springframework.web.util.UriComponentsBuilder;
++
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.time.Clock;
++import java.time.Instant;
++import java.time.ZoneOffset;
++import java.util.Base64;
++import java.util.List;
++import java.util.concurrent.*;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.Mockito.*;
++import static org.springframework.http.MediaType.APPLICATION_JSON;
++import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
++import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
++
++@SpringBootTest(properties = {
++        "TELEGRAM_OIDC_CLIENT_ID=1234", "TELEGRAM_OIDC_CLIENT_SECRET=test-only",
++        "TELEGRAM_OIDC_CALLBACK_URL=https://example.test/api/v2/auth/telegram/callback",
++        "telegram.bot.enabled=false", "app.seed.enabled=false"
++})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class TelegramAndroidHandoffTest {
++    private static final String ROOT = "/api/v2/auth/telegram/";
++    private static final String VERIFIER = "A".repeat(43);
++    private static final TelegramProfile PROFILE = new TelegramProfile(9876L, "Test User", null, null);
++    private static final User USER = User.builder().id("account-1").name("first").accountNumber(42L).build();
++
++    @Autowired MockMvc mvc;
++    @Autowired JdbcTemplate db;
++    @Autowired ObjectMapper json;
++    @SpyBean TelegramOidc oidc;
++    @MockBean TelegramAccounts accounts;
++    @MockBean AuthService auth;
++
++    @BeforeEach
++    void setup() {
++        db.execute("CREATE TABLE IF NOT EXISTS telegram_auth_flows(id varchar(64) primary key, payload text, expires_at timestamp)");
++        db.update("DELETE FROM telegram_auth_flows");
++        when(accounts.start(PROFILE)).thenReturn(new TelegramAccounts.Login(List.of(USER), false));
++    }
++
++    @AfterEach
++    void resetClock() {
++        AppTime.resetClock();
++    }
++
++    private String authorize() throws Exception {
++        String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
++                MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII)));
++        var start = mvc.perform(get(ROOT + "authorize").param("android_challenge", challenge))
++                .andExpect(status().isSeeOther()).andReturn().getResponse();
++        var url = start.getRedirectedUrl();
++        assertThat(url).startsWith("https://oauth.telegram.org/auth?").doesNotContain(challenge, VERIFIER);
++        String state = UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst("state");
++        assertThat(start.getHeader("Set-Cookie")).contains("__Secure-tg_state=" + state, "HttpOnly", "Secure");
++        assertThat(db.queryForObject("SELECT payload FROM telegram_auth_flows", String.class))
++                .doesNotContain(challenge, state);
++
++        // Only Telegram's external response is simulated. TelegramOidcTest covers signed JWT validation.
++        var server = MockRestServiceServer.bindTo((RestTemplate) ReflectionTestUtils.getField(oidc, "http")).build();
++        server.expect(requestTo("https://oauth.telegram.org/token"))
++                .andRespond(withSuccess("{\"id_token\":\"test-id-token\"}", APPLICATION_JSON));
++        doReturn(PROFILE).when(oidc).verify("test-id-token");
++        var redirect = mvc.perform(get(ROOT + "callback").param("code", "provider-code")
++                        .param("state", state).cookie(new Cookie("__Secure-tg_state", state)))
++                .andExpect(status().isSeeOther()).andExpect(header().string("Cache-Control", "no-store"))
++                .andReturn().getResponse();
++        server.verify();
++        assertThat(redirect.getHeaders("Set-Cookie")).singleElement().asString()
++                .contains("__Secure-tg_state=", "Max-Age=0").doesNotContain("__Secure-tg_choice");
++        assertThat(redirect.getRedirectedUrl()).matches("choylashamiz://telegram[?]code=" + TelegramOidc.ANDROID_VALUE);
++        verifyNoInteractions(accounts, auth);
++        return redirect.getRedirectedUrl().split("=", 2)[1];
++    }
++
++    private MockHttpServletRequestBuilder exchange(String code, String verifier) {
++        return post(ROOT + "android/exchange").contentType(APPLICATION_JSON)
++                .content("{\"code\":\"" + code + "\",\"verifier\":\"" + verifier + "\"}");
++    }
++
++    @Test
++    void onlyTheOriginalClientCanChooseAnAccountAndOnlyOnce() throws Exception {
++        String code = authorize();
++        mvc.perform(exchange(code, "B".repeat(42) + "A")).andExpect(status().isUnauthorized());
++        verifyNoInteractions(accounts, auth);
++        var response = mvc.perform(exchange(code, VERIFIER)).andExpect(status().isOk())
++                .andExpect(header().string("Cache-Control", "no-store"))
++                .andExpect(jsonPath("$.data.accounts[0].id").value("account-1"))
++                .andExpect(jsonPath("$.data.accounts[0].accountNumber").value(42))
++                .andExpect(jsonPath("$.data.token").doesNotExist()).andReturn().getResponse();
++        var data = json.readTree(response.getContentAsByteArray()).path("data");
++        assertThat(data.size()).isEqualTo(2);
++        String flow = data.path("flowId").asText();
++        assertThat(response.getHeader("Set-Cookie")).contains("__Secure-tg_choice=" + flow,
++                "Secure", "HttpOnly", "Path=" + ROOT, "SameSite=Lax", "Max-Age=300");
++        mvc.perform(exchange(code, VERIFIER)).andExpect(status().isUnauthorized());
++
++        String selection = "{\"flowId\":\"" + flow + "\",\"userId\":\"account-1\"}";
++        mvc.perform(post(ROOT + "select-login").contentType(APPLICATION_JSON).content(selection))
++                .andExpect(status().isUnauthorized());
++        verifyNoInteractions(auth);
++        when(accounts.owned(PROFILE.id(), USER.getId())).thenReturn(USER);
++        when(auth.telegramLogin(USER, false, false)).thenReturn(
++                new AuthService.LoginResult(null, null, "VERIFY_DEVICE", null, null, null));
++        mvc.perform(post(ROOT + "select-login").contentType(APPLICATION_JSON).content(selection)
++                        .cookie(new Cookie("__Secure-tg_choice", flow)))
++                .andExpect(status().isOk()).andExpect(jsonPath("$.data.nextAction").value("VERIFY_DEVICE"));
++        verify(auth).telegramLogin(USER, false, false);
++    }
++
++    @Test
++    void expiresAtSixtySeconds() throws Exception {
++        Instant start = Instant.parse("2026-01-01T00:00:00Z");
++        AppTime.setClock(Clock.fixed(start, ZoneOffset.UTC));
++        String code = authorize();
++        assertThat(db.queryForObject("SELECT expires_at FROM telegram_auth_flows", java.time.LocalDateTime.class))
++                .isEqualTo(AppTime.nowUtc().plusSeconds(60));
++        AppTime.setClock(Clock.fixed(start.plusSeconds(60), ZoneOffset.UTC));
++        mvc.perform(exchange(code, VERIFIER)).andExpect(status().isUnauthorized());
++        verifyNoInteractions(accounts, auth);
++    }
++
++    @Test
++    void concurrentExchangesCreateOneChoice() throws Exception {
++        String code = authorize();
++        var barrier = new CyclicBarrier(2);
++        Callable<Integer> attempt = () -> {
++            barrier.await(5, TimeUnit.SECONDS);
++            return mvc.perform(exchange(code, VERIFIER)).andReturn().getResponse().getStatus();
++        };
++        var pool = Executors.newFixedThreadPool(2);
++        try {
++            var first = pool.submit(attempt);
++            var second = pool.submit(attempt);
++            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
++                    .containsExactlyInAnyOrder(200, 401);
++        } finally {
++            pool.shutdownNow();
++        }
++        verify(accounts, times(1)).start(PROFILE);
++        assertThat(db.queryForObject("SELECT count(*) FROM telegram_auth_flows", Integer.class)).isOne();
++    }
++
++    @Test
++    void rejectsMalformedInputAndKeepsOtherMethodsPrivate() throws Exception {
++        for (String malformed : List.of("", "B".repeat(43), VERIFIER + "=", VERIFIER.substring(1), "/".repeat(43))) {
++            mvc.perform(get(ROOT + "authorize").param("android_challenge", malformed)).andExpect(status().isBadRequest());
++            mvc.perform(exchange(VERIFIER, malformed)).andExpect(status().isBadRequest());
++            mvc.perform(exchange(malformed, VERIFIER)).andExpect(status().isBadRequest());
++        }
++        mvc.perform(get(ROOT + "android/exchange")).andExpect(status().isUnauthorized());
++        mvc.perform(post(ROOT + "accounts").contentType(APPLICATION_JSON).content("{}"))
++                .andExpect(status().isUnauthorized());
++        assertThat(db.queryForObject("SELECT count(*) FROM telegram_auth_flows", Integer.class)).isZero();
++        verifyNoInteractions(accounts, auth);
++    }
++}
+diff --git a/src/test/java/com/taskcenter/service/TelegramOidcDiagnosticsTest.java b/src/test/java/com/taskcenter/service/TelegramOidcDiagnosticsTest.java
+index b705902..bd595cb 100644
+--- a/src/test/java/com/taskcenter/service/TelegramOidcDiagnosticsTest.java
++++ b/src/test/java/com/taskcenter/service/TelegramOidcDiagnosticsTest.java
+@@ -66,7 +66,8 @@ class TelegramOidcDiagnosticsTest {
+         var http = new RestTemplate();
+         server = MockRestServiceServer.bindTo(http).build();
+         var flows = mock(TelegramFlowStore.class);
+-        when(flows.consumeVerifier(STATE)).thenReturn("private-verifier");
++        when(flows.consume("oidc:" + STATE, TelegramOidc.Pending.class))
++                .thenReturn(new TelegramOidc.Pending("private-verifier"));
+         var builder = mock(RestTemplateBuilder.class, RETURNS_SELF);
+         when(builder.build()).thenReturn(http);
+         var oidc = new TelegramOidc(builder, "1234", "private-secret",
+diff --git a/src/test/java/com/taskcenter/service/TelegramOidcTest.java b/src/test/java/com/taskcenter/service/TelegramOidcTest.java
+index 42bedd6..933dff6 100644
+--- a/src/test/java/com/taskcenter/service/TelegramOidcTest.java
++++ b/src/test/java/com/taskcenter/service/TelegramOidcTest.java
+@@ -36,7 +36,7 @@ class TelegramOidcTest {
+         var oidc = new TelegramOidc(builder, "1234", "test-secret",
+                 "https://app.example.test/api/v2/auth/telegram/callback", flows);
+
+-        var auth = oidc.begin();
++        var auth = oidc.begin(null);
+         assertTrue(auth.url().getQuery().contains("code_challenge_method=S256"));
+         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), "other"));
+
+@@ -63,7 +63,9 @@ class TelegramOidcTest {
+                         {"keys":[{"kid":"test-key","kty":"RSA","alg":"RS256","n":"%s","e":"%s"}]}
+                         """.formatted(encoder.encodeToString(key.getModulus().toByteArray()),
+                         encoder.encodeToString(key.getPublicExponent().toByteArray())), MediaType.APPLICATION_JSON));
+-        assertEquals(54321, resumed.exchange("test-code", auth.state(), auth.state()).id());
++        var callback = resumed.exchange("test-code", auth.state(), auth.state());
++        assertEquals(54321, callback.profile().id());
++        assertNull(callback.androidCode());
+         assertThrows(ResponseStatusException.class, () -> oidc.exchange("test-code", auth.state(), auth.state()));
+         server.verify();
+     }

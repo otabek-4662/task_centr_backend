@@ -1,0 +1,14 @@
+/node_modules/
+/www/
+/out/
+*.jks
+*.keystore
+*.p12
+.env*
+**/local.properties
+**/google-services.json
+*.apk
+*.aab
+*.log
+.DS_Store
+/www-qa/
