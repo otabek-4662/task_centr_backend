@@ -279,16 +279,10 @@ if (urlToken) {
 let toastTimer, errorTimer;
 function showToast(msg) {
   clearTimeout(toastTimer);
-  let t = document.getElementById('toast');
-  if (!t) {
-    t = document.createElement('div');
-    t.id = 'toast';
-    t.style = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text-color);color:var(--bg-color);padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.22);z-index:99999;transition:opacity 0.25s;opacity:0;pointer-events:none;';
-    document.body.appendChild(t);
-  }
-  t.textContent = msg;
-  t.style.opacity = '1';
-  toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2400);
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('visible');
+  toastTimer = setTimeout(() => toast.classList.remove('visible'), 2400);
 }
 
 function showErrorNotification(msg) {
@@ -1077,7 +1071,7 @@ let loginBusy = false;
 
 function displayEntry(visible) {
   entry.style.display = visible ? 'block' : 'none';
-  for (const id of ['app-shell', 'bottom-sheet']) document.getElementById(id).inert = visible;
+  syncSheetInteractivity();
   if (!visible) {
     if (history.state?.tcEntry) history.replaceState(null, '');
     homeTour.destroy();
@@ -2717,6 +2711,55 @@ function taskScopeGuard(taskId = currentTaskId) {
   return ()=>epoch===sessionEpoch && wsId===currentWsId && revision===sheetRevision && taskId===currentTaskId;
 }
 const pendingTaskUploads=new Set();
+const sheetDialog = document.getElementById('bottom-sheet');
+const sheetTitle = document.getElementById('sheet-title');
+const sheetOverlay = document.getElementById('sheet-overlay');
+const appShell = document.getElementById('app-shell');
+let sheetOpener = null;
+
+function syncSheetInteractivity() {
+  const onEntry = !token || entry.style.display !== 'none';
+  const open = sheetDialog.classList.contains('active');
+  appShell.toggleAttribute('inert', onEntry || open);
+  appShell.toggleAttribute('data-sheet-background', open && !onEntry);
+  sheetDialog.toggleAttribute('inert', onEntry || !open);
+}
+
+function activateSheet(title) {
+  if (!sheetDialog.classList.contains('active')) {
+    sheetOpener = appShell.contains(document.activeElement) ? document.activeElement : null;
+  }
+  sheetTitle.textContent = title;
+  sheetOverlay.classList.add('active');
+  sheetDialog.classList.add('active');
+  sheetDialog.scrollTop = 0;
+  syncSheetInteractivity();
+  sheetTitle.focus({preventScroll: true});
+  pushSheetState();
+  if (isTma && tg.BackButton) {
+    tg.BackButton.offClick(closeSheet);
+    tg.BackButton.onClick(closeSheet);
+    tg.BackButton.show();
+  }
+}
+
+function visibleSheetControl(element) {
+  return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
+}
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Tab' || event.defaultPrevented || sheetDialog.hasAttribute('inert') || document.querySelector('dialog[open]')) return;
+  const tabbable = [...sheetDialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+    .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && visibleSheetControl(element));
+  const first = tabbable[0], last = tabbable.at(-1);
+  const focused = document.activeElement;
+  const edge = event.shiftKey ? first : last;
+  if (!tabbable.includes(focused) || focused === edge) {
+    event.preventDefault();
+    (event.shiftKey ? last || sheetTitle : first || sheetTitle).focus();
+  }
+});
+
 function hideAllSheetViews() {
   boardTaskEdit=null;
   taskFormScope=null;
@@ -2725,7 +2768,6 @@ function hideAllSheetViews() {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   });
-  window._tcSheetOpen = false;
 }
 
 function pushSheetState() {
@@ -2740,18 +2782,11 @@ function pushSheetState() {
 function openCustomModal(titleText, renderFn) {
   haptic('impact', 'light');
   hideAllSheetViews();
-  document.getElementById('sheet-title').textContent = titleText;
   const customView = document.getElementById('custom-modal-view');
   customView.innerHTML = '';
   customView.style.display = 'block';
+  activateSheet(titleText);
   renderFn(customView);
-  document.getElementById('sheet-overlay').classList.add('active');
-  document.getElementById('bottom-sheet').classList.add('active');
-  pushSheetState();
-  if (isTma && tg.BackButton) {
-    tg.BackButton.show();
-    tg.BackButton.onClick(closeSheet);
-  }
 }
 
 async function getOrFetchTask(taskId) {
@@ -2788,9 +2823,8 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     renderFormPickers();
     taskFormScope={epoch:sessionEpoch,workspaceId:currentWsId};
   }
-  document.getElementById('sheet-overlay').classList.add('active');
-  document.getElementById('bottom-sheet').classList.add('active');
-  pushSheetState();
+  const titles = {create: 'Yangi vazifa yaratish', edit: 'Vazifani tahrirlash', view: 'Vazifa tafsilotlari', quick: 'Tezkor amallar'};
+  activateSheet(titles[mode] || 'Vazifa');
 
   const formView = document.getElementById('task-form-view');
   const detailView = document.getElementById('task-detail-view');
@@ -2798,17 +2832,11 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
 
   currentTaskId = taskId;
   const sheetCurrent = taskScopeGuard(taskId);
-  if (isTma && tg.BackButton) {
-    tg.BackButton.show();
-    tg.BackButton.onClick(closeSheet);
-  }
-
   if (mode === 'create') {
     if (isTma && tg.enableClosingConfirmation) {
       try { tg.enableClosingConfirmation(); } catch (e) {}
     }
     formView.style.display = 'block';
-    document.getElementById('sheet-title').textContent = "Yangi vazifa yaratish";
     document.getElementById('f-id').value = '';
     document.getElementById('f-title').value = '';
     document.getElementById('f-desc').value = '';
@@ -2838,7 +2866,6 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
       try { tg.enableClosingConfirmation(); } catch (e) {}
     }
     formView.style.display = 'block';
-    document.getElementById('sheet-title').textContent = "Vazifani tahrirlash";
     document.getElementById('f-id').value = task.id;
     document.getElementById('f-title').value = task.title || '';
     document.getElementById('f-desc').value = task.description || '';
@@ -2889,7 +2916,6 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     if (!sheetCurrent()) return;
     if (!task) return closeSheet();
     detailView.style.display = 'block';
-    document.getElementById('sheet-title').textContent = "Vazifa tafsilotlari";
     document.getElementById('d-public-id').textContent = task.publicId || 'Vazifa';
     document.getElementById('d-title').textContent = task.title;
     document.getElementById('d-desc').textContent = task.description || "Tavsif kiritilmagan";
@@ -2969,7 +2995,6 @@ window.openSheet = async function (mode, taskId = null, defaultColId = null) {
     if (!sheetCurrent()) return;
     if (!task) return closeSheet();
     quickView.style.display = 'block';
-    document.getElementById('sheet-title').textContent = "Tezkor amallar";
     document.getElementById('qa-title').textContent = task.title;
 
     const sel = document.getElementById('qa-col-select');
@@ -3006,8 +3031,16 @@ window.closeSheet = function (fromPopState = false) {
   taskFormScope=null;
   ++sheetRevision;
   currentTaskId=null;
-  document.getElementById('sheet-overlay').classList.remove('active');
-  document.getElementById('bottom-sheet').classList.remove('active');
+  const wasOpen = sheetDialog.classList.contains('active');
+  sheetOverlay.classList.remove('active');
+  sheetDialog.classList.remove('active');
+  syncSheetInteractivity();
+  if (wasOpen && !appShell.hasAttribute('inert') && !appShell.hidden) {
+    const target = sheetOpener?.isConnected && !sheetOpener.matches(':disabled') && visibleSheetControl(sheetOpener)
+      ? sheetOpener : [...appShell.querySelectorAll('.nav-item.active, .tab-btn.active')].find(visibleSheetControl);
+    target?.focus({preventScroll: true});
+  }
+  sheetOpener = null;
   if (isTma && tg.BackButton) {
     tg.BackButton.hide();
     tg.BackButton.offClick(closeSheet);
@@ -3541,6 +3574,7 @@ window.switchTab = function (tabId) {
   const target = document.getElementById('tab-' + tabId);
   if (target) target.style.display = 'flex';
   currentTab = tabId;
+  appShell.dataset.activeTab = tabId;
   if(tabId!=='chat'){chatLeaveTab();}else chatEnterTab();
   syncSakuraSeason();
   haptic('selection');
@@ -5758,7 +5792,7 @@ function renderProfileView(state) {
 
     <div class="profile-card">
       <button type="button" class="btn-action btn-primary" data-action="auth-flow" data-step="settings"${disabled}>${authFlow.t('Akkaunt xavfsizligi','Account security')}</button>
-      <button type="button" class="btn-action" data-action="auth-flow" data-step="devices"${disabled}>${authFlow.t('Faol qurilmalar','Active devices')}</button>
+      <button type="button" class="btn-action btn-soft" data-action="auth-flow" data-step="devices"${disabled}>${authFlow.t('Faol qurilmalar','Active devices')}</button>
       ${currentUser?.credentialsConfigured === false ? '<button type="button" class="btn-action" data-action="auth-flow" data-step="setup"'+disabled+'>' + authFlow.t('Foydalanuvchi nomi va parolni o‘rnating','Set your username and password') + '</button>' : ''}
     </div>
 
@@ -6065,20 +6099,36 @@ async function refreshNotificationsBadge() {
 
 window.openNotificationsModal = async function () {
   openCustomModal("Bildirishnomalar", async (body) => {
+    const revision = sheetRevision;
+    const current = () => revision === sheetRevision && !sheetDialog.hasAttribute('inert');
     body.innerHTML = '<div class="hint">Yuklanmoqda...</div>';
     try {
       const res = await api('/api/notifications?size=30');
+      if (!current()) return;
       const items = res?.data?.content || res?.data || [];
       body.innerHTML = `
-        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+        <div class="notification-actions" hidden>
           <button type="button" class="btn-chip-action" id="btn-read-all-notifs">✓ Barchasini o'qilgan qilish</button>
         </div>
-        <div id="notifs-list-box" style="max-height:360px;overflow-y:auto;"></div>
+        <div id="notifs-list-box"></div>
       `;
-      body.querySelector('#btn-read-all-notifs').onclick = async () => {
-        await api('/api/notifications/read-all', { method: 'PUT' });
-        refreshNotificationsBadge();
-        openNotificationsModal();
+      const readAll = body.querySelector('#btn-read-all-notifs');
+      readAll.parentElement.hidden = !items.some(n => !n.read);
+      readAll.onclick = async () => {
+        if (!current() || readAll.disabled) return;
+        const restoreFocus = document.activeElement === readAll;
+        readAll.disabled = true;
+        try {
+          await api('/api/notifications/read-all', {method: 'PUT'});
+          if (!current()) return;
+          void refreshNotificationsBadge();
+          openNotificationsModal();
+        } catch {
+          if (current()) {
+            readAll.disabled = false;
+            if (restoreFocus && document.activeElement === document.body) readAll.focus();
+          }
+        }
       };
       const listBox = body.querySelector('#notifs-list-box');
       if (!items.length) {
@@ -6099,17 +6149,23 @@ window.openNotificationsModal = async function () {
         row.querySelector('.n-msg').textContent = n.message || '';
         row.onclick = async () => {
           if (!n.read) {
-            await api(`/api/notifications/${n.id}/read`, { method: 'PUT' });
-            refreshNotificationsBadge();
+            try { await api(`/api/notifications/${n.id}/read`, {method: 'PUT'}); }
+            catch { return; }
+            if (!current()) return;
+            void refreshNotificationsBadge();
           }
           if (n.referenceId && tasksData.some(t => t.id === n.referenceId)) {
             openSheet('view', n.referenceId);
+          } else if (!n.read) {
+            n.read = true;
+            row.style.opacity = '0.65';
+            readAll.parentElement.hidden = items.every(item => item.read);
           }
         };
         listBox.appendChild(row);
       });
-    } catch (e) {
-      body.innerHTML = '<div class="hint">Xatolik yuz berdi</div>';
+    } catch {
+      if (current()) body.innerHTML = '<div class="hint">Xatolik yuz berdi</div>';
     }
   });
 };
