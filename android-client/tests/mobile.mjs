@@ -420,7 +420,13 @@ async function retryWorkspace(page) {
   await boardReady(page);
 }
 
-async function loadingMotion(page) {
+async function loadingMotion(page, expectMotion) {
+  await page.addInitScript(enabled => {
+    Object.defineProperties(navigator, {
+      deviceMemory: { value: enabled ? 8 : 2 },
+      hardwareConcurrency: { value: enabled ? 8 : 2 }
+    });
+  }, expectMotion);
   let releaseProfile;
   const profile = new Promise(resolve => { releaseProfile = resolve; });
   await page.route('**/api/me', async route => {
@@ -431,19 +437,24 @@ async function loadingMotion(page) {
   const loader = page.locator('#loader');
   const cup = loader.locator('.launch-china');
   try {
-    await enter(page, 'sinov');
+    await Promise.all([page.waitForRequest('**/api/me'), enter(page, 'sinov')]);
     await loader.waitFor({state:'visible'});
-    // Sample after the old 360 ms entrance would already have stopped.
-    const transforms = await cup.evaluate(async img => {
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-      await wait(650);
-      const a=getComputedStyle(img).transform;
-      await wait(250);
-      return [a,getComputedStyle(img).transform];
-    });
-    assert.notEqual(transforms[0],transforms[1], 'Piyola kutish paytida harakatlanishi kerak');
     assert.equal(await loader.locator('canvas').count(), 0);
-    if(process.env.MEASURE_MOTION==='1'){
+    assert.equal(await page.locator('html.mobile-lite').count(), expectMotion ? 0 : 1);
+    if (expectMotion) {
+      // Sample after the entrance, while the workspace request is still held.
+      await page.waitForFunction(() => {
+        const cup = document.querySelector('#loader .launch-china');
+        return cup.getAnimations().some(animation =>
+          animation.animationName === 'android-cup-drift' && animation.currentTime > 650);
+      });
+      const firstPose = await cup.evaluate(img => getComputedStyle(img).transform);
+      await page.waitForFunction(pose =>
+        getComputedStyle(document.querySelector('#loader .launch-china')).transform !== pose, firstPose);
+    } else {
+      assert.equal(await cup.evaluate(img => getComputedStyle(img).animationName), 'none');
+    }
+    if(expectMotion && process.env.MEASURE_MOTION==='1'){
       const cdp=await page.context().newCDPSession(page);
       try {
         await cdp.send('Emulation.setCPUThrottlingRate', {rate:4});
@@ -468,17 +479,20 @@ async function loadingMotion(page) {
         console.log('MOTION-Chromium-CPU4x', JSON.stringify(result));
       } finally { await cdp.send('Emulation.setCPUThrottlingRate',{rate:1}); await cdp.detach(); }
     }
-    await page.emulateMedia({reducedMotion:'reduce'});
-    await page.waitForFunction(() =>
-      getComputedStyle(document.querySelector('#loader .launch-china')).animationName === 'none');
-    await page.emulateMedia({reducedMotion:'no-preference'});
+    if (expectMotion) {
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.waitForFunction(() =>
+        getComputedStyle(document.querySelector('#loader .launch-china')).animationName === 'none');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+    }
   } finally { releaseProfile(); }
   await boardReady(page);
   assert.equal(await cup.evaluate(img => img.getAnimations().length),0,'Yopilgan yuklanish rasmini chizishni to‘xtatish');
 }
 
 try {
-  await scenario('loading-motion',393,851,loadingMotion,'no-preference');
+  await scenario('loading-motion',393,851, page => loadingMotion(page, true), 'no-preference');
+  await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);
   await scenario('workspace-retry',393,851,retryWorkspace);
   await scenario('telegram-rc3-manual-return',320,568,independentTelegram);
