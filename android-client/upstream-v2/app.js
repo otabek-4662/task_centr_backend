@@ -11,7 +11,8 @@ const appThemes = {
   'gold-ai': { label: 'Royal Gold AI', icon: '👑' },
   eclipse: { label: 'ECLIPSE', icon: '✦' },
   lunar: { label: 'Oy ufqi', icon: '☾' },
-  pixel: { label: 'Pixel 2000', icon: '👾' }
+  pixel: { label: 'Pixel 2000', icon: '👾' },
+  sakura: { label: 'Sakura Dusk', icon: '✿' }
 };
 
 const eclipseOptions = {
@@ -1746,7 +1747,7 @@ window.toggleHeroShowcase = function () {
 };
 
 window.interactWithPiyola = function () {
-  if (document.documentElement.dataset.sakuraSeason==='on' && document.documentElement.dataset.theme!=='lunar' && currentUserId && currentTab==='board') return openSakuraSummary();
+  if (document.documentElement.dataset.theme==='sakura' && currentUserId && currentTab==='board') return openSakuraSummary();
   const card = document.querySelector('.hero-piyola-card3d');
   if (card) {
     card.classList.remove('piyola-bounce');
@@ -1793,7 +1794,7 @@ function sakuraOwnTasks() {
 }
 function updateSakuraProgress() {
   const stage=document.getElementById('sakura-tree');
-  if(!stage||document.documentElement.dataset.sakuraSeason!=='on')return;
+  if(!stage||document.documentElement.dataset.theme!=='sakura')return;
   const own=sakuraOwnTasks(), done=own?.filter(t=>t.done).length||0;
   const key=own===null?null:JSON.stringify([sessionEpoch,currentWsId,currentUserId]);
   const celebrate=Boolean(key&&key===sakuraProgressKey&&done>sakuraDone);
@@ -1806,11 +1807,12 @@ function updateSakuraProgress() {
 }
 function syncSakuraSeason() {
   const root=document.documentElement;
-  const on=sakuraSeasonActive();
-  if(root.dataset.sakuraSeason!==(on?'on':'off')) {
-    root.dataset.sakuraSeason=on?'on':'off';
-    document.getElementById('hero-3d-viewport')?.setAttribute('aria-label',on?'Sakura Dusk qishki archa':'3D Paxta gulli piyola sahnasi');
-    document.getElementById('eclipse-piyola')?.setAttribute('aria-label',on?'Qishki archa: maqom, statistika va Fokus':'Vazifalar holatini ko‘rish');
+  const on=root.dataset.theme==='sakura';
+  const viewport=document.getElementById('hero-3d-viewport');
+  const label=on?'Sakura Dusk qishki archa':'3D Paxta gulli piyola sahnasi';
+  if(viewport?.getAttribute('aria-label')!==label){
+    viewport?.setAttribute('aria-label',label);
+    if(on)updateSakuraProgress();
   }
   const button=document.getElementById('sakura-tree');
   if(!button)return;
@@ -1907,7 +1909,7 @@ window.sakuraFocusActive=function(){
   banner?.scrollIntoView?.({block:'nearest'});
 };
 function sakuraNotificationEffect(event){
-  if(!sakuraSeasonActive()||!currentUserId||currentTab!=='board'||!sakuraMotionAllowed()||activeFocusTimer?.taskId)return;
+  if(document.documentElement.dataset.theme!=='sakura'||!sakuraSeasonActive()||!currentUserId||currentTab!=='board'||!sakuraMotionAllowed()||activeFocusTimer?.taskId)return;
   if(event?.type!=='NEW_NOTIFICATION'||!event.data?.id||event.data.read===true)return;
   const key=String(currentUserId);if(sakuraNoticeScope!==key){sakuraNoticeScope=key;sakuraNotices.clear();sakuraLastNotice=0;}
   if(sakuraNotices.has(event.data.id))return;
@@ -1915,8 +1917,8 @@ function sakuraNotificationEffect(event){
   const now=Date.now();if(now-sakuraLastNotice<4000)return;sakuraLastNotice=now;
   const stage=document.getElementById('sakura-tree');
   const expanded=stage?.getClientRects().length&&!document.getElementById('hero-showcase')?.classList.contains('collapsed');
-  const target=expanded?stage:[document.querySelector('.sakura-mini'),document.getElementById('eclipse-piyola')].find(el=>el?.getClientRects().length);
-  if(!target)return;target.classList.remove('sakura-notice');void target.offsetWidth;target.classList.add('sakura-notice');
+  const target=expanded?stage:document.querySelector('.sakura-mini');
+  if(!target?.getClientRects().length)return;target.classList.remove('sakura-notice');void target.offsetWidth;target.classList.add('sakura-notice');
   if(expanded)sakuraStageController?.snow();
 }
 
@@ -4108,7 +4110,12 @@ function setChatQuickStatus(open){
 }
 window.toggleChatQuickStatus=function(){setChatQuickStatus(document.getElementById('chat-dev-bar')?.hidden);};
 function applyChatTone(tone){const tab=document.getElementById('tab-chat');tab.dataset.chatTone=tone==='light'?'light':'dark';if(currentTab==='chat')document.getElementById('app-shell').dataset.chatTone=tab.dataset.chatTone;const b=tab.querySelector('[data-action="chat-theme"]');if(b){b.textContent=tone==='light'?'☾':'☀';b.setAttribute('aria-label',tone==='light'?'Qora mavzu':'Yorug‘ mavzu');}}
-window.toggleChatTone=function(){const tone=document.getElementById('tab-chat').dataset.chatTone==='light'?'dark':'light';applyChatTone(tone);try{localStorage.setItem('tc_chat_tone',tone);}catch{}};
+window.toggleChatTone=function(){
+  if(document.documentElement.dataset.theme!=='sakura')return;
+  const tone=document.getElementById('tab-chat').dataset.chatTone==='light'?'dark':'light';
+  applyChatTone(tone);
+  try{localStorage.setItem('tc_chat_tone',tone);}catch{}
+};
 applyChatTone(readPreference('tc_chat_tone')==='light'?'light':'dark');
 chatMedia.addEventListener('change',()=>{syncChatLayout();if(chatRoomVisible()&&currentTab==='chat')loadChatMessages();});
 function handleChatViewportResize(){updateChatViewport();if(chatRoomVisible()&&document.activeElement?.id==='chat-msg-input')requestAnimationFrame(()=>requestAnimationFrame(()=>{const box=document.getElementById('chat-messages-box');if(box)box.scrollTop=box.scrollHeight;}));}
