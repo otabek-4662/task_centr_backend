@@ -7,8 +7,8 @@ android {
         applicationId "uz.choylashamiz.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "2.0.0-rc.3"
+        versionCode 13
+        versionName "2.0.0-rc.4"
         manifestPlaceholders = [choyScheme: "choylashamiz", choyAppHost: "task-centr-backend.onrender.com", choyAppLinkVerify: "true"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
