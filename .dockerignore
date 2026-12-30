@@ -13,4 +13,4 @@ swagger_auth_test*.ps1
 .env
 .env.*
 uploads
-
+android-client/

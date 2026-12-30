@@ -1,0 +1,166 @@
+package uz.choylashamiz.app.net;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.Iterator;
+
+/** Auth network calls are serialized. Logout can interrupt them without waiting for HTTP. */
+final class Session {
+    interface Storage {
+        String read(String name) throws IOException;
+        void write(String name, String value) throws IOException;
+    }
+
+    static final class Expired extends Exception {}
+
+    private static final String REFRESH = "refresh.v1";
+    private static final String TELEGRAM_HANDOFF = "telegram-handoff.v1";
+    private static final long HANDOFF_TTL = 300000;
+    private static final java.util.regex.Pattern VERIFIER = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]");
+    private static final java.util.regex.Pattern ATTEMPT =
+        java.util.regex.Pattern.compile("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
+    record TelegramHandoff(String verifier, long expires, String attempt) {}
+
+    private final Storage storage;
+    private long generation;
+    private VerificationCookies cookies;
+
+    Session(Storage storage) {
+        this.storage = storage;
+    }
+
+    synchronized long generation() { return generation; }
+
+    synchronized void check(long expected) throws Expired {
+        if (generation != expected) throw new Expired();
+    }
+
+    synchronized VerificationCookies cookies(long expected) throws Expired {
+        check(expected);
+        if (cookies == null) cookies = new VerificationCookies(storage);
+        return cookies;
+    }
+
+    synchronized boolean available() throws IOException {
+        return storage.read(REFRESH) != null;
+    }
+
+    synchronized String take(long expected) throws Expired, IOException {
+        check(expected);
+        String token = storage.read(REFRESH);
+        if (token == null) throw new Expired();
+        // A crash or lost response must never cause replay of a spent token. The API
+        // invalidates every device on replay. Restore only a definitely unused token.
+        storage.write(REFRESH, null);
+        return token;
+    }
+
+    private static boolean validHandoff(String verifier, long expires, long now) {
+        return verifier != null && VERIFIER.matcher(verifier).matches()
+            && expires > now && expires - now <= HANDOFF_TTL;
+    }
+
+    synchronized void saveTelegramHandoff(long expected, String verifier, long expires, long now)
+        throws Expired, IOException {
+        saveTelegramHandoff(expected, verifier, expires, now, null);
+    }
+
+    synchronized void saveTelegramHandoff(long expected, String verifier, long expires, long now, String attempt)
+        throws Expired, IOException {
+        check(expected);
+        if ((attempt != null && !ATTEMPT.matcher(attempt).matches())
+            || !validHandoff(verifier, expires, now) || storage.read(REFRESH) != null)
+            throw new IllegalArgumentException();
+        storage.write(TELEGRAM_HANDOFF, expires + "\n" + verifier + (attempt == null ? "" : "\n" + attempt));
+    }
+
+    synchronized TelegramHandoff readTelegramHandoff(long expected, long now) throws Expired, IOException {
+        check(expected);
+        String stored = storage.read(TELEGRAM_HANDOFF);
+        if (stored == null) return null;
+        if (storage.read(REFRESH) == null && stored.length() <= 100) {
+            String[] fields = stored.split("\n", -1);
+            if (fields.length == 2 || (fields.length == 3 && ATTEMPT.matcher(fields[2]).matches())) {
+                try {
+                    long expires = Long.parseLong(fields[0]);
+                    if (validHandoff(fields[1], expires, now)) return new TelegramHandoff(fields[1], expires, fields.length == 3 ? fields[2] : null);
+                } catch (NumberFormatException malformed) { /* invalidate */ }
+            }
+        }
+        storage.write(TELEGRAM_HANDOFF, null);
+        return null;
+    }
+
+    synchronized void clearTelegramHandoff(long expected) throws Expired, IOException {
+        check(expected);
+        storage.write(TELEGRAM_HANDOFF, null);
+    }
+
+    synchronized void save(long expected, String token) throws Expired, IOException {
+        check(expected);
+        storage.write(TELEGRAM_HANDOFF, null);
+        storage.write(REFRESH, token);
+    }
+
+    synchronized String logout() throws IOException {
+        generation++;
+        if (cookies != null) cookies.detach();
+        cookies = null;
+        try {
+            return storage.read(REFRESH);
+        } finally {
+            try { storage.write(TELEGRAM_HANDOFF, null); }
+            finally { storage.write(REFRESH, null); }
+        }
+    }
+
+    /** Reconstruct JSON before passing it back across the bridge. Never serialize this object. */
+    static final class Login {
+        final String body;
+        final String refresh;
+
+        Login(String response) throws JSONException {
+            JSONObject root = new JSONObject(response);
+            JSONObject data = root.optJSONObject("data");
+            JSONObject nested = data == null ? null : data.optJSONObject("session");
+            String direct = strip(data);
+            String inner = strip(nested);
+            if (direct != null && inner != null) throw new JSONException("Invalid session");
+            refresh = direct != null ? direct : inner;
+            // Fail closed if a future API introduces an unrecognized session shape.
+            checkRedacted(root);
+            body = root.toString();
+        }
+
+        private static void checkRedacted(Object value) throws JSONException {
+            if (value instanceof JSONObject object) {
+                if (!object.isNull("refreshToken") && !"stored".equals(object.opt("refreshToken"))) {
+                    throw new JSONException("Unexpected credentials");
+                }
+                Iterator<String> keys = object.keys();
+                while (keys.hasNext()) checkRedacted(object.opt(keys.next()));
+            } else if (value instanceof JSONArray array) {
+                for (int i = 0; i < array.length(); i++) checkRedacted(array.opt(i));
+            }
+        }
+
+        private static String strip(JSONObject object) throws JSONException {
+            if (object == null || object.isNull("refreshToken")) return null;
+            String token = required(object, "refreshToken");
+            required(object, "token");
+            object.put("refreshToken", "stored");
+            return token;
+        }
+    }
+
+    static String required(JSONObject data, String name) throws JSONException {
+        Object value = data.opt(name);
+        if (!(value instanceof String token) || token.isEmpty() || token.length() > 8192) {
+            throw new JSONException("Invalid session");
+        }
+        return token;
+    }
+}

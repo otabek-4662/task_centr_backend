@@ -1,0 +1,18 @@
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#010815</item>
+        <item name="android:statusBarColor">#010815</item>
+        <item name="android:navigationBarColor">#010815</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorAccent">#286192</item>
+    </style>
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#010815</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/piyola_inset</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>

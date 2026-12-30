@@ -1,0 +1,215 @@
+/* The native parent handles IME, cutout and system bar insets. */
+html, body { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+button, a, [role=button] { touch-action: manipulation; }
+:where(button, a, [role=button], input):focus-visible { outline: 2px solid #68dded; outline-offset: 3px; }
+#mobile-status {
+  position:fixed;z-index:2147483646;top:8px;left:50%;transform:translateX(-50%);
+  width:max-content;max-width:calc(100vw - 24px);border-radius:14px;
+  border:1px solid #ecc89065;background:#271e17;color:#ffe4b7;font:600 13px/1.45 Manrope, sans-serif;
+  padding:8px 14px;box-shadow:0 4px 18px #040b1b44;pointer-events:none;text-align:center;
+}
+#mobile-status[hidden] {display:none}
+#app-shell[inert]:not([data-sheet-background]){visibility:hidden}
+#app-shell .tab-btn { min-height:48px; }
+#app-shell .chat-composer input, #app-shell .chat-composer button {min-height:48px}
+#app-shell .list {overscroll-behavior-y:contain}
+#app-shell .card {content-visibility:auto;contain-intrinsic-size:auto 112px}
+#app-shell .card.sortable-chosen { content-visibility:visible }
+#app-shell .chat-messages-box {overscroll-behavior:contain}
+#app-shell .chat-messages-box > * {content-visibility:auto;contain-intrinsic-size:auto 60px}
+#app-shell input, #app-shell textarea, .entry input {scroll-margin-block:16px}
+#bottom-sheet {max-height:96vh;max-height:96dvh}
+.mobile-lite .card, .mobile-lite .app-header, .mobile-lite .entry-panel, .mobile-lite .bottom-nav {
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+.paused-app *, .paused-app *::before,.paused-app *::after {animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+  *, *::after, *::before { scroll-behavior:auto!important; animation-duration:0.01ms!important;animation-iteration-count:1!important; transition-duration:0.01ms!important }
+}
+@media(max-width:480px){
+  .entry .entry-box input, .chat-composer input, .sheet-body input {font-size:16px}
+  #app-shell .card .card-title {overflow-wrap:anywhere}
+  #app-shell .tab-btn:active, .entry button:active {transform:scale(.97)}
+  #app-shell .profile-card {min-width:0;overflow-wrap:anywhere}
+  #app-shell .chat-composer input {min-width:0}
+  .home-methods .method-option, .entry .entry-alt {min-height:48px}
+}
+@media(max-height:470px){.entry .entry-panel {padding-block:12px}.entry {overflow-y:auto}}
+
+#login-view .entry-home:not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; align-self:flex-start;
+  width:max-content; min-height:48px; color:#fff8e5; background:#07172eef;
+  border:1px solid #eed1909e; border-radius:13px; padding:7px 14px; font:700 14px Choy,sans-serif;
+}
+#home-view .home-header {z-index:4;isolation:isolate}
+#home-view .home-brand {text-shadow:0 1px 6px #000}
+@supports not (height:100dvh) {
+  html {--tg-viewport-stable-height:100vh}
+}
+@supports not (color:color-mix(in srgb, red, blue)) {
+  [data-theme="eclipse"] #app-shell .col {background:#101c35;border-color:#576a8c}
+  [data-theme="eclipse"] #app-shell .card {background:#172443;border-color:#576a8c}
+}
+
+/* Keep the porcelain photograph on its own layer. Animate only pose and light. */
+#loader.cosmos .launch-china {
+  -webkit-mask:none;
+  mask:none;
+  animation:none;
+}
+html:not(.no-animations) #loader.cosmos .launch-scene::after {
+  animation:none;
+  opacity:.5;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.no-animations) #loader.cosmos[data-loading]:not([data-still]) .launch-china {
+    animation:android-cup-enter 400ms cubic-bezier(.2,.7,.2,1) both,
+      android-cup-drift 3.2s 400ms ease-in-out infinite;
+  }
+  html:not(.no-animations) #loader.cosmos[data-loading]:not([data-still]) .launch-scene::after {
+    animation:android-cup-light 3.2s 400ms ease-in-out infinite;
+  }
+}
+#loader.cosmos[data-paused] .launch-china,
+#loader.cosmos[data-paused] .launch-scene::after {
+  animation-play-state:paused!important;
+}
+@keyframes android-cup-enter {
+  from {opacity:.25;transform:translate3d(-50%,-45%,0) rotate(-3deg) scale(.96)}
+  to {opacity:1;transform:translate3d(-50%,-50%,0)}
+}
+@keyframes android-cup-drift {
+  0%,100% {transform:translate3d(-50%,-50%,0)}
+  25% {transform:translate3d(-49%,calc(-50% - 10px),0) rotate(2.2deg)}
+  55% {transform:translate3d(-50%,calc(-50% - 13px),0) rotate(-1.6deg)}
+  78% {transform:translate3d(-51%,calc(-50% - 5px),0) rotate(-.7deg)}
+}
+@keyframes android-cup-light {
+  0%,100% {opacity:.25;transform:translate3d(-65%,-35%,0) scale(.65)}
+  32% {opacity:.85;transform:translate3d(-30%,-75%,0) scale(1)}
+  68% {opacity:.4;transform:translate3d(-40%,-60%,0) scale(.8)}
+}
+.workspace-load-state {
+  display:grid;justify-items:start;gap:10px;align-self:start;
+  padding:18px;margin:12px;max-width:min(440px,calc(100% - 24px));
+  background:var(--surface-color);border:1px solid var(--line);border-radius:14px;
+}
+.workspace-load-state p {margin:0}
+.mobile-lite .home-methods,
+.mobile-lite :is(.sheet-overlay,.card,.top-header,.bottom-tab-bar,.entry-panel) {
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+
+/* Defaults for elements whose optional Lunar stylesheet is loaded on selection. */
+html:not([data-theme="lunar"]) :is(.lunar-scene,.lunar-wordmark,.lunar-title-prefix,.lunar-mobile-mark){display:none}
+.ec-title-prefix {font:inherit}
+html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(115deg,#131a25,transparent),url("/app/lunar/oy.webp") 70% 42% / auto 180% no-repeat,#222e40}
+/* Use actual, non-overlapping targets rather than oversized pseudo-elements. */
+@media (max-width:760px){
+  #app-shell :is(.col-header-left,.col-btn,.ec-col-menu,.composer-expand-btn),#main-filters .chip {
+    min-height:48px;
+  }
+  #app-shell :is(.col-btn,.ec-col-menu,.composer-expand-btn){min-width:48px;flex-shrink:0}
+  #home-view :is(.home-brand,.home-signin,.home-pause,.method-close,.home-track button),#loader-retry {min-height:48px;min-width:48px}
+  #main-filters .chip {min-width:48px}
+}
+/* Low-memory mode: match the loader's completed cup to the static Home poster.
+   Avoid the shade-mask/intro transition and unnecessary endless glow redraws. */
+.mobile-lite #loader.cosmos .launch-china,.mobile-lite #loader.cosmos .launch-scene::after,
+.mobile-lite .home .home-primary::after {animation:none!important}
+.mobile-lite .home-poster .launch-china {-webkit-mask:none!important;mask:none!important}
+.mobile-lite .home-methods::backdrop {backdrop-filter:none}
+
+/* Accessible bounded board pager. */
+.board-more{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:8px 0;}
+.board-more button{min-height:48px;min-width:48px;}
+.member-avatar[aria-pressed],.tag-choice[aria-pressed]{font:inherit;}
+
+/* V2 daily navigation: four direct destinations plus accessible More.
+   Large enough for a thumb at 360px; no extra renderer or animated dependency. */
+#app-shell .v2-bottom-nav {display:flex;justify-content:space-evenly;gap:3px}
+#app-shell .v2-bottom-nav .tab-btn {flex:1;max-width:none;min-width:0;min-height:54px;font-size:11px;gap:4px}
+#app-shell .v2-bottom-nav .tab-btn svg {width:21px;height:21px}
+#mobile-more-button {background:none;border:0;color:inherit;font-family:inherit;cursor:pointer}
+#mobile-more-menu {position:fixed;inset:auto 10px max(10px,env(safe-area-inset-bottom));width:calc(100vw - 20px);max-width:440px;max-height:70dvh;margin:0 auto;padding:14px;border:1px solid var(--line,#aab2c2);background:var(--surface,#f9faff);color:var(--text,#18233c);border-radius:16px;box-shadow:0 12px 48px #0005;overflow:auto}
+#mobile-more-menu::backdrop {background:#0007}
+#mobile-more-menu header {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#mobile-more-menu h2 {font-size:18px;margin:0}
+#mobile-more-close {min-width:48px;min-height:48px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:25px}
+#mobile-more-menu .v2-more-items {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#mobile-more-menu .tab-btn {min-height:64px;max-width:none;min-width:0;font-size:14px;border:1px solid var(--line,#aab2c2);border-radius:12px;cursor:pointer;color:inherit}
+#mobile-more-menu .tab-btn svg {width:23px;height:23px}
+#mobile-more-menu .tab-btn.active {border:2px solid var(--btn-color,#548ebc)}
+[data-theme=dark] #mobile-more-menu,[data-theme=eclipse] #mobile-more-menu,[data-theme=gold-ai] #mobile-more-menu,[data-theme=lunar] #mobile-more-menu {background:#182036;color:#eef2ff}
+@media(min-width:1024px){#app-shell .v2-bottom-nav{display:none}}
+
+/* Native Home must keep every action usable even with a short visible viewport. */
+@media (max-width:1024px) {
+  #home-view :is(.home-primary,.home-secondary,.home-signin,.home-brand,.home-track button,.home-pause,.method-close){min-height:48px}
+  #home-view .home-pause{min-width:48px}
+  .mobile-lite #home-view .home-methods[open]{animation:none}
+}
+@media (orientation:portrait) and (max-height:580px) {
+  #home-view .home-pin{grid-template-rows:max(10%,50px) minmax(0,1fr) max(10%,54px)}
+  #home-view .home-center{grid-template-rows:minmax(0,1fr) auto}
+  #home-view .home-illustration{position:relative;grid-row:1;top:auto;left:auto;transform:none;align-self:center;justify-self:center;height:100%;width:auto;max-height:38vh;max-width:64vw;min-height:0}
+  #home-view .home-copy{padding-bottom:7px}
+  #home-view .home-actions{margin-top:8px;gap:2px}
+  #home-view .home-text p{margin-top:8px}
+}
+
+#telegram-attempt {
+  box-sizing: border-box;
+  width: min(calc(100% - 32px), 400px);
+  max-height: calc(100% - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 0 20px 16px;
+  border: 1px solid #345375;
+  border-radius: 22px;
+  background: #101826;
+  color: #f1f7ff;
+  color-scheme: dark;
+  overflow: auto;
+}
+#telegram-attempt::backdrop { background: #050e1ae0; }
+#telegram-attempt header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #35475c;
+  font-weight: 700;
+}
+#telegram-attempt .telegram-back {
+  border: 0;
+  width: 48px;
+  flex: 0 0 48px;
+  padding: 0;
+  margin-left: -12px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.55rem;
+}
+#telegram-attempt .telegram-attempt-body { text-align: center; padding-top: 24px; }
+#telegram-attempt .telegram-logo { display: block; margin: 0 auto 12px; }
+#telegram-attempt .telegram-logo svg { width: 42px; height: 42px; }
+#telegram-attempt .telegram-return-hint {
+  padding: 10px;
+  border: 1px solid #345375;
+  border-radius: 10px;
+  background: #172638;
+}
+#telegram-attempt h2 { margin: 0; font-size: 1.35rem; line-height: 1.25; }
+#telegram-attempt p { margin: 12px 0 20px; color: #bcd0e7; line-height: 1.5; }
+#telegram-attempt button {
+  display: block;
+  min-height: 48px;
+  width: 100%;
+  border: 1px solid #345375;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: 700 1rem/1.25 system-ui, sans-serif;
+}
+#telegram-attempt .telegram-check { background: #1276a9; color: #fff; }
+#telegram-attempt .telegram-cancel { margin-top: 4px; background: transparent; border-color: transparent; color: #bcd0e7; }
+#telegram-attempt button:disabled { opacity: .65; }
+#telegram-attempt button:focus-visible { outline: 2px solid #f1f7ff; outline-offset: 2px; }

@@ -1,0 +1,248 @@
+[data-theme="lunar"] {
+  color-scheme: dark;
+  --bg-color: #0a0b10;
+  --bg-elevated: #12151d;
+  --surface-color: #191c26;
+  --surface-glass: #13161fee;
+  --sec-bg-color: #232733;
+  --text-color: #f7f2ec;
+  --hint-color: #b9b7bf;
+  --link-color: #f3c795;
+  --btn-color: #e9bd8d;
+  --btn-hover: #ffd5a3;
+  --btn-text-color: #211509;
+  --gold: #f3c795;
+  --gold-deep: #e4ac71;
+  --gold-soft: #f3c79524;
+  --accent-soft: #f3c79524;
+  --line-strong: #e6c19670;
+  --sticker-ink: #f3c795;
+  --sticker-bg: #3b2e29;
+}
+
+.theme-swatch.lunar {
+  background: radial-gradient(circle at 68% 32%, #ffd19c 5%, #88705c 14%, transparent 16%),
+              linear-gradient(169deg, #08090e 52%, #745039 77%, #27272e 80%);
+}
+
+.lunar-scene { display: none; }
+
+[data-theme="lunar"] #tab-board { isolation: isolate; }
+[data-theme="lunar"] .lunar-scene {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, #0a0b10c4, transparent 74%),
+              linear-gradient(#08090d 23%, transparent 72%),
+              url("oy-foni.webp") 78% bottom / max(100%, 960px) auto no-repeat,
+              #08090d;
+}
+
+.lunar-moon, .lunar-glow, .lunar-asteroid {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+
+.lunar-moon {
+  inset: 0 6% auto auto;
+  width: clamp(170px, 23vw, 370px);
+  aspect-ratio: 3 / 2;
+  background: url("oy.webp") center / contain no-repeat;
+  opacity: .86;
+}
+
+.lunar-glow {
+  inset: auto 0 12%;
+  height: 34%;
+  background: radial-gradient(ellipse 34% 45% at 80% 65%, #f3a55c38, transparent);
+  opacity: .62;
+}
+
+.lunar-asteroid {
+  width: clamp(35px, 7vw, 94px);
+  aspect-ratio: 3 / 2;
+  background: url("asteroid.webp") center / contain no-repeat;
+}
+
+.lunar-asteroid-near { top: 85px; right: 32%; }
+.lunar-asteroid-far { top: 24px; right: 11%; width: 27px; opacity: .65; }
+
+[data-theme="lunar"] .ec-heading {
+  display: flex;
+  align-items: center;
+  padding: clamp(16px, 4vh, 44px) clamp(16px, 3vw, 44px);
+  min-height: clamp(102px, 24vh, 215px);
+  flex: none;
+  background: linear-gradient(90deg, #08090de6 7%, #08090d85 48%, transparent 71%);
+}
+
+[data-theme="lunar"] #ec-board-title {
+  margin: 0 0 5px;
+  color: var(--text-color);
+  font: 700 clamp(24px, 3.8vw, 54px)/1.08 Georgia, serif;
+}
+
+[data-theme="lunar"] #ec-board-title span { background: none; -webkit-text-fill-color: currentColor; color: #f3c795; }
+[data-theme="lunar"] #ec-workspace-title { color: var(--hint-color); }
+[data-theme="lunar"] :is(.ec-team-icon, .ec-filigree, #eclipse-piyola) { display: none; }
+[data-theme="lunar"] #main-filters { background: #10121ad9; }
+[data-theme="lunar"] #board-container .col { background: #12151ded; }
+[data-theme="lunar"] #board-container .card { background: #212530; }
+[data-theme="lunar"] :focus-visible { outline: 2px solid #ffd5a3; outline-offset: 2px; }
+
+@media (hover: hover) {
+  [data-theme="lunar"] :is(.btn-primary, #board-container .card):hover {
+    box-shadow: 0 0 19px #efbb7b44;
+    border-color: var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme="lunar"]:not(.no-animations) .lunar-scene { animation: lunar-reveal 720ms ease-out both; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-glow { animation: lunar-light 6s ease-in-out infinite alternate; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid { animation: lunar-drift 12s ease-in-out infinite alternate; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid-far { animation-duration: 21s; animation-direction: alternate-reverse; }
+  [data-theme="lunar"][data-ec-paused] :is(.lunar-scene, .lunar-glow, .lunar-asteroid) { animation-play-state: paused; }
+}
+
+@keyframes lunar-reveal {
+  from { opacity: .45; transform: scale(1.025); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes lunar-light { from { opacity: .25; } to { opacity: .95; } }
+@keyframes lunar-drift {
+  from { transform: translate(-16px, 4px) rotate(-16deg); }
+  to { transform: translate(22px, -9px) rotate(12deg); }
+}
+
+@media (max-width: 760px) {
+  [data-theme="lunar"] .ec-heading { min-height: 115px; padding-block: 18px; }
+  [data-theme="lunar"] .lunar-scene { background-size: auto, auto, 780px auto, auto; }
+  .lunar-moon { width: 155px; right: -18px; top: 0; opacity: .6; }
+  .lunar-asteroid-near { right: 10%; top: 78px; width: 31px; }
+  .lunar-asteroid-far { display: none; }
+  [data-theme="lunar"]:not(.no-animations) .lunar-asteroid-near { animation-duration: 20s; }
+}
+
+.lunar-wordmark, .lunar-title-prefix { display: none; }
+.ec-title-prefix { font: inherit; }
+
+[data-theme="lunar"] {
+  --bg-color: #0a0d13;
+  --bg-elevated: #121821;
+  --surface-color: #181f2a;
+  --surface-glass: #181f2af2;
+  --sec-bg-color: #242e3c;
+  --text-color: #edf4fc;
+  --hint-color: #b0c0d4;
+  --link-color: #c2dcfa;
+  --btn-color: #d8e6f7;
+  --btn-hover: #edf5ff;
+  --btn-text-color: #132032;
+  --gold: #bfd6f2;
+  --gold-deep: #94b4d9;
+  --gold-soft: #a8c8f027;
+  --accent-soft: #a8c8f027;
+  --line: #acc5e32e;
+  --line-strong: #acc5e36a;
+  --sticker-bg: #28384d;
+  --sticker-ink: #d4e8ff;
+}
+[data-theme="lunar"] .sidebar {
+  background: radial-gradient(ellipse at 0 0,#252d3a,transparent 52%),#10141b;
+  border-color: var(--line);
+}
+[data-theme="lunar"] .sidebar-brand :is(.brand-badge,.brand-text) { display: none; }
+[data-theme="lunar"] .lunar-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f1f5fa;
+  font-size: 19px;
+  letter-spacing: -.045em;
+}
+.lunar-wordmark strong span { color: #b6c7dc; }
+.lunar-brand-moon {
+  width: 42px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  background: url("oy.webp") center / auto 111% no-repeat;
+  filter: grayscale(.85) drop-shadow(0 0 7px #acc9ef50);
+}
+[data-theme="lunar"] .nav-item.active {
+  color: #e9f4ff;
+  background: linear-gradient(100deg,#2d394a,#1a222f);
+  border-color: #8ca8ca55;
+}
+[data-theme="lunar"] .ec-title-prefix { display: none; }
+[data-theme="lunar"] .lunar-title-prefix { display: inline; font-weight: 750; color: #f3f7fc; }
+[data-theme="lunar"] #ec-board-title {
+  color: #d9e3ef;
+  font: 320 clamp(26px,4.8vw,68px)/1.04 system-ui,sans-serif;
+  letter-spacing: -.055em;
+}
+[data-theme="lunar"] #ec-board-title span { color: #d9e3ef; }
+[data-theme="lunar"] #ec-workspace-title {
+  padding-left: 10px;
+  border-left: 2px solid #b8cce7;
+  letter-spacing: .015em;
+}
+[data-theme="lunar"] #main-filters {
+  background: #101720e8;
+  border-block: 1px solid var(--line);
+}
+[data-theme="lunar"] :is(.btn-primary,.filter-chip.active) {
+  background: var(--btn-color);
+  color: var(--btn-text-color);
+  border-color: #eff5ff;
+}
+[data-theme="lunar"] .btn-primary:hover { background: var(--btn-hover); }
+[data-theme="lunar"] .profile-card {
+  background: linear-gradient(145deg,#212b3a,#141a24 76%);
+  border-color: var(--line);
+  box-shadow: inset 0 1px #bdcee41f, var(--shadow-1);
+}
+[data-theme="lunar"] :is(.tab-header,.top-header,.bottom-tab-bar,.sidebar-user,.theme-card) {
+  background: var(--surface-glass);
+  border-color: var(--line);
+}
+[data-theme="lunar"] :is(.theme-card.active,.sidebar-user:hover) {
+  background: #263548;
+  border-color: var(--line-strong);
+}
+[data-theme="lunar"] :is(.sidebar-user,.profile-card) .avatar {
+  background: radial-gradient(circle at 70% 28%,#687e97,#253143 70%);
+  color: #e8f2ff;
+}
+[data-theme="lunar"] :focus-visible { outline-color: #c2dcfa; }
+.theme-swatch.lunar {
+  background: linear-gradient(115deg,#131a25,transparent),
+              url("oy.webp") 70% 42% / auto 180% no-repeat,#222e40;
+}
+
+.lunar-mobile-mark { display: none; }
+[data-theme="lunar"] :is(#hero-showcase,[data-action="toggle-hero"],.mini-dock-piyola,.focus-tea-mark,.lunar-hide,.loader-piyola,.loader-ring) {
+  display: none !important;
+}
+[data-theme="lunar"] .loader-emblem-wrap {
+  background: url("oy.webp") center / 135% auto no-repeat;
+}
+[data-theme="lunar"] #hero-mini-dock {
+  display: flex !important;
+  margin-block: 0;
+  box-shadow: none;
+  background: var(--surface-glass);
+}
+@media (max-width: 899px) {
+  [data-theme="lunar"] .lunar-mobile-mark { display: block; width: 28px; }
+}
+@media (max-width: 760px) {
+  [data-theme="lunar"] .ec-heading { min-height: 94px; padding-block: 14px; }
+  [data-theme="lunar"] .lunar-moon { width: 130px; right: -12px; opacity: .64; }
+  [data-theme="lunar"] .lunar-asteroid-near { top: 51px; width: 26px; }
+  [data-theme="lunar"] #hero-mini-dock { padding-block: 4px; }
+}

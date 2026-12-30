@@ -1,0 +1,55 @@
+name: Android Client
+on:
+  push:
+    branches: [master]
+    paths:
+      - android-client/**
+      - .github/workflows/android-client.yml
+  pull_request:
+    branches: [master]
+    paths:
+      - android-client/**
+      - src/main/resources/static/app/**
+      - .github/workflows/android-client.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-client/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: npm ci
+      - run: npm test
+      - run: npx --no-install playwright install --with-deps chromium --only-shell
+      - run: npm run test:ui
+        env:
+          CHOY_WEB_ROOT: ../src/main/resources/static/app
+      - run: npm run sync
+      - working-directory: android-client/android
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+      - run: sha256sum android/app/build/outputs/apk/debug/app-debug.apk > checksum.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choylashamiz-android-builds
+          path: |
+            android-client/android/app/build/outputs/apk/debug/app-debug.apk
+            android-client/android/app/build/outputs/bundle/release/*.aab
+            android-client/checksum.sha256

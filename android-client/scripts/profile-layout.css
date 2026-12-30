@@ -1,0 +1,32 @@
+/* Profile layout: preserve theme colors while constraining tracks to the viewport. */
+#profile-container.profile-dashboard-grid {
+  width:100%; min-width:0; box-sizing:border-box;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));
+}
+#profile-container .profile-card, #profile-container .form-group {
+  min-width:0; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere;
+}
+#profile-container .profile-card-header, #profile-container .form-row {
+  flex-wrap:wrap; min-width:0;
+}
+#profile-container .profile-action-row {
+  display:flex; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%;
+}
+#profile-container .profile-card button, #profile-container .profile-card input,
+#custom-modal-view input[id^="cp-"], #btn-submit-change-pass, #team-open-profile {
+  min-height:48px; max-width:100%; box-sizing:border-box;
+}
+#profile-container .profile-card button {white-space:normal; overflow-wrap:anywhere;}
+#profile-container .profile-kpi-grid {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; min-width:0;
+}
+#profile-container .profile-kpi-grid > * {min-width:0;}
+#profile-container #profile-status:empty {display:none;}
+#profile-container #profile-status {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+@media(max-width:760px) {
+  #profile-container.profile-dashboard-grid {grid-template-columns:minmax(0,1fr);padding:12px;}
+  #profile-container .form-row .form-group {flex-basis:100%!important;}
+}
+@media(max-width:400px) {
+  #profile-container .profile-kpi-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,85px),1fr));}
+}

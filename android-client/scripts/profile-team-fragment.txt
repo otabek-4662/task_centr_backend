@@ -1,0 +1,7 @@
+    // 4. User Profile, Password & Telegram Bot Link Card
+    const profCard = document.createElement('div');
+    profCard.className = 'section-card';
+    profCard.innerHTML = '<div class="section-card-header"><div class="section-card-title">👤 Shaxsiy profil va Xavfsizlik</div></div><button type="button" class="btn-action btn-primary" id="team-open-profile">Profilga o‘tish</button>';
+    profCard.querySelector('#team-open-profile').onclick=()=>switchTab('profile');
+    container.appendChild(profCard);
+
