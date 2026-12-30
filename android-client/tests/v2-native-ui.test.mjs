@@ -31,7 +31,7 @@ test('Android Back closes the mobile room before leaving Muloqot',async()=>{
  const ctx={Mobile:{attach:s=>{shell=s;}},init:async()=>{},authFlow:{open:()=>false},homeMethods:{open:false},
  document:{querySelector:()=>null,getElementById:()=>null},history:{state:null},token:'tok',currentTab:'chat',chatRoomOpen:true,chatMedia:{matches:true},
  switchTab:()=>tab++,showErrorNotification(){},showToast(){},window:{chatBack:()=>back++,cupLoader:{fail:e=>{throw e}}}};
- vm.createContext(ctx);await vm.runInContext(raw.slice(0,raw.indexOf('\nfunction showWorkspaceLoadState')),ctx);
+ vm.createContext(ctx);await vm.runInContext(raw,ctx);
  assert.equal(shell.back(),true);assert.equal(back,1);assert.equal(tab,0);
  ctx.chatRoomOpen=false;assert.equal(shell.back(),true);assert.equal(tab,1);
 });

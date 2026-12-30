@@ -52,6 +52,7 @@ async function startMobile(){
       initWebSocket();
       syncSakuraSeason();
       if(offline && currentWsId) void loadBoard(currentWsId);
+      else if(offline) void openWorkspaceBoard();
       if(offline && currentTab==='chat') void loadChatTab();
       if(focusTimerLoadedOnce) loadActiveFocusTimer();
     },
@@ -75,32 +76,3 @@ async function startMobile(){
   });
 }
 startMobile().catch(window.cupLoader.fail);
-
-function showWorkspaceLoadState(message,retry){
-  const box=document.createElement('section');
-  box.className='workspace-load-state';
-  const label=document.createElement('p');
-  label.role='status';
-  label.textContent=message;
-  box.append(label);
-  if(retry){
-    const button=document.createElement('button');
-    button.id='workspace-load-retry';
-    button.type='button';
-    button.className='btn-action';
-    button.textContent='Qayta urinish';
-    button.onclick=()=>{button.disabled=true; void retry()};
-    box.append(button);
-  }
-  document.getElementById('board-container').replaceChildren(box);
-}
-async function openMobileWorkspaces(){
-  const epoch=sessionEpoch;
-  showWorkspaceLoadState('Ish maydoni yuklanmoqda…');
-  try {
-    await loadWorkspacesList();
-    if(epoch===sessionEpoch && !currentWsId)showWorkspaceLoadState('Ish maydoni yo‘q.',()=>openWorkspaceModal());
-  } catch {
-    if(epoch===sessionEpoch)showWorkspaceLoadState('Ish maydonlari yuklanmadi. Ulanishni tekshiring.',openMobileWorkspaces);
-  }
-}

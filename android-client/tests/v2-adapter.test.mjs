@@ -47,6 +47,7 @@ test('a late starter workspace response cannot overwrite the workspace list of a
   const statsPicker = {innerHTML:'current session', appendChild() {}};
   const env = {
     sessionEpoch:1,
+    interactiveReadTimeout:10000,
     allWorkspaces:[],
     endpoints:{workspaces:'/api/workspaces'},
     document:{
@@ -84,6 +85,7 @@ test('a failed task link from an expired session preserves the current link and 
   const alerts = [];
   const env = {
     sessionEpoch:1,
+    interactiveReadTimeout:10000,
     allWorkspaces:[],
     initialTaskId:'old-task',
     endpoints:{workspaces:'/api/workspaces'},
