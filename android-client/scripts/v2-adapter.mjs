@@ -1,3 +1,5 @@
+import {adaptBoardWindow} from './board-window.mjs';
+import {adaptDataSafety} from './data-safety.mjs';
 import {readFileSync as read} from 'node:fs';
 import {repairNativeFileUI} from './file-ui-repair.mjs';
 function replace(s,anchor,replacement){
@@ -9,6 +11,9 @@ export function adaptIndex(s,handoff,qa){
   const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'"+(qa?' ws://127.0.0.1:*':'')+"; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const html=many(s,[
     ['<meta charset="UTF-8">','<meta charset="UTF-8">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="'+csp+'">'],
+    ['Choyxona Arcade — Tanaffus Markazi</h2>','Choyxona Arcade</h2>'],
+    ['data-tab="games">O‘yinlar</button>', 'data-tab="games">Tanaffus (O‘yinlar)</button>'],
+    ['Klassik va yangi o‘yinlar. Rekordlaringiz shu qurilmada saqlanadi.', 'Faqat tanlangan o‘yin yuklanadi. Keshdagi o‘yinlar internetsiz ochiladi.'],
     ['viewport-fit=cover','viewport-fit=auto'],
     [/<link rel="modulepreload" href="\/app\/cosmic-cup\.js[^\n]+>/,''],
     [/<link data-entry-style media="print" href="\/app\/eclipse\/scene\.css[^"]+" rel="stylesheet">/,'<link data-entry-theme="eclipse" media="print" data-href="/app/eclipse/scene.css?v=1" rel="stylesheet">'],
@@ -50,7 +55,15 @@ export function adaptApp(s,{qa=false}={}){
     ['if (wsReconnectTimer || wsIntentionallyClosed) return;','if (!Mobile.awake || wsReconnectTimer || wsIntentionallyClosed) return;'],
     ['Math.min(1000 * Math.pow(1.5, wsReconnectAttempts), 15000)','Math.min(1000 * Math.pow(1.7, wsReconnectAttempts), 30000) + Math.random()*500'],
     ['    if (wsIntentionallyClosed) return;','    if (wsIntentionallyClosed || !Mobile.awake) return;'],
-    ['  const epoch = sessionEpoch;\n  const access = await browserSession.resume();',"  const epoch = sessionEpoch;\n  let access;\n  try { access=await browserSession.resume() } catch(e) { if(epoch===sessionEpoch && token && !browserSession.available()){++sessionEpoch;token=null;disconnectWebSocket();document.getElementById('app-shell').hidden=true;history.replaceState(null,'','/#login');location.reload()} throw e }"],
+    ['  const access = await browserSession.resume();', `  if (!Mobile.awake) throw new Error('Internet ulanishi kutilmoqda.');
+  if (androidSessionRecovery?.retryAfter > Date.now()) throw androidSessionRecovery.lastError;
+  let access;
+  try { access = await browserSession.resume(); }
+  catch (error) {
+    if (epoch === sessionEpoch) handleAndroidRefreshError(error);
+    throw error;
+  }
+  if (epoch === sessionEpoch) { token = access; completeAndroidRefreshRecovery(); }`],
     ['window.setTheme = function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;',"let mobileThemeRequest=0;\nwindow.setTheme = async function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;\n  const request=++mobileThemeRequest;\n  try { await window.cupLoader.theme(name); } catch { if(request===mobileThemeRequest)showErrorNotification('Mavzuni yuklab bo‘lmadi. Qayta urinib ko‘ring.'); return; }\n  if(request!==mobileThemeRequest)return;"],
     ['    document.head.appendChild(script);','    if(!Mobile.lite)document.head.appendChild(script);else if(fallback)fallback.style.opacity=\'1\';'],
     ['function sakuraMotionAllowed() {\n  return !document.hidden','function sakuraMotionAllowed() {\n  return !Mobile.lite && !document.hidden'],
@@ -64,7 +77,8 @@ export function adaptApp(s,{qa=false}={}){
     ["new URL('/app/',location.origin)","new URL('/app/',Mobile.origin)"],
     ['const u=new URL(raw,location.origin);','const u=new URL(raw,Mobile.origin);'],
     ['u.origin!==location.origin||u.search','u.origin!==Mobile.origin||u.search'],
-    [/function gamesMenuEnabled\(\) \{[\s\S]*?\n}/,'function gamesMenuEnabled(){return false}'],
+    ["${typeof Mobile==='undefined'? `\n      <div class=\"setting-toggle-row\">",'<div class="setting-toggle-row">'],
+    ["</div>` : ''}\n      <div style=\"display:flex;flex-direction:column;gap:10px;\">",'</div><div style="display:flex;flex-direction:column;gap:10px;">'],
     [/window\.shareTask = function \(\) \{[\s\S]*?\n};/,"window.shareTask=function(){if(!currentTaskId)return;const task=tasksData.find(t=>t.id===currentTaskId);return Mobile.share(task?.title||'Vazifa',currentTaskId);};"]
   ]);
   // Keep the secure existing file adapter and deliberately avoid a browser Blob download in release.
@@ -77,5 +91,64 @@ export function adaptApp(s,{qa=false}={}){
     s=replace(s,/window\.downloadChatAttachment=async function\(raw\)\{[\s\S]*?\n};/,
       "window.downloadChatAttachment=async function(raw){const file=safeChatFileUrl(raw);if(!file)return showErrorNotification('Fayl manzili yaroqsiz');const epoch=sessionEpoch,scope=chatScope(),current=()=>chatCurrent(scope,epoch);try{await Mobile.files.download(file.path,file.name,()=>token,refreshAuthToken,current);if(current())showToast('Fayl saqlandi');}catch(e){if(current()&&e.code!=='CANCELLED')showErrorNotification(e.message||'Fayl saqlanmadi.');}};");
   }
-  return replace(s,'init().catch(window.cupLoader.fail);',read(new URL('../src/hooks-v2.js',import.meta.url),'utf8'));
+  s=replace(s, "  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);", `  resetCompactPixelBoard();
+  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);`);
+  s=replace(s, "};\n\nfunction cycleSortColumn(colId)", "  updateCompactPixelBoard();\n};\n\nfunction cycleSortColumn(colId)");
+  s=replace(s, "        countBadge.setAttribute('aria-label',count+", `        countBadge.dataset.visibleCount=list.dataset.paged==='true'?countBadge.dataset.matchedCount:String(count);
+        countBadge.setAttribute('aria-label',count+`);
+  s=replace(s, 'class="composer-input" placeholder="+ Tez vazifa yozing (Enter)..."', 'class="composer-input" placeholder="Tez vazifa yozing" enterkeyhint="done"');
+  s=replace(s, '          <button type="button" class="composer-expand-btn"', `          <button type="button" class="btn-chip-action primary pixel-quick-submit" aria-label="Tez vazifani saqlash" hidden>Saqlash</button>
+          <button type="button" class="composer-expand-btn"`);
+  s=replace(s, "    const isFormData = opts.body instanceof FormData;", "    const requestToken = token;\n    const isFormData = opts.body instanceof FormData;");
+  s=replace(s, `        try {
+          await refreshAuthToken();
+          return api(path, opts, false);
+        } catch (e) {
+          throw new Error('AUTH');
+        }`, `        if (requestToken === token) await refreshAuthToken();
+        return api(path, opts, false);`);
+  s=replace(s, "  const meRes = await api('/api/me');", "  const meRes = await api('/api/me', {silent:true,timeoutMs:interactiveReadTimeout});\n  if (!(meRes?.data || meRes)?.id) throw new Error('Hisob ma’lumoti yuklanmadi');");
+  s=replace(s, /await initCore\(\)/g, 'await openAndroidWorkspace()');
+  s=replace(s, '  if (!token) return;\n  ++sessionEpoch;', '  if (!token && !browserSession.available()) return;\n  clearAndroidSessionRecovery();\n  ++sessionEpoch;');
+  s=replace(s, "  if (location.hash === '#logoutFailed') {", `  if (location.hash === '#sessionExpired') {
+    history.replaceState(null, '', location.pathname);
+    showAuthScreen();
+    loginError.textContent = 'Sessiya tugagan. Qayta kiring.';
+    return;
+  }
+  if (location.hash === '#logoutFailed') {`);
+  const reconnect = read(new URL('../src/reconnect.js',import.meta.url),'utf8');
+  s=replace(s,'function disconnectWebSocket() {', reconnect+'\nfunction disconnectWebSocket() {\n  cancelReconnectTicket();');
+  s=replace(s, /if \(wasConnected\) \{\s*chatBlockEpoch=-1;queueBoardSync\(\);[\s\S]*?wasConnected = true;/,
+    'const reconnecting = wasConnected;\n        wasConnected = true;');
+  s=replace(s,"subscribeChatRoom();\n      } else if (data.startsWith('ERROR'))",
+    "subscribeChatRoom();\n        connectedAndroidData(reconnecting);\n      } else if (data.startsWith('ERROR'))");
+  const focus = read(new URL('../src/focus-recovery.js',import.meta.url),'utf8');
+  s=replace(s,/async function loadActiveFocusTimer\(\) \{[\s\S]*?\n\}/,focus);
+  s=replace(s,/window\.startFocusTimerForCurrentTask = async function[\s\S]*?window\.stopFocusTimer = window\.stopActiveFocusTimer;/,
+    'window.stopFocusTimer = window.stopActiveFocusTimer;');
+  s=replace(s,'let elapsed = Number(activeFocusTimer.elapsedSeconds || 0);',
+    'const initial = Number(activeFocusTimer.elapsedSeconds || 0);');
+  s=replace(s,'const mm = String(Math.floor(elapsed / 60))',
+    'const elapsed = initial + Math.max(0,Math.floor((performance.now()-focusAnchor)/1000));\n    const mm = String(Math.floor(elapsed / 60))');
+  s=replace(s,'elapsed += 1;', "if (clockEl && focusApproximate) clockEl.textContent += ' · Taxminiy';");
+  s=replace(s,'focusTimerInterval = setInterval(updateTick, 1000);',
+    'if (Mobile.awake) focusTimerInterval = setInterval(updateTick, 1000);');
+  s=adaptDataSafety(s,replace);
+  s=replace(s,'function forgetDrafts() {','function forgetDrafts() {\n  window.ChoyGames?.destroyCurrent();');
+  s=adaptBoardWindow(s,replace);
+  const fileLabel=read(new URL('../src/file-label.js',import.meta.url),'utf8');
+  s=replace(s,'async function loadAttachments(taskId) {',fileLabel+'\nasync function loadAttachments(taskId) {');
+  s=replace(s,"row.querySelector('.f-name').textContent = f.fileName || 'fayl';",
+    `setFileLabel(row.querySelector('.f-name'),f.fileName || 'fayl');
+      row.querySelector('.dl-btn').setAttribute('aria-label',(f.fileName || 'fayl')+' faylini yuklab olish');`);
+  s=replace(s,"label.textContent=entry.file.name+(entry.uploaded?' · Yuklangan':'');row.append(label);",
+    "setFileLabel(label,entry.file.name);row.append(label);if(entry.uploaded)row.append(' · Yuklangan');");
+  s=replace(s,'if(previous!==wsId)boardWorkspaceGeneration++;',
+    'if(previous!==wsId){resetWorkspaceFilters();boardWorkspaceGeneration++;}');
+  const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
+  const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
+  const arcade = read(new URL('../src/arcade.js',import.meta.url),'utf8');
+  const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
+  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+sessionRecovery+'\n'+arcade+'\n'+hooks);
 }

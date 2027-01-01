@@ -21,6 +21,13 @@ import java.util.stream.Collectors;
 
 @Service
 public class CommentService {
+    private WriteOperations operations;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWriteOperations(WriteOperations operations) {
+        this.operations = operations;
+    }
+
 
     private final CommentRepository commentRepository;
     private final TaskRepository taskRepository;
@@ -54,6 +61,16 @@ public class CommentService {
         String workspaceId = getWorkspaceId(taskId);
         authorizationService.checkAccess(workspaceId, currentUser);
 
+        WriteOperations.Claim claim = null;
+        if (req.getOperationId() != null) {
+            claim = operations.claim(currentUser.getId(), workspaceId, "COMMENT", req.getOperationId(), taskId, req);
+            if (claim.previous() != null) {
+                return commentRepository.findById(claim.previous())
+                        .filter(c -> taskId.equals(c.getTaskId()) && currentUser.getId().equals(c.getAuthorId()))
+                        .map(CommentDto::fromEntity)
+                        .orElseThrow(() -> new ResourceNotFoundException("Izoh topilmadi"));
+            }
+        }
         Comment comment = Comment.builder()
                 .taskId(taskId)
                 .authorId(currentUser.getId())
@@ -62,6 +79,7 @@ public class CommentService {
                 .build();
 
         Comment saved = commentRepository.save(comment);
+        if (claim != null) operations.finish(claim, saved.getId());
         List<User> mentions = processMentions(req.getContent(), currentUser, taskId, workspaceId);
         
         Task task = taskRepository.findByIdWithDetails(taskId).orElse(null);

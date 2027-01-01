@@ -36,15 +36,27 @@ android {
     buildTypes {
         debug {
             // Optional side-by-side QA install never replaces existing user data.
-            if (project.hasProperty('choyQaSideBySide')) {
-                applicationIdSuffix ".qa"
-                versionNameSuffix "-qa"
-                resValue "string", "app_name", "CHOYLASHAMIZ QA"
-                manifestPlaceholders = [choyScheme: "choylashamiz-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
+            def sessionQa = project.hasProperty('choySessionQa')
+            if (sessionQa || project.hasProperty('choyQaSideBySide')) {
+                applicationIdSuffix sessionQa ? ".qa.session" : ".qa"
+                versionNameSuffix sessionQa ? "-session-qa" : "-qa"
+                resValue "string", "app_name", sessionQa ? "CHOYLASHAMIZ Session QA" : "CHOYLASHAMIZ QA"
+                manifestPlaceholders = [choyScheme: sessionQa ? "choylashamiz-session-qa" : "choylashamiz-qa",
+                                        choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
             }
         }
         release {
-            if (signedRelease) signingConfig signingConfigs.ownerRelease
+            def reliability = project.hasProperty('choyReliabilityQa')
+            def performanceQa = project.hasProperty('choyPerformanceQa')
+            def arcadeQa = project.hasProperty('choyArcadeQa')
+            if (arcadeQa || performanceQa || reliability || project.hasProperty('choySafetyQa')) {
+                if (signedRelease) throw new GradleException('QA must not use production signing.')
+                def label = arcadeQa ? 'arcade' : performanceQa ? 'performance' : reliability ? 'reliability' : 'safety'
+                applicationIdSuffix ".qa.${label}"
+                versionNameSuffix "-${label}-qa"
+                resValue "string", "app_name", arcadeQa ? 'CHOYLASHAMIZ Arcade QA' : performanceQa ? "CHOYLASHAMIZ Performance QA" : reliability ? "CHOYLASHAMIZ Reliability QA" : "CHOYLASHAMIZ Safety QA"
+                manifestPlaceholders = [choyScheme: "choylashamiz-${label}-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
+            } else if (signedRelease) signingConfig signingConfigs.ownerRelease
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -72,3 +84,44 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Capacitor copies www during sync. A direct Gradle build must never reuse stale copies.
+def clientDir = rootProject.projectDir.parentFile
+def webBuild = tasks.register('rebuildAndroidWeb', Exec) {
+    workingDir clientDir
+    commandLine System.getProperty('os.name').startsWith('Windows') ? ['cmd','/c','npm','run','build'] : ['npm','run','build']
+}
+def checkWeb = tasks.register('verifyAndroidWeb', Exec) {
+    dependsOn webBuild
+    workingDir clientDir
+    commandLine 'node','scripts/verify-assets.mjs'
+}
+tasks.named('preBuild').configure { dependsOn checkWeb }
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn checkWeb
+    doLast {
+        def profile = new groovy.json.JsonSlurper().parse(new File(clientDir, 'www/app/build-profile.json'))
+        if (profile.dirty != false || profile.qa != false) throw new GradleException('Release requires clean Android sources without test fixtures.')
+    }
+}
+tasks.configureEach { task ->
+    if (task.name in ['assembleDebug','assembleRelease','bundleDebug','bundleRelease']) {
+        def variant = task.name.endsWith('Release') ? 'release' : 'debug'
+        def bundle = task.name.startsWith('bundle')
+        def folder = bundle ? 'bundle' : 'apk'
+        def extension = bundle ? 'aab' : 'apk'
+        def outputsDir = layout.buildDirectory.dir("outputs/${folder}/${variant}")
+        def runner = project.providers
+        doLast {
+            def files = outputsDir.get().asFile.listFiles()?.findAll { it.name.endsWith('.'+extension) }
+            if (!files) throw new GradleException('Missing Android archive')
+            files.each { archive ->
+                def result = runner.exec {
+                    workingDir clientDir
+                    commandLine 'node','scripts/verify-assets.mjs',archive.absolutePath
+                }
+                logger.lifecycle(result.standardOutput.asText.get().trim())
+            }
+        }
+    }
+}

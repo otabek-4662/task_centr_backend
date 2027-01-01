@@ -39,12 +39,13 @@ const fixtureToken='fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.no
 const session={token:fixtureToken,refreshToken:'fixture-refresh'};
 let failed=0;
 async function check(name,fn){
+ if(process.env.CASES&&!new RegExp(process.env.CASES).test(name))return;
   try { await fn(); console.log('PASS',name); }
   catch(e){ failed++; console.error('FAIL',name,e.message); }
 }
-async function setup(mobile){
+async function setup(mobile,reducedMotion='reduce'){
   const context=await browser.newContext({viewport:mobile?{width:393,height:851}:{width:1440,height:900},
-    isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce',serviceWorkers:'block',locale:'uz-UZ'});
+    isMobile:mobile,hasTouch:mobile,reducedMotion,serviceWorkers:'block',locale:'uz-UZ'});
   const tasks=[task('one','Birinchi'),task('two','Ikkinchi')], routes=[], calls=[], errors=[];let broker;
   let signedIn=false;
   await context.route('**/*',async route=>{
@@ -113,14 +114,15 @@ async function setup(mobile){
   return{context,page,tasks,routes,calls,errors,login,ready,tab,finish,send:(ev)=>broker.send('MESSAGE\ndestination:/topic/workspace/'+ev.workspaceId+'\n\n'+JSON.stringify(ev)+'\0')};
 }
 const mode=(apk?'APK':'WEB')
-const repro=async(name,fn)=>check(mode+' '+name,async()=>{
- const f=await setup(true);
+const repro=async(name,fn,motion='reduce')=>check(mode+' '+name,async()=>{
+ const f=await setup(true,motion);
  try { await f.login();await f.ready();await f.page.waitForFunction(()=>document.querySelector('#f-assignee-picker [data-id="u1"]'));await fn(f);assert.deepEqual(f.errors,[]);}
  finally {await f.context.close().catch(()=>{});}
 });
 const wait=async(predicate,label)=>{for(let i=0;i<120;i++){if(predicate())return;await delay(50);}throw Error('Timed out '+label);};
 const boardCols=p=>p.evaluate(()=>[...document.querySelectorAll('#board-container .list[data-col]')].map(e=>e.dataset.col));
 try {
+ if(apk)await (await import('./mobile-board.mjs')).mobileBoard({repro,task,delay});
  await repro('large board mounts a bounded page and search includes off-page task',async f=>{
    f.tasks.splice(0,f.tasks.length,...Array.from({length:500},(_,i)=>({...task('large-'+i,'Large fixture '+i),lexoRank:i.toString(36).padStart(10,'0')})));
    await f.page.evaluate(()=>window.refreshCurrentBoard());
@@ -134,6 +136,65 @@ try {
    assert.ok(await f.page.locator('.card[data-id="large-499"]').isVisible());
    assert.ok(await f.page.locator('.list[data-col="w1-todo"] .card').count()<=100);
  });
+
+ await repro('Pixel empty column allows a horizontal touch swipe',async f=>{
+   await f.page.evaluate(()=>setTheme('pixel'));
+   f.tasks.length=0;
+   await f.page.evaluate(()=>refreshCurrentBoard());
+   await f.page.waitForFunction(()=>tasksData.length===0 && document.querySelector('#board-container .empty-placeholder'));
+   const client=await f.context.newCDPSession(f.page);
+   await client.send('Emulation.setCPUThrottlingRate',{rate:4});
+   const box=await f.page.locator('#board-container .list').first().boundingBox();
+   const x=Math.min(box.x+box.width-12,365),y=box.y+box.height/2;
+   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+   for(let i=1;i<=12;i++){
+     await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*22,y}]});
+     await delay(17);
+   }
+   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await delay(600);
+   const left=await f.page.locator('#board-container').evaluate(el=>el.scrollLeft);
+   console.log('EVIDENCE Pixel swipe scrollLeft',left);
+   assert.ok(left>100,'horizontal swipe inside empty list was swallowed');
+ },'no-preference');
+ if (apk) await repro('Compact Pixel keeps the first card and quick save reachable at 320px', async f => {
+   const {page} = f;
+   await page.setViewportSize({width:320,height:568});
+   await page.evaluate(() => setTheme('pixel'));
+   await page.locator('#app-shell.compact-pixel-board').waitFor();
+   for (const selector of ['.card[data-id="one"] .card-title', '.pixel-quick-submit']) {
+     const reachable = await page.locator(selector).first().evaluate(el => {
+       const rect = el.getBoundingClientRect();
+       return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+     });
+     assert.equal(reachable, true, selector);
+   }
+   await page.locator('.pixel-column-rail [data-column="w1-done"]').tap();
+   await page.waitForFunction(() => document.querySelector('.pixel-column-rail [aria-current="true"]')?.dataset.column === 'w1-done');
+   await page.locator('#ws').selectOption('w2');
+   await page.locator('.list[data-col="w2-todo"]').waitFor();
+   assert.equal(await page.locator('.pixel-column-rail [aria-current="true"]').getAttribute('data-column'), 'w2-todo');
+ });
+
+ await repro('repeat tap on selected tab does not restart its data load',async f=>{
+   let reads=0;
+   f.routes.unshift({match:(p,m)=>p==='/api/users/me/tasks'&&m==='GET',run:async({ok})=>{reads++;return ok(pageOf([]));}});
+   await f.tab('mytasks');
+   await f.page.locator('#mytasks-container .empty-placeholder').waitFor();
+   await f.tab('mytasks');
+   await delay(250);
+   assert.equal(reads,1,'active tab tap restarted data loading');
+ },'no-preference');
+ await repro('mobile tab reveal is short and honors reduced motion',async f=>{
+   f.routes.unshift({match:(p,m)=>p==='/api/users/me/tasks'&&m==='GET',run:async({ok})=>ok(pageOf([]))});
+   await f.tab('mytasks');
+   const target=f.page.locator('#tab-mytasks');
+   const state=await target.evaluate(el=>({name:getComputedStyle(el).animationName,duration:parseFloat(getComputedStyle(el).animationDuration)}));
+   assert.notEqual(state.name,'none','no mobile tab transition');
+   assert.ok(state.duration>0 && state.duration<=.2,'mobile transition must be short');
+   await f.page.emulateMedia({reducedMotion:'reduce'});
+   assert.ok(await target.evaluate(el=>getComputedStyle(el).animationName==='none'||parseFloat(getComputedStyle(el).animationDuration)<=.001));
+ },'no-preference');
 } finally {
  await browser.close();server.close();
 }

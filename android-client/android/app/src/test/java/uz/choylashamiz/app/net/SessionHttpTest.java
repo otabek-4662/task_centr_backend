@@ -3,6 +3,7 @@ package uz.choylashamiz.app.net;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 import okhttp3.Interceptor;
@@ -13,33 +14,48 @@ import okhttp3.ResponseBody;
 import okio.Buffer;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.junit.Before;
 import org.junit.Test;
 
 public class SessionHttpTest {
-    private final Session session = new Session(new SessionTest.Memory());
-    private final long epoch = session.generation();
+    private final SessionTest.Memory disk = new SessionTest.Memory();
+    private final Session session = new Session(disk);
     private final List<String> paths = new ArrayList<>();
     private static final String ROTATED = "{\"data\":{\"accessToken\":\"access\",\"refreshToken\":\"second\"}}";
+    private static final String EXPIRED = "{\"errorCode\":\"SESSION_EXPIRED\"}";
 
-    // Synthetic responses solely from an application interceptor. No DNS or network calls.
-    private SessionHttp http(Interceptor interceptor) throws Exception {
-        session.save(epoch, "first");
-        return new SessionHttp(session, TransportPolicy.client().newBuilder().addInterceptor(chain -> {
+    @Test public void honorsHttpDateAndLongRetryAfter() {
+        SessionHttp client = http(session, true, chain -> reply(chain.request(), 429, "{}").newBuilder()
+                .header("Date", "Fri, 01 Jan 2027 00:00:00 GMT")
+                .header("Retry-After", "Fri, 01 Jan 2027 02:00:00 GMT").build());
+        assertEquals(7200, assertThrows(Session.RateLimited.class, () -> client.refresh(0)).retryAfterSeconds);
+    }
+
+    @Before public void signedIn() throws Exception {
+        session.save(0, "first");
+    }
+
+    // Synthetic transport failures and responses. No connection to a real API.
+    private SessionHttp http(Session manager, boolean supportsRecovery, Interceptor interceptor) {
+        return new SessionHttp(manager, TransportPolicy.client().newBuilder().addInterceptor(chain -> {
             Request request = chain.request();
-            assertTrue(request.url().isHttps());
-            assertEquals(TransportPolicy.ORIGIN + request.url().encodedPath(), request.url().toString());
+            String path = request.url().encodedPath();
+            assertEquals(TransportPolicy.ORIGIN + path, request.url().toString());
+            paths.add(path);
+            if (path.equals("/api/v1/config/public")) {
+                return reply(request, 200, "{}").newBuilder()
+                    .header("X-Choy-Refresh-Recovery", supportsRecovery ? "1" : "0").build();
+            }
             assertTrue(request.body().isOneShot());
-            assertFalse(session.available());
-            paths.add(request.url().encodedPath());
             return interceptor.intercept(chain);
         }).build());
     }
 
-    private static String readToken(Request request) throws IOException {
+    private static JSONObject credentials(Request request) throws IOException {
         Buffer sink = new Buffer();
         request.body().writeTo(sink);
         try {
-            return new JSONObject(sink.readUtf8()).getString("refreshToken");
+            return new JSONObject(sink.readUtf8());
         } catch (JSONException malformed) {
             throw new AssertionError("Incorrect credential payload");
         }
@@ -50,64 +66,92 @@ public class SessionHttpTest {
             .code(code).message("test").body(ResponseBody.create(json, TransportPolicy.JSON)).build();
     }
 
-    @Test public void rotatesExactlyOnceAndLogsOutWithNewCredential() throws Exception {
-        SessionHttp http = http(chain -> {
-            Request request = chain.request();
-            if (paths.size() == 1) {
-                assertEquals("first", readToken(request));
-                return reply(request, 200, ROTATED);
-            }
-            assertEquals("second", readToken(request));
-            return reply(request, 200, "{}");
+    @Test public void retrievesLostResponseWithTheSameKeyAfterProcessDeath() throws Exception {
+        session.readDrafts(0, "A");
+        session.writeDrafts(0, "A", "draft");
+        final String[] key = new String[1];
+        SessionHttp before = http(session, true, chain -> {
+            JSONObject sent = credentials(chain.request());
+            assertEquals("first", sent.optString("refreshToken"));
+            key[0] = sent.optString("recoveryKey");
+            assertEquals(43, key[0].length());
+            throw new SocketTimeoutException();
         });
-        assertEquals("access", http.refresh(epoch));
-        assertTrue(session.available());
-        http.revoke(session.logout());
-        assertFalse(session.available());
-        assertEquals(List.of("/api/auth/refresh", "/api/auth/logout"), paths);
+        assertThrows(SocketTimeoutException.class, () -> before.refresh(0));
+        Session restarted = new Session(disk);
+        SessionHttp after = http(restarted, false, chain -> {
+            JSONObject sent = credentials(chain.request());
+            assertEquals("first", sent.optString("refreshToken"));
+            assertEquals(key[0], sent.optString("recoveryKey"));
+            return reply(chain.request(), 200, ROTATED);
+        });
+        assertEquals("access", after.refresh(0));
+        assertEquals("draft", restarted.readDrafts(0, "A"));
+        assertEquals("second", restarted.refresh(0).token());
+        assertNull(restarted.refresh(0).recoveryKey());
+        assertEquals(List.of("/api/v1/config/public", "/api/auth/android/refresh", "/api/auth/android/refresh"), paths);
     }
 
-    @Test public void restoresIfNotWritten() throws Exception {
-        SessionHttp http = http(chain -> { throw new IOException(); });
-        assertThrows(IOException.class, () -> http.refresh(epoch));
-        assertEquals("first", session.take(epoch));
-        assertEquals(1, paths.size());
+    @Test public void restoresADefinitelyUnsentLegacyAttempt() throws Exception {
+        SessionHttp legacy = http(session, false, chain -> { throw new IOException(); });
+        assertThrows(IOException.class, () -> legacy.refresh(0));
+        assertFalse(new Session(disk).refresh(0).legacyPending());
+        assertEquals("first", session.refresh(0).token());
     }
 
-    @Test public void neverReplaysALostResponse() throws Exception {
-        SessionHttp http = http(chain -> {
-            readToken(chain.request());
+    @Test public void neverReplaysAnUncertainLegacyAttempt() throws Exception {
+        SessionHttp legacy = http(session, false, chain -> {
+            assertFalse(credentials(chain.request()).has("recoveryKey"));
             throw new IOException();
         });
-        assertThrows(IOException.class, () -> http.refresh(epoch));
-        assertThrows(Session.Expired.class, () -> http.refresh(epoch));
-        assertEquals(1, paths.size());
+        assertThrows(IOException.class, () -> legacy.refresh(0));
+        assertTrue(new Session(disk).available());
+        assertThrows(Session.RecoveryRequired.class, () -> legacy.refresh(0));
+        assertEquals(List.of("/api/v1/config/public", "/api/auth/refresh"), paths);
     }
 
-    @Test public void preservesRateLimitedButDiscardsExpiredCredentials() throws Exception {
-        SessionHttp http = http(chain -> {
-            assertEquals("first", readToken(chain.request()));
-            return reply(chain.request(), paths.size() == 1 ? 429 : 403, "{}");
+    @Test public void distinguishesServerOrProxyErrorsFromConfirmedExpiry() throws Exception {
+        int[] statuses = {503, 401, 404, 403};
+        SessionHttp modern = http(session, true, chain -> {
+            credentials(chain.request());
+            int index = paths.size() - 2;
+            return reply(chain.request(), statuses[index], index == 3 ? EXPIRED : "{}");
         });
-        assertThrows(IOException.class, () -> http.refresh(epoch));
-        assertTrue(session.available());
-        assertThrows(Session.Expired.class, () -> http.refresh(epoch));
+        for (int i=0; i<3; i++) {
+            assertThrows(IOException.class, () -> modern.refresh(0));
+            assertTrue(session.available());
+        }
+        assertThrows(Session.Expired.class, () -> modern.refresh(0));
         assertFalse(session.available());
     }
 
-    @Test public void revokesAResponseThatArrivesAfterLogout() throws Exception {
-        SessionHttp http = http(chain -> {
+    @Test public void honorsRateLimitWithoutConsumingTheLegacyCredential() throws Exception {
+        SessionHttp legacy = http(session, false, chain -> {
+            credentials(chain.request());
+            return reply(chain.request(), 429, "{\"errorCode\":\"RATE_LIMITED\",\"path\":\"/api/auth/refresh\"}").newBuilder().header("Retry-After", "30").build();
+        });
+        assertEquals(30, assertThrows(Session.RateLimited.class, () -> legacy.refresh(0)).retryAfterSeconds);
+        assertFalse(session.refresh(0).legacyPending());
+        assertThrows(Session.RateLimited.class, () -> legacy.refresh(0));
+        assertEquals(2, paths.size());
+    }
+
+    @Test public void revokesPendingRecoveryOnLogoutAndRejectsLateResponse() throws Exception {
+        final Session.Refresh[] pending = {null};
+        SessionHttp modern = http(session, true, chain -> {
             Request request = chain.request();
-            if (paths.size() == 1) {
-                readToken(request);
-                session.logout();
+            JSONObject sent = credentials(request);
+            if (paths.size() == 2) {
+                pending[0] = session.logout();
                 return reply(request, 200, ROTATED);
             }
-            assertEquals("second", readToken(request));
+            if (paths.size() == 3) assertEquals("second", sent.optString("refreshToken"));
+            else assertEquals(pending[0].recoveryKey(), sent.optString("recoveryKey"));
             return reply(request, 200, "{}");
         });
-        assertThrows(Session.Expired.class, () -> http.refresh(epoch));
-        assertFalse(session.available());
-        assertEquals(List.of("/api/auth/refresh", "/api/auth/logout"), paths);
+        assertThrows(Session.Expired.class, () -> modern.refresh(0));
+        modern.revoke(pending[0]);
+        assertFalse(new Session(disk).available());
+        assertEquals(List.of("/api/v1/config/public", "/api/auth/android/refresh", "/api/auth/logout", "/api/auth/android/logout"), paths);
     }
 }

@@ -1,10 +1,15 @@
 // V2 uses canonical shared board metadata and chat state.
 async function startMobile(){
+  installCompactPixelBoard();
   await init();
   await Mobile.attach({
     back(){
+      if (window.ChoyGames?.closePrompt()) return true;
+      if (window.cancelAttachmentDelete?.()) return true;
       if (authFlow.open()) {authFlow.action('close'); return true}
       if (homeMethods.open) {homeMethods.close(); return true}
+      if (closeCompactPixelFilters()) return true;
+      if (androidSessionRecovery?.workspace) return false;
       if (window.closeAppNavigation?.()) return true;
       if (document.querySelector('#bottom-sheet.active')) {closeSheet(); return true}
       if (history.state?.tcEntry && !token) {history.back(); return true}
@@ -26,25 +31,17 @@ async function startMobile(){
     suspend(){
       disconnectWebSocket();
       sakuraStageController?.pause();
-      clearInterval(focusTimerInterval);
-      focusTimerInterval=null;
+      pauseFocusDisplay();
     },
     async reconnect(offline){
-      if(!token){
-        if(offline && browserSession.available() && !loginBusy && !authFlow.open() && !loginName.value) location.reload();
-        return;
-      }
-      if(isTokenExpiredOrNear(token)){
-        try { await refreshAuthToken(); }
-        catch { if(!browserSession.available())location.replace('/#login'); else scheduleWsReconnect(true); return; }
+      if (androidSessionRecovery) return retryAndroidSession();
+      if (!token || androidSessionRecovery) return;
+      if (isTokenExpiredOrNear(token)) {
+        try { await refreshAuthToken(); } catch { return; }
       }
       if(!Mobile.awake || !token)return;
-      initWebSocket();
       syncSakuraSeason();
-      if(offline && currentWsId) void loadBoard(currentWsId);
-      else if(offline) void openWorkspaceBoard();
-      if(offline && currentTab==='chat') void loadChatTab();
-      if(focusTimerLoadedOnce) loadActiveFocusTimer();
+      resumeAndroidData();
     },
     task(id){
       initialTaskId=id;

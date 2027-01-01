@@ -38,6 +38,9 @@ public class RefreshToken {
     @Column(name = "replaced_by_token")
     private String replacedByToken;
 
+    @Column(name = "recovery_key_hash", length = 64)
+    private String recoveryKeyHash;
+
     @PrePersist
     public void prePersist() {
         if (this.id == null) {

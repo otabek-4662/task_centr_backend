@@ -239,7 +239,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 78 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 79 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -319,3 +319,4 @@
 - `V81__xp_ledger_and_focus_achievements.sql`
 - `V82__xp_cosmetic_shop.sql`
 - `V83__telegram_android_attempts.sql`
+- `V84__android_refresh_recovery.sql`

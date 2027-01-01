@@ -52,56 +52,149 @@ final class SessionHttp {
 
     String login(long epoch, String body, boolean success) throws JSONException, IOException, Session.Expired {
         Session.Login parsed = new Session.Login(body);
-        if (success && parsed.refresh != null) save(epoch, parsed.refresh);
+        if (success && parsed.refresh != null) save(epoch, parsed.refresh, false);
         session.check(epoch);
         return parsed.body;
     }
 
-    private void save(long epoch, String refresh) throws IOException, Session.Expired {
+    private void save(long epoch, String refresh, boolean rotation) throws IOException, Session.Expired {
         try {
-            session.save(epoch, refresh);
+            if (rotation) session.replaceRefresh(epoch, refresh);
+            else session.save(epoch, refresh);
         } catch (Session.Expired stale) {
             // Logout won while the server was issuing credentials. Revoke the new session too.
-            try { revoke(refresh); } catch (IOException | JSONException ignored) {}
+            try { revoke(new Session.Refresh(refresh, null, false)); } catch (IOException | JSONException ignored) {}
             throw stale;
         }
     }
 
-    String refresh(long epoch) throws IOException, JSONException, Session.Expired {
-        OkHttpClient scoped = withCookies(epoch);
-        String previous = session.take(epoch);
-        Credentials body = new Credentials(previous);
-        try (Response response = scoped.newCall(post("/api/auth/refresh", body)).execute()) {
-            switch (response.code()) {
-                case 400, 401, 403, 404 -> throw new Session.Expired();
-                case 429 -> {
-                    // The rate limit is applied before authentication or token rotation.
-                    session.save(epoch, previous);
-                    throw new IOException();
-                }
-            }
+    private static final String LEGACY_REFRESH = "/api/auth/refresh";
+    private static final String ANDROID_REFRESH = "/api/auth/android/refresh";
+    private static final String RECOVERY_HEADER = "X-Choy-Refresh-Recovery";
+    private long capabilityCheckedAt;
+    private boolean recoverySupported;
+    private long retryEpoch = -1;
+    private long retryAt;
+
+    private boolean recoverySupported() throws IOException {
+        long now = System.nanoTime();
+        if (capabilityCheckedAt != 0 && now - capabilityCheckedAt < TimeUnit.MINUTES.toNanos(2)) {
+            return recoverySupported;
+        }
+        Request probe = new Request.Builder().url(ORIGIN + "/api/v1/config/public").get().build();
+        try (Response response = shortCall(client, probe).execute()) {
+            if (response.code() == 429) throw rateLimited(response);
             if (!response.isSuccessful()) throw new IOException();
+            recoverySupported = "1".equals(response.header(RECOVERY_HEADER));
+            capabilityCheckedAt = now;
+            return recoverySupported;
+        }
+    }
+
+    private static Call shortCall(OkHttpClient client, Request request) {
+        Call call = client.newCall(request);
+        call.timeout().timeout(18, TimeUnit.SECONDS);
+        return call;
+    }
+
+    String refresh(long epoch) throws IOException, JSONException, Session.Expired {
+        long remaining = retryAt - System.nanoTime();
+        if (retryEpoch == epoch && remaining > 0) {
+            throw new Session.RateLimited(Math.max(1, TimeUnit.NANOSECONDS.toSeconds(remaining) + 1));
+        }
+        try {
+            return rotate(epoch);
+        } catch (Session.RateLimited limited) {
+            retryEpoch = epoch;
+            retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(limited.retryAfterSeconds);
+            throw limited;
+        }
+    }
+
+    private String rotate(long epoch) throws IOException, JSONException, Session.Expired {
+        Session.Refresh stored = session.refresh(epoch);
+        if (stored.legacyPending()) throw new Session.RecoveryRequired();
+        boolean recoverable = stored.recoveryKey() != null || recoverySupported();
+        Session.Refresh previous = session.beginRefresh(epoch, recoverable);
+        Credentials body = new Credentials(previous.token(), previous.recoveryKey());
+        try (Response response = shortCall(withCookies(epoch), post(recoverable ? ANDROID_REFRESH : LEGACY_REFRESH, body)).execute()) {
+            if (response.code() == 429) {
+                // Only our pre-auth limiter can prove a written legacy attempt did not rotate.
+                if (!recoverable && legacyRateLimited(response)) session.replaceRefresh(epoch, previous.token());
+                throw rateLimited(response);
+            }
+            if (!response.isSuccessful()) {
+                String json = new String(read(response.body(), MiB), StandardCharsets.UTF_8);
+                JSONObject error;
+                try { error = new JSONObject(json); }
+                catch (JSONException malformed) { throw new IOException(); }
+                String code = error.optString("errorCode");
+                String message = error.optString("message");
+                if ("SESSION_RECOVERY_ELAPSED".equals(code)) throw new Session.RecoveryRequired();
+                boolean expired = "SESSION_EXPIRED".equals(code) || "AUTH_CHANNEL_REQUIRED".equals(code)
+                        || "AUTH_DEVICE_REQUIRED".equals(code)
+                        || !recoverable && legacySessionEnded(response.code(), message);
+                if (expired) {
+                    session.replaceRefresh(epoch, null);
+                    throw new Session.Expired();
+                }
+                throw new IOException();
+            }
             String json = new String(read(response.body(), MiB), StandardCharsets.UTF_8);
             JSONObject data = new JSONObject(json).getJSONObject("data");
             String token = Session.required(data, "accessToken");
             String rotated = Session.required(data, "refreshToken");
-            if (previous.equals(rotated)) throw new Session.Expired();
-            save(epoch, rotated);
+            if (previous.token().equals(rotated)) throw new IOException();
+            save(epoch, rotated, true);
             return token;
         } catch (IOException failure) {
-            // No body write means the server definitely could not have consumed the token.
-            // A lost response is ambiguous. Never re-submit that credential.
-            if (!body.started) session.save(epoch, previous);
+            // A legacy attempt can only be reused when no request body reached the transport.
+            if (!recoverable && !body.started) session.replaceRefresh(epoch, previous.token());
             session.check(epoch);
             throw failure;
         }
     }
 
-    void revoke(String refresh) throws IOException, JSONException {
+    private static boolean legacySessionEnded(int status, String message) {
+        return status == 404 && (message.equals("Refresh token bazada topilmadi")
+                || message.equals("Foydalanuvchi topilmadi"))
+            || status == 403 && (message.startsWith("Sessiya tugatilgan.")
+                || message.startsWith("Refresh token muddati tugagan.")
+                || message.startsWith("Xavfsizlik ogohlantirishi: Ushbu refresh token")
+                || message.equals("Foydalanuvchi hisobi faol emas"));
+    }
+
+    private static boolean legacyRateLimited(Response response) throws IOException {
+        try {
+            JSONObject json = new JSONObject(new String(read(response.body(), MiB), StandardCharsets.UTF_8));
+            return "RATE_LIMITED".equals(json.optString("errorCode"))
+                && LEGACY_REFRESH.equals(json.optString("path"));
+        } catch (JSONException ignored) {
+            return false;
+        }
+    }
+
+    private static Session.RateLimited rateLimited(Response response) {
+        long seconds = 5;
+        try { seconds = Long.parseLong(response.header("Retry-After", "5")); }
+        catch (NumberFormatException ignored) {
+            java.util.Date until = response.headers().getDate("Retry-After");
+            if (until != null) {
+                java.util.Date serverTime = response.headers().getDate("Date");
+                long now = serverTime == null ? System.currentTimeMillis() : serverTime.getTime();
+                seconds = (until.getTime() - now + 999) / 1000;
+            }
+        }
+        return new Session.RateLimited(Math.max(1, Math.min(Integer.MAX_VALUE, seconds)));
+    }
+
+    void revoke(Session.Refresh refresh) throws IOException, JSONException {
         if (refresh == null) return;
-        Request request = post("/api/auth/logout", new Credentials(refresh));
-        try (Response response = client.newCall(request).execute()) {
-            if (!response.isSuccessful()) throw new IOException();
+        boolean recoverable = refresh.recoveryKey() != null;
+        Request request = post(recoverable ? "/api/auth/android/logout" : "/api/auth/logout",
+            new Credentials(refresh.token(), refresh.recoveryKey()));
+        try (Response response = shortCall(client, request).execute()) {
+            if (!response.isSuccessful() || refresh.legacyPending()) throw new IOException();
         }
     }
 
@@ -113,8 +206,9 @@ final class SessionHttp {
         private final byte[] json;
         private boolean started;
 
-        Credentials(String refresh) throws JSONException {
-            json = new JSONObject().put("refreshToken", refresh).toString().getBytes(StandardCharsets.UTF_8);
+        Credentials(String refresh, String recoveryKey) throws JSONException {
+            json = new JSONObject().put("refreshToken", refresh).put("recoveryKey", recoveryKey)
+                .toString().getBytes(StandardCharsets.UTF_8);
         }
 
         @Override public MediaType contentType() { return JSON; }

@@ -18,13 +18,20 @@
   document.addEventListener('visibilitychange',syncMotion);
   motion.addEventListener('change',syncMotion);
   retry.classList.remove('boot-retry');
-  retry.onclick = event => { event.preventDefault(); location.reload(); };
+  let retrySession;
+  retry.onclick = event => {
+    event.preventDefault();
+    if (retrySession) retrySession();
+    else location.reload();
+  };
 
   function start(label) {
     clearTimeout(timer);
     clearTimeout(exitTimer);
     active = true;
     failed = false;
+    retrySession = null;
+    retry.textContent = 'Qayta urinish';
     syncMotion();
     loader.dataset.loading = '';
     loader.hidden = false;
@@ -93,7 +100,17 @@
   function savedTheme() {
     try { return localStorage.getItem('tc_theme'); } catch { return null; }
   }
-  window.cupLoader = {theme,start, advance:byProgress, finish:dismiss, fail, take() {
+  function sessionRetry(text, label, action) {
+    if (!active) start(text);
+    clearTimeout(timer);
+    failed = true;
+    syncMotion();
+    message.textContent = text;
+    retry.textContent = label;
+    retrySession = action;
+    retry.hidden = false;
+  }
+  window.cupLoader = {theme,start, sessionRetry, advance:byProgress, finish:dismiss, fail, take() {
     if (!active) return null;
     active = false;
     clearTimeout(timer);

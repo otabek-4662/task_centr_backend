@@ -27,6 +27,7 @@ public class ConfigController {
     )
     @GetMapping("/public")
     public ResponseEntity<PublicConfigResponse> getPublicConfig() {
-        return ResponseEntity.ok(new PublicConfigResponse(botUsername, miniAppUrl));
+        return ResponseEntity.ok().header("X-Choy-Refresh-Recovery", "1")
+                .body(new PublicConfigResponse(botUsername, miniAppUrl));
     }
 }

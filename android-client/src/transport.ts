@@ -7,6 +7,8 @@ interface RequestData {path:string;method:string;body?:string;authorization?:str
 interface Reply {status:number;body:string;contentType:string;binary:boolean;retryAfter?:string}
 interface SocketEvent {id:number;type:'open'|'message'|'error'|'close';data?:string}
 interface Transport extends Vault {
+  readDrafts(input:{owner:string}):Promise<{value:string}>;
+  writeDrafts(input:{owner:string,value:string}):Promise<void>;
   request(input:RequestData):Promise<Reply>;
   hasSession():Promise<{available:boolean}>;
   loadTelegramHandoff():Promise<{available:boolean;verifier?:string;expires?:number;attempt?:string}>;
@@ -18,6 +20,16 @@ interface Transport extends Vault {
   addListener(name:'socket',fn:(event:SocketEvent)=>void):Promise<PluginListenerHandle>;
 }
 const native=registerPlugin<Transport>('Transport');
+export const drafts={
+  async load(owner:string){
+    if(__QA__)return sessionStorage.getItem('qa-drafts-'+owner)||'';
+    return (await native.readDrafts({owner})).value;
+  },
+  async save(owner:string,value:string){
+    if(__QA__)return sessionStorage.setItem('qa-drafts-'+owner,value);
+    await native.writeDrafts({owner,value});
+  }
+};
 export const telegramPendingStore={
   async load(){
     const data=await native.loadTelegramHandoff();
@@ -42,7 +54,7 @@ let generation=0;
 function purge(){
   generation++;
   for(const name of Object.keys(localStorage)){
-    if(!/^(tc_(theme|anim_disabled|eclipse_\w+|auth_lang|auth_reduced|hero_collapsed)|choy_hero_collapsed)$/.test(name))localStorage.removeItem(name);
+    if(!/^(tc_(games_enabled|theme|anim_disabled|eclipse_\w+|auth_lang|auth_reduced|hero_collapsed)|choy_hero_collapsed)$/.test(name))localStorage.removeItem(name);
   }
   sessionStorage.clear();
 }
@@ -94,7 +106,7 @@ function waitForRead<T>(reply:Promise<T>,signal?:AbortSignal|null){
 export async function request(url:string,options:RequestInit={}){
   const path=apiPath(url);
   abortIfNeeded(options.signal);
-  if(!navigator.onLine)throw new TypeError('Internet yo‘q. Ulangach qayta urinib ko‘ring.');
+  if(__QA__ && !navigator.onLine)throw new TypeError('Internet yo‘q. Ulangach qayta urinib ko‘ring.');
   if(__QA__)return fetch(path,options);
   const method=(options.method||'GET').toUpperCase();
   const authorization=new Headers(options.headers).get('Authorization') || undefined;
@@ -105,7 +117,7 @@ export async function request(url:string,options:RequestInit={}){
   const send=()=>native.request(input);
   let reply:Reply;
   try {
-    const pending=method==='GET' && !path.includes('/auth/') && !path.includes('link-token') && !path.includes('/export/')
+    const pending=method==='GET' && path!=='/api/timers/active' && !path.includes('/auth/') && !path.includes('link-token') && !path.includes('/export/')
       ? dedupe(generation+'|'+path+'|'+(authorization||''),send) : send();
     // Cancel this reader without interrupting other readers of a shared native request.
     reply=await (method==='GET'?waitForRead(pending,options.signal):pending);

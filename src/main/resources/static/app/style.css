@@ -1116,6 +1116,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   overflow: hidden;
   position: relative;
 }
+/* One short, compositor-friendly reveal; no layout or background animation. */
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  #app-shell[data-active-tab] .tab-content {
+    animation: tab-reveal 140ms ease-out;
+  }
+}
+@keyframes tab-reveal {
+  from { opacity: 0.84; }
+  to { opacity: 1; }
+}
 .tab-header {
   display: flex;
   align-items: center;
@@ -1364,7 +1374,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   overflow-y: auto;
   padding: 6px 8px 8px;
   min-height: 56px;
-  overscroll-behavior: contain;
+  /* The vertically scrolling task list must not swallow a horizontal swipe
+     intended for its parent Kanban board (including empty columns). */
+  overscroll-behavior-x: auto;
+  overscroll-behavior-y: contain;
 }
 .empty-placeholder {
   text-align: center;

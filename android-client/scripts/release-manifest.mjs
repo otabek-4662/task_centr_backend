@@ -1,3 +1,4 @@
+import {verifyArchive} from './verify-assets.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -21,6 +22,11 @@ const badging=execute(join(tools,'aapt'),['dump','badging',apk]);
 const pkg=badging.match(/^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/m);
 if (!pkg || pkg[1]!=='uz.choylashamiz.app' || Number(pkg[2])<=5 || /^application-debuggable/m.test(badging)) throw Error('Not production package or version');
 const profile=JSON.parse(execute('unzip',['-p',apk,'assets/public/app/build-profile.json']));
+if (profile.androidSourceRevision!==androidSha || profile.dirty!==false ||
+    execute('git',['rev-parse','HEAD']).trim()!==androidSha) throw Error('Android source revision mismatch');
+process.env.CHOY_RC3_BACKEND_REVISION=backendContractSha;
+execute(process.execPath,['scripts/build-v2.mjs']);
+await verifyArchive('www',apk);
 const upstream=JSON.parse(readFileSync(profile.schema===2?'upstream-v2.json':'upstream.json','utf8'));
 if(profile.schema===2&&(profile.backendContractRevision!==backendContractSha||pkg[3]!=='2.0.0-rc.4'||
     Number(pkg[2])!==13||profile.releaseCandidate!==true||profile.telegramIndependentAttempt!==true)) {

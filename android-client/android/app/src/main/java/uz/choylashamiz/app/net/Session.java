@@ -15,7 +15,21 @@ final class Session {
     }
 
     static final class Expired extends Exception {}
+    static final class RecoveryRequired extends IOException {}
+    static final class RateLimited extends IOException {
+        final long retryAfterSeconds;
+        RateLimited(long retryAfterSeconds) { this.retryAfterSeconds = retryAfterSeconds; }
+    }
 
+    record Refresh(String token, String recoveryKey, boolean legacyPending) {
+        @Override public String toString() { return "Refresh[redacted]"; }
+    }
+    private static final java.security.SecureRandom RECOVERY_RANDOM = new java.security.SecureRandom();
+    private static final String PENDING = "pending:";
+
+
+    private static final String DRAFTS = "drafts.v1";
+    private String draftOwner;
     private static final String REFRESH = "refresh.v1";
     private static final String TELEGRAM_HANDOFF = "telegram-handoff.v1";
     private static final long HANDOFF_TTL = 300000;
@@ -48,14 +62,75 @@ final class Session {
         return storage.read(REFRESH) != null;
     }
 
-    synchronized String take(long expected) throws Expired, IOException {
+    synchronized Refresh refresh(long expected) throws Expired, IOException {
         check(expected);
-        String token = storage.read(REFRESH);
-        if (token == null) throw new Expired();
-        // A crash or lost response must never cause replay of a spent token. The API
-        // invalidates every device on replay. Restore only a definitely unused token.
-        storage.write(REFRESH, null);
-        return token;
+        Refresh refresh = readRefresh();
+        if (refresh == null) throw new Expired();
+        return refresh;
+    }
+
+    private Refresh readRefresh() throws IOException {
+        String stored = storage.read(REFRESH);
+        if (stored == null) return null;
+        if (!stored.startsWith(PENDING)) return new Refresh(stored, null, false);
+        try {
+            JSONObject record = new JSONObject(stored.substring(PENDING.length()));
+            String token = required(record, "refreshToken");
+            String key = record.optString("recoveryKey", "");
+            if (!key.isEmpty() && !VERIFIER.matcher(key).matches()) throw new JSONException("Invalid session");
+            return new Refresh(token, key.isEmpty() ? null : key, key.isEmpty());
+        } catch (JSONException damaged) {
+            throw new RecoveryRequired();
+        }
+    }
+
+    synchronized Refresh beginRefresh(long expected, boolean recoverable) throws Expired, IOException {
+        Refresh old = refresh(expected);
+        if (old.legacyPending()) throw new RecoveryRequired();
+        if (old.recoveryKey() != null) return old;
+        byte[] nonce = new byte[32];
+        if (recoverable) RECOVERY_RANDOM.nextBytes(nonce);
+        String key = recoverable ? okio.ByteString.of(nonce).base64Url().substring(0, 43) : null;
+        try {
+            String record = new JSONObject().put("refreshToken", old.token()).put("recoveryKey", key).toString();
+            storage.write(REFRESH, PENDING + record);
+        } catch (JSONException impossible) {
+            throw new IOException(impossible);
+        }
+        return new Refresh(old.token(), key, !recoverable);
+    }
+
+    synchronized void replaceRefresh(long expected, String token) throws Expired, IOException {
+        check(expected);
+        storage.write(REFRESH, token);
+        if (token == null) clearDrafts();
+    }
+
+    // One encrypted, non-backed-up record. No file names supplied by WebView.
+    private void clearDrafts() throws IOException {
+        draftOwner = null;
+        storage.write(DRAFTS, null);
+    }
+
+    synchronized String readDrafts(long expected, String owner) throws Expired, IOException {
+        check(expected);
+        if (owner == null || !owner.matches("[a-zA-Z0-9_-]{1,128}")) throw new IllegalArgumentException();
+        if (!available()) throw new Expired();
+        String data = storage.read(DRAFTS);
+        String prefix = owner + "\n";
+        if (data != null && !data.startsWith(prefix)) {
+            clearDrafts();
+            data = null;
+        }
+        draftOwner = owner;
+        return data == null ? "" : data.substring(prefix.length());
+    }
+
+    synchronized void writeDrafts(long expected, String owner, String value) throws Expired, IOException {
+        check(expected);
+        if (draftOwner == null || !draftOwner.equals(owner)) throw new Expired();
+        if (value == null || value.length() > 262144) throw new IllegalArgumentException();
+        storage.write(DRAFTS, value.isEmpty() ? null : owner + "\n" + value);
     }
 
     private static boolean validHandoff(String verifier, long expires, long now) {
@@ -101,19 +176,23 @@ final class Session {
 
     synchronized void save(long expected, String token) throws Expired, IOException {
         check(expected);
+        clearDrafts();
         storage.write(TELEGRAM_HANDOFF, null);
         storage.write(REFRESH, token);
     }
 
-    synchronized String logout() throws IOException {
+    synchronized Refresh logout() throws IOException {
         generation++;
         if (cookies != null) cookies.detach();
         cookies = null;
         try {
-            return storage.read(REFRESH);
+            return readRefresh();
         } finally {
-            try { storage.write(TELEGRAM_HANDOFF, null); }
-            finally { storage.write(REFRESH, null); }
+            try { clearDrafts(); }
+            finally {
+                try { storage.write(TELEGRAM_HANDOFF, null); }
+                finally { storage.write(REFRESH, null); }
+            }
         }
     }
 

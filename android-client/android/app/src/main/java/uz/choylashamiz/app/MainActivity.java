@@ -122,6 +122,7 @@ public final class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this);
         registerPlugin(TransportPlugin.class);
         registerPlugin(DevicePlugin.class);
+        registerPlugin(uz.choylashamiz.app.net.ArcadePlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() == null) return;
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);

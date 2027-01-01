@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,6 +59,18 @@ class WorkspaceBoardIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].id").value(task3.getId()));
+    }
+
+    @Test
+    void legacyCreateDoesNotRequireAnOperationId() throws Exception {
+        String token = login(owner.getName(), "password123");
+        String body = """
+                {"title":"Reja","columnId":"%s"}
+                """.formatted(col1.getId());
+        mvc.perform(post("/api/workspaces/" + workspace.getId() + "/tasks")
+                        .header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(jsonPath("$.data.id").isNotEmpty());
     }
 
     @Test

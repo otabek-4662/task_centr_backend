@@ -35,6 +35,7 @@ await once(server, 'listening');
 const origin = 'http://127.0.0.1:' + server.address().port;
 
 async function scenario(name, width, height, run, motion = 'reduce') {
+  if (process.env.CASES && !new RegExp(process.env.CASES).test(name)) return;
   const context = await browser.newContext({
     viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     reducedMotion: motion, serviceWorkers: 'block', locale: 'uz-UZ', timezoneId: 'Asia/Tashkent'
@@ -50,7 +51,7 @@ async function scenario(name, width, height, run, motion = 'reduce') {
     }
   });
   page.on('response', response => {
-    if (response.status() >= 400) api.failures.push(response.status() + ' ' + new URL(response.url()).pathname);
+    if (response.status() >= 400 && response.headers()['x-qa-expected'] !== '1') api.failures.push(response.status() + ' ' + new URL(response.url()).pathname);
   });
   const shot = async label => {
     if (!SHOTS) return;
@@ -489,11 +490,110 @@ async function loadingMotion(page, expectMotion) {
   assert.equal(await cup.evaluate(img => img.getAnimations().length),0,'Yopilgan yuklanish rasmini chizishni to‘xtatish');
 }
 
+async function recoverExistingSession(page, api) {
+  await page.goto(origin + '/#login');
+  await enter(page, 'aziza');
+  await boardReady(page);
+  const logins = api.calls.filter(call => call === 'POST /api/v2/auth/login').length;
+
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', {value:false, configurable:true}));
+  await page.reload();
+  await page.locator('#loader-msg').filter({hasText:'Sessiya tiklanmoqda'}).waitFor();
+  assert.equal(await page.locator('#login-view').isVisible(), false);
+  // The WebView can boot from bundled assets before a network is available.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', {value:true, configurable:true});
+    window.dispatchEvent(new Event('online'));
+  });
+  await boardReady(page);
+  assert.equal(api.calls.filter(call => call === 'POST /api/v2/auth/login').length, logins);
+}
+
+async function recoverAfterStartupFailure(page) {
+  await page.goto(origin + '/#login');
+  await enter(page, 'aziza');
+  await boardReady(page);
+  await page.route('**/api/me', route => route.fulfill({
+    status:503, headers:{'x-qa-expected':'1'}, json:{message:'synthetic outage'}
+  }), {times:1});
+  await page.reload();
+  await page.locator('#loader-msg').filter({hasText:'Sessiya tiklanmoqda'}).waitFor();
+  assert.equal(await page.locator('#login-view').isVisible(), false);
+  await page.locator('#loader-retry').tap();
+  await boardReady(page);
+}
+
+async function recoverAfterUnauthorizedRead(page) {
+  await page.goto(origin + '/#login');
+  await enter(page, 'aziza');
+  await boardReady(page);
+  await page.route('**/api/auth/refresh', route => route.fulfill({
+    status:429, headers:{'x-qa-expected':'1','retry-after':'1'}, json:{}
+  }), {times:1});
+  await page.route('**/api/workspaces/w1/columns', route => route.fulfill({
+    status:401, headers:{'x-qa-expected':'1'}, json:{}
+  }), {times:1});
+  await page.locator('#btn-refresh').tap();
+  await page.locator('#session-retry').waitFor();
+  assert.equal(await page.locator('#login-view').isVisible(), false);
+  await page.locator('#session-retry').waitFor({state:'detached'});
+  await boardReady(page);
+}
+
+async function reconnectInForeground(page, api) {
+  await page.goto(origin + '/#login');
+  await enter(page, 'aziza');
+  await boardReady(page);
+  const refreshes = api.calls.filter(call => call === 'POST /api/auth/refresh').length;
+  const reads = api.calls.filter(call => call === 'GET /api/workspaces/w1/columns').length;
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {value:true, configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.locator('.paused-app').waitFor({state:'attached'});
+  assert.equal(api.calls.filter(call => call === 'GET /api/workspaces/w1/columns').length, reads);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await boardReady(page);
+  assert.equal(await page.locator('#login-view').isVisible(), false);
+  assert.equal(api.calls.filter(call => call === 'POST /api/auth/refresh').length, refreshes);
+}
+
+async function expiredSessionRequiresLogin(page) {
+  await page.goto(origin + '/#login');
+  await enter(page, 'aziza');
+  await boardReady(page);
+  await page.route('**/api/auth/refresh', route => route.fulfill({
+    status:403, headers:{'x-qa-expected':'1'}, json:{errorCode:'SESSION_EXPIRED'}
+  }), {times:1});
+  await page.reload();
+  await page.locator('#login-error').filter({hasText:'Sessiya tugagan. Qayta kiring.'}).waitFor();
+  assert.equal(await page.locator('#login-view').isVisible(), true);
+}
+
 try {
+  await (await import('./data-safety-browser.mjs')).dataSafety({scenario,origin,enter,boardReady,back});
+  await (await import('./reliability-browser.mjs')).reliability({scenario,origin,enter,boardReady,back});
   await scenario('loading-motion',393,851, page => loadingMotion(page, true), 'no-preference');
   await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);
   await scenario('workspace-retry',393,851,retryWorkspace);
+  await scenario('arcade',320,640,async(page,api,shot)=>{
+    await page.goto(origin+'/#login');
+    await enter(page,'sinov');
+    await boardReady(page);
+    const {arcade}=await import('./arcade-ui.mjs');
+    await arcade(page,shot);
+  });
+  await scenario('session-offline-startup',393,851,recoverExistingSession);
+  await scenario('session-startup-503',393,851,recoverAfterStartupFailure);
+  await scenario('session-401-then-429',393,851,recoverAfterUnauthorizedRead);
+  await scenario('session-confirmed-expiry',393,851,expiredSessionRequiresLogin);
+  await scenario('session-foreground-reconnect',393,851,reconnectInForeground);
   await scenario('telegram-rc3-manual-return',320,568,independentTelegram);
   await scenario('telegram-rc3-manual-return',430,932,independentTelegram);
   if (!process.env.QUICK) {

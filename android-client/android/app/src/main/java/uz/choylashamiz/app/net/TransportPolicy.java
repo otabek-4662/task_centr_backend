@@ -29,7 +29,7 @@ final class TransportPolicy {
     private static final Pattern PATH = Pattern.compile("/api/[A-Za-z0-9._~/-]+");
     private static final Pattern CHAT_FILE = Pattern.compile("/api/files/(?:chat-attachments/)?[A-Za-z0-9._~%-]+");
     private static final Pattern PRIVATE = Pattern.compile(
-        "/api/(?:v[0-9]+/)?auth/(?:refresh|logout|browser|telegram/(?:authorize|callback))(?:/.*)?");
+        "/api/(?:v[0-9]+/)?auth/(?:refresh|logout|android/(?:refresh|logout)|browser|telegram/(?:authorize|callback))(?:/.*)?");
     private static final Pattern AUTH = Pattern.compile("/api/(?:v[0-9]+/)?auth/.*");
     private static final Pattern BEARER = Pattern.compile("Bearer [a-zA-Z0-9._~-]{1,8192}");
 

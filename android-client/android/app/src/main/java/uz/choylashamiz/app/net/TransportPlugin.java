@@ -133,6 +133,11 @@ public final class TransportPlugin extends Plugin {
                 call.reject("Sessiya tugagan.", "SESSION_EXPIRED");
             } catch (IllegalArgumentException invalid) {
                 invalid(call);
+            } catch (Session.RecoveryRequired recovery) {
+                call.reject("Avvalgi sessiyani tiklab bo‘lmadi.", "SESSION_RECOVERY_REQUIRED");
+            } catch (Session.RateLimited limited) {
+                call.reject("So‘rovlar soni vaqtincha cheklangan.", "SESSION_RATE_LIMITED", null,
+                    new JSObject().put("retryAfterSeconds", limited.retryAfterSeconds));
             } catch (IOException | JSONException failure) {
                 failed(call);
             }
@@ -203,10 +208,29 @@ public final class TransportPlugin extends Plugin {
         return File.createTempFile("transfer-", ".part", transferDirectory);
     }
 
-    private static String safeName(String name) {
+    static String safeName(String name) {
         String sanitized=name==null?"":name.replace((char)92,'_').replaceAll("[\\/\\p{Cntrl}:*?\"<>|\\u202A-\\u202E\\u2066-\\u2069]","_").trim();
         if(sanitized.isEmpty()||sanitized.startsWith("."))sanitized="fayl";
-        return sanitized.length()>180?sanitized.substring(0,180):sanitized;
+        // Keep both the bridge limit and a margin below the filesystem byte limit.
+        // Truncate the stem, never split a surrogate pair or strip the final extension.
+        if (sanitized.length() <= 180 && utf8Size(sanitized) <= 240) return sanitized;
+        int dot = sanitized.lastIndexOf('.');
+        String suffix = dot > 0 && sanitized.length() - dot <= 40 ? sanitized.substring(dot) : "";
+        int maxBytes = 240 - utf8Size(suffix);
+        int maxUnits = 180 - suffix.length();
+        int end = 0, bytes = 0;
+        while (end < maxUnits && end < sanitized.length() - suffix.length()) {
+            int cp = sanitized.codePointAt(end);
+            int next = end + Character.charCount(cp);
+            bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+            if (next > maxUnits || bytes > maxBytes) break;
+            end = next;
+        }
+        return sanitized.substring(0, end) + suffix;
+    }
+
+    private static int utf8Size(String value) {
+        return value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
     }
 
     private static String safeMime(String mime) {
@@ -366,6 +390,18 @@ public final class TransportPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void readDrafts(PluginCall call) {
+        submit(call, HANDOFF_STORAGE, epoch -> new JSObject().put("value",
+            session.readDrafts(epoch, call.getString("owner"))));
+    }
+
+    @PluginMethod public void writeDrafts(PluginCall call) {
+        submit(call, HANDOFF_STORAGE, epoch -> {
+            session.writeDrafts(epoch, call.getString("owner"), call.getString("value"));
+            return new JSObject();
+        });
+    }
+
     @PluginMethod public void hasSession(PluginCall call) {
         submit(call, AUTH, epoch -> new JSObject().put("available", session.available()));
     }
@@ -379,7 +415,7 @@ public final class TransportPlugin extends Plugin {
         FileOperation active=fileOperation;if(active!=null)active.cancel();
         try {
             // Invalidate immediately on the bridge worker, even when an auth call is running.
-            String refresh = session.logout();
+            Session.Refresh refresh = session.logout();
             submit(call, AUTH, epoch -> {
                 http.revoke(refresh);
                 return new JSObject();

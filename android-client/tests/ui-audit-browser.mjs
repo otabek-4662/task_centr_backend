@@ -391,7 +391,9 @@ async function touchTargets(page, _context, screenshot) {
   };
   await target('#search-input','board search');
   await target('.composer-input','quick add');
-  await target('.composer-expand-btn','detailed task');
+  await page.locator('#app-shell.compact-pixel-board').waitFor();
+  await target('.pixel-quick-submit','quick save');
+  await target('#main-header [data-action="new-task"]','detailed task');
   const column = page.locator('.col-header-left .col-title-text').first();
   if (!await column.evaluate(el=>el.clientWidth>=el.scrollWidth)) failures.push('Short column title needs more room');
   await openCard(page);
@@ -513,12 +515,16 @@ async function deepRegressions(page, context) {
 
   if (page.viewportSize().width !== 320) return;
   await selectTab(page,'board');
+  await page.locator('#app-shell.compact-pixel-board').waitFor();
   const label = page.locator('.col:has(.list[data-col=w1-done]) .col-title-text');
   const layout = await label.evaluate(el=>{
     const column=el.closest('.col');
     column.scrollIntoView({block:'nearest',inline:'start'});
-    const a=column.querySelector('.composer-expand-btn').getBoundingClientRect();
-    const b=document.querySelector('.board-page-actions [data-action="new-task"]').getBoundingClientRect();
+    const quick=column.querySelector('.pixel-quick-submit');
+    const detailed=document.querySelector('#main-header [data-action="new-task"]');
+    if(!quick?.getClientRects().length || !detailed?.getClientRects().length) throw new Error('Compact Pixel creation controls must be visible');
+    const a=quick.getBoundingClientRect();
+    const b=detailed.getBoundingClientRect();
     return {fit:el.clientWidth>=el.scrollWidth,overlap:a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y};
   });
   assert.deepEqual(layout,{fit:true,overlap:false},'Pixel complete column label fits and composer remains unobstructed');

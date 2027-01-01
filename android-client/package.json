@@ -6,7 +6,7 @@
     "build": "tsc --noEmit && node scripts/build-v2.mjs",
     "sync": "npm run build && cap sync android",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:ui": "node scripts/build-v2.mjs --qa && node tests/mobile.mjs && node tests/ui-audit-browser.mjs",
+    "test:ui": "node scripts/build-v2.mjs --qa && node tests/mobile.mjs && node tests/ui-audit-browser.mjs && node tests/kanban-bounded-browser.mjs",
     "build:legacy": "tsc --noEmit && node scripts/build.mjs",
     "test:ui:legacy": "node scripts/build.mjs --qa && node tests/mobile.mjs"
   },
@@ -23,7 +23,8 @@
     "playwright": "1.60.0",
     "@capacitor/cli": "8.7.1",
     "esbuild": "0.27.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yauzl": "2.10.0"
   },
   "type": "module"
 }

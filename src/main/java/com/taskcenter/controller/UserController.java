@@ -55,7 +55,9 @@ public class UserController {
             description = "Joriy foydalanuvchining profili, vazifalar soni va Telegram ulanish holatini qaytaradi.")
     @GetMapping("/me")
     public ApiResponse<UserDto> getMe(@AuthenticationPrincipal User currentUser) {
-        return ApiResponse.success("ok", userService.getCurrentUser(currentUser));
+        UserDto profile = userService.getCurrentUser(currentUser);
+        profile.setWriteOperations(true);
+        return ApiResponse.success("ok", profile);
     }
 
     @Deprecated
