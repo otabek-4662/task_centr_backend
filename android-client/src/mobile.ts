@@ -30,7 +30,9 @@ interface Shell {
   notice?(text:string):void;
   telegramError(text:string):void;
 }
-let ui:Shell|undefined, online=navigator.onLine, active=!document.hidden, suspended=false;
+let ui:Shell|undefined, online=navigator.onLine, nativeActive=true, suspended=false;
+const active=()=>nativeActive && !document.hidden;
+let connectionType:string|undefined;
 let low=(navigator as Navigator & {deviceMemory?:number}).deviceMemory! <=4 || navigator.hardwareConcurrency<=4;
 const status=document.createElement('div');
 status.id='mobile-status';
@@ -39,8 +41,8 @@ status.setAttribute('aria-live','polite');
 function update(){
   status.hidden=online;
   status.textContent=online?'':'Internet yo‘q · Ulanish tiklanganda yangilanadi';
-  const stop=!online || !active;
-  document.documentElement.classList.toggle('paused-app',!active);
+  const stop=!online || !active();
+  document.documentElement.classList.toggle('paused-app',!active());
   if(stop!==suspended){
     suspended=stop;
     if(stop)ui?.suspend();
@@ -50,10 +52,16 @@ function update(){
   if(ui)void telegramAttempt?.foreground(!stop);
 }
 let lostNetwork=!online;
-function network(connected:boolean){
+function network(connected:boolean,type?:string){
+  const changedTransport=online && connected && !!type && !!connectionType && type!==connectionType;
   online=connected;
+  if(type)connectionType=type;
   if(!online)lostNetwork=true;
   update();
+  if(changedTransport && active() && ui){
+    ui.suspend();
+    ui.reconnect(true);
+  }
 }
 function back(){
   if(prompt?.back())return;
@@ -137,9 +145,11 @@ async function prepare(){
   low=low || !!info?.low;
   document.documentElement.classList.toggle('mobile-lite',low);
   document.body.append(status);
-  addEventListener('offline',()=>network(false));
-  addEventListener('online',()=>network(true));
-  document.addEventListener('visibilitychange',()=>{active=!document.hidden;update()});
+  if (__QA__) {
+    addEventListener('offline',()=>network(false));
+    addEventListener('online',()=>network(true));
+  }
+  document.addEventListener('visibilitychange',update);
   document.addEventListener('click',e=>{
     const a=e.composedPath().find(o=>o instanceof HTMLAnchorElement);
     if(!(a instanceof HTMLAnchorElement) || a.id==='loader-retry')return;
@@ -162,18 +172,19 @@ async function prepare(){
       focusScroll=setTimeout(()=>{if(input.matches(':focus'))input.scrollIntoView({block:'nearest'})},280);
   });
   if(!__QA__){
-    await Network.addListener('networkStatusChange',s=>network(s.connected));
-    await App.addListener('appStateChange',s=>{active=s.isActive && !document.hidden;update()});
+    await Network.addListener('networkStatusChange',s=>network(s.connected,s.connectionType));
+    await App.addListener('appStateChange',s=>{nativeActive=s.isActive;update()});
     await App.addListener('backButton',back);
-    network((await Network.getStatus()).connected);
+    const networkStatus = await Network.getStatus();
+    network(networkStatus.connected,networkStatus.connectionType);
   }
   update();
 }
 async function attach(shell:Shell){
   ui=shell;
-  void telegramAttempt?.foreground(active&&online);
+  void telegramAttempt?.foreground(active()&&online);
   if(!__QA__)void recoverTransfer().then(interrupted=>{if(interrupted)ui?.message('Avvalgi fayl uzatish to‘xtagan. Qayta urinib ko‘ring.');}).catch(()=>{});
   if(!__QA__)await attachLaunchLinks(App,value=>handleLink(value).catch(()=>ui?.message('Havolani ochib bo‘lmadi. Qayta urinib ko‘ring.')));
 }
 Object.assign(window,{Mobile:{prepare,attach,request,socket,open,back,haptic,save,share,files:nativeFiles,chatDownloadPath,
-  get lite(){return low},get awake(){return active && online},origin:ORIGIN}});
+  get lite(){return low},get awake(){return active() && online},origin:ORIGIN}});

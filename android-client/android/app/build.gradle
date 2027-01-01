@@ -36,11 +36,13 @@ android {
     buildTypes {
         debug {
             // Optional side-by-side QA install never replaces existing user data.
-            if (project.hasProperty('choyQaSideBySide')) {
-                applicationIdSuffix ".qa"
-                versionNameSuffix "-qa"
-                resValue "string", "app_name", "CHOYLASHAMIZ QA"
-                manifestPlaceholders = [choyScheme: "choylashamiz-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
+            def sessionQa = project.hasProperty('choySessionQa')
+            if (sessionQa || project.hasProperty('choyQaSideBySide')) {
+                applicationIdSuffix sessionQa ? ".qa.session" : ".qa"
+                versionNameSuffix sessionQa ? "-session-qa" : "-qa"
+                resValue "string", "app_name", sessionQa ? "CHOYLASHAMIZ Session QA" : "CHOYLASHAMIZ QA"
+                manifestPlaceholders = [choyScheme: sessionQa ? "choylashamiz-session-qa" : "choylashamiz-qa",
+                                        choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
             }
         }
         release {

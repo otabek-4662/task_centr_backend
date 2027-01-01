@@ -34,16 +34,18 @@ public class SessionTest {
         assertThrows(JSONException.class, () -> new Session.Login("{\"refreshToken\":\"private\"}"));
     }
 
-    @Test public void removesBeforeRotationAndRejectsLateWritesAfterLogout() throws Exception {
-        Session session = new Session(new Memory());
+    @Test public void persistsRotationBeforeSendingAndRejectsLateWritesAfterLogout() throws Exception {
+        Memory disk = new Memory();
+        Session session = new Session(disk);
         long epoch = session.generation();
         session.save(epoch, "one");
-        assertEquals("one", session.take(epoch));
-        assertFalse(session.available());
-        assertThrows(Session.Expired.class, () -> session.take(epoch));
-        session.save(epoch, "two");
+        Session.Refresh attempt = session.beginRefresh(epoch, true);
+        assertEquals("one", attempt.token());
+        assertEquals(43, attempt.recoveryKey().length());
+        assertEquals(attempt, new Session(disk).refresh(0));
+        session.replaceRefresh(epoch, "two");
         VerificationCookies cookies = session.cookies(epoch);
-        assertEquals("two", session.logout());
+        assertEquals("two", session.logout().token());
         VerificationCookies current = session.cookies(session.generation());
         assertNotSame(cookies, current);
         HttpUrl auth = TransportPolicy.api("/api/v2/auth/login");
@@ -51,7 +53,7 @@ public class SessionTest {
             "__Host-device-old=stale; Path=/; Secure; HttpOnly; Max-Age=3600")));
         assertTrue(current.loadForRequest(auth).isEmpty());
         assertThrows(Session.Expired.class, () -> session.save(epoch, "stale"));
-        assertFalse(session.available());
+        assertFalse(new Session(disk).available());
     }
 
     @Test public void onlyPersistsTrustedDevicesAndRestrictsCookiesToSecureAuth() {

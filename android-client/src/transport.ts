@@ -94,7 +94,7 @@ function waitForRead<T>(reply:Promise<T>,signal?:AbortSignal|null){
 export async function request(url:string,options:RequestInit={}){
   const path=apiPath(url);
   abortIfNeeded(options.signal);
-  if(!navigator.onLine)throw new TypeError('Internet yo‘q. Ulangach qayta urinib ko‘ring.');
+  if(__QA__ && !navigator.onLine)throw new TypeError('Internet yo‘q. Ulangach qayta urinib ko‘ring.');
   if(__QA__)return fetch(path,options);
   const method=(options.method||'GET').toUpperCase();
   const authorization=new Headers(options.headers).get('Authorization') || undefined;

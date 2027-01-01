@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,6 +77,30 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody TokenRefreshRequest request) {
         authService.logout(request.getRefreshToken());
+        return ResponseEntity.ok(ApiResponse.success("Muvaffaqiyatli tizimdan chiqildi", null));
+    }
+
+    public record AndroidRefreshRequest(
+            @NotBlank String refreshToken,
+            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String recoveryKey) {
+        @Override public String toString() { return "AndroidRefreshRequest[redacted]"; }
+    }
+
+    @Operation(operationId = "refreshAndroidSession", summary = "Android sessiyasini tiklash",
+            description = "Javob yetib kelmasa, aynan shu sessiya va tiklash kaliti bilan 15 daqiqa ichida takrorlanishi mumkin.")
+    @SecurityRequirements
+    @PostMapping("/android/refresh")
+    public ResponseEntity<ApiResponse<TokenRefreshResponse>> refreshAndroid(@Valid @RequestBody AndroidRefreshRequest request) {
+        var response = authService.refreshAndroid(request.refreshToken(), request.recoveryKey());
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.success("Token muvaffaqiyatli yangilandi", response));
+    }
+
+    @Operation(operationId = "logoutAndroidSession", summary = "Android sessiyasini va kutilayotgan yangilanishni yopish")
+    @SecurityRequirements
+    @PostMapping("/android/logout")
+    public ResponseEntity<ApiResponse<Void>> logoutAndroid(@Valid @RequestBody AndroidRefreshRequest request) {
+        authService.logoutAndroid(request.refreshToken(), request.recoveryKey());
         return ResponseEntity.ok(ApiResponse.success("Muvaffaqiyatli tizimdan chiqildi", null));
     }
 

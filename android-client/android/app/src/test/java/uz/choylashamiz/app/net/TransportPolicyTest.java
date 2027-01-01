@@ -19,7 +19,7 @@ public class TransportPolicyTest {
         for (String path : new String[] {
             "https://other.invalid/api/x", "//other.invalid/api/x", "/api//x", "/api/../logout",
             "/api/x/./login", "/api/%2e%2e", "/api/x%2frefresh", "/api/x\\other",
-            "/api/x#extra", "/api/x\n", "/api/auth/refresh?x", "/api/v1/auth/logout",
+            "/api/x#extra", "/api/x\n", "/api/auth/refresh?x", "/api/v1/auth/logout", "/api/auth/android/refresh", "/api/auth/android/logout",
             "/api/auth/browser/resume", "/api/v2/auth/telegram/callback", "/api/v2/auth/telegram/authorize"
         }) assertThrows(path, IllegalArgumentException.class, () -> TransportPolicy.api(path));
         HttpUrl url = TransportPolicy.api("/api/tasks?q=a%2Fb");

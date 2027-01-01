@@ -50,7 +50,14 @@ export function adaptApp(s,{qa=false}={}){
     ['if (wsReconnectTimer || wsIntentionallyClosed) return;','if (!Mobile.awake || wsReconnectTimer || wsIntentionallyClosed) return;'],
     ['Math.min(1000 * Math.pow(1.5, wsReconnectAttempts), 15000)','Math.min(1000 * Math.pow(1.7, wsReconnectAttempts), 30000) + Math.random()*500'],
     ['    if (wsIntentionallyClosed) return;','    if (wsIntentionallyClosed || !Mobile.awake) return;'],
-    ['  const epoch = sessionEpoch;\n  const access = await browserSession.resume();',"  const epoch = sessionEpoch;\n  let access;\n  try { access=await browserSession.resume() } catch(e) { if(epoch===sessionEpoch && token && !browserSession.available()){++sessionEpoch;token=null;disconnectWebSocket();document.getElementById('app-shell').hidden=true;history.replaceState(null,'','/#login');location.reload()} throw e }"],
+    ['  const access = await browserSession.resume();', `  if (!Mobile.awake) throw new Error('Internet ulanishi kutilmoqda.');
+  let access;
+  try { access = await browserSession.resume(); }
+  catch (error) {
+    if (epoch === sessionEpoch) handleAndroidRefreshError(error);
+    throw error;
+  }
+  if (epoch === sessionEpoch) completeAndroidRefreshRecovery();`],
     ['window.setTheme = function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;',"let mobileThemeRequest=0;\nwindow.setTheme = async function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;\n  const request=++mobileThemeRequest;\n  try { await window.cupLoader.theme(name); } catch { if(request===mobileThemeRequest)showErrorNotification('Mavzuni yuklab bo‘lmadi. Qayta urinib ko‘ring.'); return; }\n  if(request!==mobileThemeRequest)return;"],
     ['    document.head.appendChild(script);','    if(!Mobile.lite)document.head.appendChild(script);else if(fallback)fallback.style.opacity=\'1\';'],
     ['function sakuraMotionAllowed() {\n  return !document.hidden','function sakuraMotionAllowed() {\n  return !Mobile.lite && !document.hidden'],
@@ -85,7 +92,26 @@ export function adaptApp(s,{qa=false}={}){
   s=replace(s, 'class="composer-input" placeholder="+ Tez vazifa yozing (Enter)..."', 'class="composer-input" placeholder="Tez vazifa yozing" enterkeyhint="done"');
   s=replace(s, '          <button type="button" class="composer-expand-btn"', `          <button type="button" class="btn-chip-action primary pixel-quick-submit" aria-label="Tez vazifani saqlash" hidden>Saqlash</button>
           <button type="button" class="composer-expand-btn"`);
+  s=replace(s, "    const isFormData = opts.body instanceof FormData;", "    const requestToken = token;\n    const isFormData = opts.body instanceof FormData;");
+  s=replace(s, `        try {
+          await refreshAuthToken();
+          return api(path, opts, false);
+        } catch (e) {
+          throw new Error('AUTH');
+        }`, `        if (requestToken === token) await refreshAuthToken();
+        return api(path, opts, false);`);
+  s=replace(s, "  const meRes = await api('/api/me');", "  const meRes = await api('/api/me', {silent:true,timeoutMs:interactiveReadTimeout});\n  if (!(meRes?.data || meRes)?.id) throw new Error('Hisob ma’lumoti yuklanmadi');");
+  s=replace(s, /await initCore\(\)/g, 'await openAndroidWorkspace()');
+  s=replace(s, '  if (!token) return;\n  ++sessionEpoch;', '  if (!token && !browserSession.available()) return;\n  clearAndroidSessionRecovery();\n  ++sessionEpoch;');
+  s=replace(s, "  if (location.hash === '#logoutFailed') {", `  if (location.hash === '#sessionExpired') {
+    history.replaceState(null, '', location.pathname);
+    showAuthScreen();
+    loginError.textContent = 'Sessiya tugagan. Qayta kiring.';
+    return;
+  }
+  if (location.hash === '#logoutFailed') {`);
+  const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
   const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
   const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
-  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+hooks);
+  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+sessionRecovery+'\n'+hooks);
 }

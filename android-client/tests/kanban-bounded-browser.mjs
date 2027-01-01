@@ -155,6 +155,25 @@ try {
    console.log('EVIDENCE Pixel swipe scrollLeft',left);
    assert.ok(left>100,'horizontal swipe inside empty list was swallowed');
  },'no-preference');
+ if (apk) await repro('Compact Pixel keeps the first card and quick save reachable at 320px', async f => {
+   const {page} = f;
+   await page.setViewportSize({width:320,height:568});
+   await page.evaluate(() => setTheme('pixel'));
+   await page.locator('#app-shell.compact-pixel-board').waitFor();
+   for (const selector of ['.card[data-id="one"] .card-title', '.pixel-quick-submit']) {
+     const reachable = await page.locator(selector).first().evaluate(el => {
+       const rect = el.getBoundingClientRect();
+       return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+     });
+     assert.equal(reachable, true, selector);
+   }
+   await page.locator('.pixel-column-rail [data-column="w1-done"]').tap();
+   await page.waitForFunction(() => document.querySelector('.pixel-column-rail [aria-current="true"]')?.dataset.column === 'w1-done');
+   await page.locator('#ws').selectOption('w2');
+   await page.locator('.list[data-col="w2-todo"]').waitFor();
+   assert.equal(await page.locator('.pixel-column-rail [aria-current="true"]').getAttribute('data-column'), 'w2-todo');
+ });
+
  await repro('repeat tap on selected tab does not restart its data load',async f=>{
    let reads=0;
    f.routes.unshift({match:(p,m)=>p==='/api/users/me/tasks'&&m==='GET',run:async({ok})=>{reads++;return ok(pageOf([]));}});

@@ -133,6 +133,11 @@ public final class TransportPlugin extends Plugin {
                 call.reject("Sessiya tugagan.", "SESSION_EXPIRED");
             } catch (IllegalArgumentException invalid) {
                 invalid(call);
+            } catch (Session.RecoveryRequired recovery) {
+                call.reject("Avvalgi sessiyani tiklab bo‘lmadi.", "SESSION_RECOVERY_REQUIRED");
+            } catch (Session.RateLimited limited) {
+                call.reject("So‘rovlar soni vaqtincha cheklangan.", "SESSION_RATE_LIMITED", null,
+                    new JSObject().put("retryAfterSeconds", limited.retryAfterSeconds));
             } catch (IOException | JSONException failure) {
                 failed(call);
             }
@@ -379,7 +384,7 @@ public final class TransportPlugin extends Plugin {
         FileOperation active=fileOperation;if(active!=null)active.cancel();
         try {
             // Invalidate immediately on the bridge worker, even when an auth call is running.
-            String refresh = session.logout();
+            Session.Refresh refresh = session.logout();
             submit(call, AUTH, epoch -> {
                 http.revoke(refresh);
                 return new JSObject();

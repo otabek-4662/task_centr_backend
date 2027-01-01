@@ -7,6 +7,7 @@ async function startMobile(){
       if (authFlow.open()) {authFlow.action('close'); return true}
       if (homeMethods.open) {homeMethods.close(); return true}
       if (closeCompactPixelFilters()) return true;
+      if (androidSessionRecovery?.workspace) return false;
       if (window.closeAppNavigation?.()) return true;
       if (document.querySelector('#bottom-sheet.active')) {closeSheet(); return true}
       if (history.state?.tcEntry && !token) {history.back(); return true}
@@ -32,13 +33,10 @@ async function startMobile(){
       focusTimerInterval=null;
     },
     async reconnect(offline){
-      if(!token){
-        if(offline && browserSession.available() && !loginBusy && !authFlow.open() && !loginName.value) location.reload();
-        return;
-      }
-      if(isTokenExpiredOrNear(token)){
-        try { await refreshAuthToken(); }
-        catch { if(!browserSession.available())location.replace('/#login'); else scheduleWsReconnect(true); return; }
+      if (androidSessionRecovery) await retryAndroidSession();
+      if (!token || androidSessionRecovery) return;
+      if (isTokenExpiredOrNear(token)) {
+        try { await refreshAuthToken(); } catch { return; }
       }
       if(!Mobile.awake || !token)return;
       initWebSocket();

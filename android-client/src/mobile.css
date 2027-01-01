@@ -401,3 +401,29 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 @media (max-width: 340px) {
   [data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn { font-size: 10px; }
 }
+
+#session-retry {
+  position: fixed;
+  z-index: 2147483645;
+  inset: auto 12px calc(72px + env(safe-area-inset-bottom)) 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #eed1909e;
+  border-radius: 10px;
+  color: #fff8e5;
+  background: #271e17;
+  font: 600 13px/1.4 Manrope, sans-serif;
+}
+#session-retry button {
+  flex: none;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid #eed1909e;
+  border-radius: 6px;
+  color: #271e17;
+  background: #ffe4a8;
+  font: inherit;
+}

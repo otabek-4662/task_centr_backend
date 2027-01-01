@@ -290,41 +290,53 @@ public class AuthService {
 
     @Transactional(noRollbackFor = ForbiddenException.class)
     public TokenRefreshResponse refresh(TokenRefreshRequest request) {
-        String requestRefreshToken = request.getRefreshToken();
+        return rotateRefresh(request.getRefreshToken(), null);
+    }
 
+    @Transactional(noRollbackFor = ForbiddenException.class)
+    public TokenRefreshResponse refreshAndroid(String refresh, String recoveryKey) {
+        return rotateRefresh(refresh, InvitationTokenUtil.hashToken(recoveryKey));
+    }
+
+    private TokenRefreshResponse rotateRefresh(String requestRefreshToken, String recoveryHash) {
         RefreshToken token = refreshTokenRepository.findByToken(requestRefreshToken)
-                .orElseThrow(() -> new ResourceNotFoundException("Refresh token bazada topilmadi"));
+                .orElseThrow(() -> recoveryHash == null
+                        ? new ResourceNotFoundException("Refresh token bazada topilmadi")
+                        : sessionExpired("Sessiya tugagan. Qayta kiring"));
+
+        if (Boolean.TRUE.equals(token.getRevoked()) && matchesRecovery(token, recoveryHash)) {
+            return recoverRotation(token);
+        }
 
         if (Boolean.TRUE.equals(token.getRevoked())) {
             // An explicitly ended session cannot invalidate the user's other devices.
             if (token.getSessionId() == null || !sessions.isLive(token.getUserId(), token.getSessionId())) {
-                throw new ForbiddenException("Sessiya tugatilgan. Qayta kiring");
+                throw refreshExpired(recoveryHash, "Sessiya tugatilgan. Qayta kiring");
             }
             sessions.revokeAll(token.getUserId());
             refreshTokenRepository.deleteByUserId(token.getUserId());
-            throw new ForbiddenException(
+            throw refreshExpired(recoveryHash,
                     "Xavfsizlik ogohlantirishi: Ushbu refresh token allaqachon ishlatilgan! " +
                     "Sessiya o'g'irlanishining oldini olish maqsadida barcha sessiyalar bekor qilindi. Qaytadan kiring.");
         }
 
         if (!token.getExpiryDate().isAfter(AppTime.nowUtc())) {
             refreshTokenRepository.delete(token);
-            throw new ForbiddenException("Refresh token muddati tugagan. Iltimos, qaytadan tizimga kiring");
+            throw refreshExpired(recoveryHash, "Refresh token muddati tugagan. Iltimos, qaytadan tizimga kiring");
         }
 
-        User user = userRepository.findById(token.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("Foydalanuvchi topilmadi"));
-        if (!user.canAuthenticate() || token.getAuthEpoch() != user.getAuthEpoch()) {
-            throw new ForbiddenException("Foydalanuvchi hisobi faol emas");
-        }
-
-        requireVerifiedChannelOrTrial(user);
+        User user = refreshAccount(token, recoveryHash);
         if (token.getSessionId() == null) throw deviceRequired();
         LocalDateTime expiry = AppTime.nowUtc().plusDays(30);
-        sessions.extend(user, token.getSessionId(), expiry);
+        try {
+            sessions.extend(user, token.getSessionId(), expiry);
+        } catch (ForbiddenException expired) {
+            throw refreshExpired(recoveryHash, expired.getMessage());
+        }
         String newRefreshTokenStr = UUID.randomUUID().toString();
         token.setRevoked(true);
         token.setReplacedByToken(newRefreshTokenStr);
+        token.setRecoveryKeyHash(recoveryHash);
         refreshTokenRepository.save(token);
 
         RefreshToken newRefreshToken = RefreshToken.builder()
@@ -340,6 +352,64 @@ public class AuthService {
 
         String newAccessToken = tokenProvider.sessionToken(user, false, token.getSessionId());
         return new TokenRefreshResponse(newAccessToken, newRefreshTokenStr);
+    }
+
+    private TokenRefreshResponse recoverRotation(RefreshToken previous) {
+        LocalDateTime now = AppTime.nowUtc();
+        RefreshToken rotated = refreshTokenRepository.findByToken(previous.getReplacedByToken())
+                .filter(next -> previous.getSessionId() != null
+                        && previous.getSessionId().equals(next.getSessionId())
+                        && previous.getUserId().equals(next.getUserId())
+                        && previous.getAuthEpoch() == next.getAuthEpoch()
+                        && !Boolean.TRUE.equals(next.getRevoked())
+                        && next.getExpiryDate().isAfter(now))
+                .orElseThrow(() -> sessionExpired("Sessiya tugatilgan. Qayta kiring"));
+        if (!sessions.isLive(previous.getUserId(), previous.getSessionId())) {
+            throw sessionExpired("Sessiya tugatilgan. Qayta kiring");
+        }
+        User user = refreshAccount(previous, previous.getRecoveryKeyHash());
+        if (!rotated.getCreatedAt().plusMinutes(15).isAfter(now)) {
+            throw new ForbiddenException("SESSION_RECOVERY_ELAPSED", "Sessiyani tiklash muddati tugagan");
+        }
+        return new TokenRefreshResponse(tokenProvider.sessionToken(user, false, previous.getSessionId()), rotated.getToken());
+    }
+
+    private User refreshAccount(RefreshToken token, String recoveryHash) {
+        User user = userRepository.findById(token.getUserId())
+                .orElseThrow(() -> recoveryHash == null
+                        ? new ResourceNotFoundException("Foydalanuvchi topilmadi")
+                        : sessionExpired("Foydalanuvchi topilmadi"));
+        if (!user.canAuthenticate() || token.getAuthEpoch() != user.getAuthEpoch()) {
+            throw refreshExpired(recoveryHash, "Foydalanuvchi hisobi faol emas");
+        }
+        requireVerifiedChannelOrTrial(user);
+        return user;
+    }
+
+    private static boolean matchesRecovery(RefreshToken token, String recoveryHash) {
+        return recoveryHash != null && token.getRecoveryKeyHash() != null && java.security.MessageDigest.isEqual(
+                recoveryHash.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                token.getRecoveryKeyHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    private static ForbiddenException refreshExpired(String recoveryHash, String message) {
+        return recoveryHash == null ? new ForbiddenException(message) : sessionExpired(message);
+    }
+
+    private static ForbiddenException sessionExpired(String message) {
+        return new ForbiddenException("SESSION_EXPIRED", message);
+    }
+
+    @Transactional
+    public void logoutAndroid(String refreshToken, String recoveryKey) {
+        String recoveryHash = InvitationTokenUtil.hashToken(recoveryKey);
+        refreshTokenRepository.findByToken(refreshToken).ifPresent(token -> {
+            if (token.getSessionId() == null) return;
+            if (Boolean.TRUE.equals(token.getRevoked()) && !matchesRecovery(token, recoveryHash)) return;
+            sessions.endIfActive(token.getUserId(), token.getSessionId());
+            token.setRevoked(true);
+            refreshTokenRepository.save(token);
+        });
     }
 
     @Transactional

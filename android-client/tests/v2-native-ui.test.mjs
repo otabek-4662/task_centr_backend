@@ -29,7 +29,7 @@ test('Android Back closes a Pixel filter dialog, then a mobile room before leavi
  const raw=fs.readFileSync(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
  let shell,back=0,tab=0;
  let pixelFiltersOpen=true;
- const ctx={Mobile:{attach:s=>{shell=s;}},init:async()=>{},installCompactPixelBoard(){},
+ const ctx={androidSessionRecovery:null,Mobile:{attach:s=>{shell=s;}},init:async()=>{},installCompactPixelBoard(){},
  closeCompactPixelFilters:()=>{const wasOpen=pixelFiltersOpen;pixelFiltersOpen=false;return wasOpen;},
  authFlow:{open:()=>false},homeMethods:{open:false},
  document:{querySelector:()=>null,getElementById:()=>null},history:{state:null},token:'tok',currentTab:'chat',chatRoomOpen:true,chatMedia:{matches:true},
