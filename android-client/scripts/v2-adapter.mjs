@@ -1,3 +1,4 @@
+import {adaptBoardWindow} from './board-window.mjs';
 import {adaptDataSafety} from './data-safety.mjs';
 import {readFileSync as read} from 'node:fs';
 import {repairNativeFileUI} from './file-ui-repair.mjs';
@@ -130,6 +131,16 @@ export function adaptApp(s,{qa=false}={}){
   s=replace(s,'focusTimerInterval = setInterval(updateTick, 1000);',
     'if (Mobile.awake) focusTimerInterval = setInterval(updateTick, 1000);');
   s=adaptDataSafety(s,replace);
+  s=adaptBoardWindow(s,replace);
+  const fileLabel=read(new URL('../src/file-label.js',import.meta.url),'utf8');
+  s=replace(s,'async function loadAttachments(taskId) {',fileLabel+'\nasync function loadAttachments(taskId) {');
+  s=replace(s,"row.querySelector('.f-name').textContent = f.fileName || 'fayl';",
+    `setFileLabel(row.querySelector('.f-name'),f.fileName || 'fayl');
+      row.querySelector('.dl-btn').setAttribute('aria-label',(f.fileName || 'fayl')+' faylini yuklab olish');`);
+  s=replace(s,"label.textContent=entry.file.name+(entry.uploaded?' · Yuklangan':'');row.append(label);",
+    "setFileLabel(label,entry.file.name);row.append(label);if(entry.uploaded)row.append(' · Yuklangan');");
+  s=replace(s,'if(previous!==wsId)boardWorkspaceGeneration++;',
+    'if(previous!==wsId){resetWorkspaceFilters();boardWorkspaceGeneration++;}');
   const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
   const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
   const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');

@@ -39,6 +39,7 @@ const fixtureToken='fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.no
 const session={token:fixtureToken,refreshToken:'fixture-refresh'};
 let failed=0;
 async function check(name,fn){
+ if(process.env.CASES&&!new RegExp(process.env.CASES).test(name))return;
   try { await fn(); console.log('PASS',name); }
   catch(e){ failed++; console.error('FAIL',name,e.message); }
 }
@@ -121,6 +122,7 @@ const repro=async(name,fn,motion='reduce')=>check(mode+' '+name,async()=>{
 const wait=async(predicate,label)=>{for(let i=0;i<120;i++){if(predicate())return;await delay(50);}throw Error('Timed out '+label);};
 const boardCols=p=>p.evaluate(()=>[...document.querySelectorAll('#board-container .list[data-col]')].map(e=>e.dataset.col));
 try {
+ if(apk)await (await import('./mobile-board.mjs')).mobileBoard({repro,task,delay});
  await repro('large board mounts a bounded page and search includes off-page task',async f=>{
    f.tasks.splice(0,f.tasks.length,...Array.from({length:500},(_,i)=>({...task('large-'+i,'Large fixture '+i),lexoRank:i.toString(36).padStart(10,'0')})));
    await f.page.evaluate(()=>window.refreshCurrentBoard());

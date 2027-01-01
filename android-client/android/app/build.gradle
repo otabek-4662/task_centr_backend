@@ -47,12 +47,13 @@ android {
         }
         release {
             def reliability = project.hasProperty('choyReliabilityQa')
-            if (reliability || project.hasProperty('choySafetyQa')) {
+            def performanceQa = project.hasProperty('choyPerformanceQa')
+            if (performanceQa || reliability || project.hasProperty('choySafetyQa')) {
                 if (signedRelease) throw new GradleException('QA must not use production signing.')
-                def label = reliability ? 'reliability' : 'safety'
+                def label = performanceQa ? 'performance' : reliability ? 'reliability' : 'safety'
                 applicationIdSuffix ".qa.${label}"
                 versionNameSuffix "-${label}-qa"
-                resValue "string", "app_name", reliability ? "CHOYLASHAMIZ Reliability QA" : "CHOYLASHAMIZ Safety QA"
+                resValue "string", "app_name", performanceQa ? "CHOYLASHAMIZ Performance QA" : reliability ? "CHOYLASHAMIZ Reliability QA" : "CHOYLASHAMIZ Safety QA"
                 manifestPlaceholders = [choyScheme: "choylashamiz-${label}-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
             } else if (signedRelease) signingConfig signingConfigs.ownerRelease
             minifyEnabled false

@@ -1,5 +1,5 @@
 // The mobile Pixel layout reuses the shared workspace, filters and Kanban actions.
-const compactPixelMedia = matchMedia('(max-width: 480px)');
+const compactPixelMedia = matchMedia('(max-width: 480px), (max-width: 960px) and (max-height: 480px)');
 let compactPixelBoard;
 
 function installCompactPixelBoard() {
@@ -33,6 +33,18 @@ function installCompactPixelBoard() {
   status.hidden = true;
   board.before(status);
 
+  const activeFilters = document.createElement('div');
+  activeFilters.className = 'board-active-filters';
+  activeFilters.hidden = true;
+  activeFilters.setAttribute('aria-label','Faol filtrlar');
+  nav.before(activeFilters);
+  activeFilters.addEventListener('click',event=>{
+    const id=event.target.closest('button')?.dataset.clear;
+    if (!id) return;
+    if (id==='chip') window.setFilter(chips.querySelector('[data-filter="all"]'));
+    else { document.getElementById(id).value=''; window.applyFilters(); }
+  });
+
   const filters = document.createElement('dialog');
   filters.className = 'app-nav-menu pixel-filter-dialog';
   filters.setAttribute('aria-labelledby', 'pixel-filter-title');
@@ -65,15 +77,19 @@ function installCompactPixelBoard() {
     element.before(anchor);
     return {element, parent, method, anchor};
   });
-  compactPixelBoard = {active:false, tab, board, nav, rail, status, more, extra, jump, search, filters, columns:new Map()};
+  compactPixelBoard = {active:false, tab, board, nav, rail, status, activeFilters, more, extra, jump, search, filters, columns:new Map()};
 
   function syncLayout() {
     const state = compactPixelBoard;
     const active = compactPixelMedia.matches && document.documentElement.dataset.theme === 'pixel'
       && (!shell.dataset.activeTab || shell.dataset.activeTab === 'board');
+    if (active) extra.append(document.getElementById('filter-direction'));
     if (active === state.active) return;
     state.active = active;
-    if (!active) closeCompactPixelFilters();
+    if (!active) {
+      closeCompactPixelFilters();
+      arrangeBoardFilters();
+    }
     for (const {element, parent, method, anchor} of destinations) {
       if (active) parent[method](element);
       else anchor.after(element);
@@ -88,7 +104,7 @@ function installCompactPixelBoard() {
     else more.removeAttribute('aria-haspopup');
     search.placeholder = active ? 'Vazifa qidirish' : 'Vazifa qidirish (nomi, kodi)...';
     if (!active) {
-      status.hidden = true;
+      status.hidden = shell.dataset.activeTab !== 'board' || !status.textContent;
       more.removeAttribute('data-filter-count');
       more.removeAttribute('aria-label');
       return;
@@ -141,6 +157,17 @@ function installCompactPixelBoard() {
     const list = column.querySelector('.list[data-col]');
     if (list) void quickAddTask(input, list.dataset.col);
   });
+  // WebView text zoom can change without a viewport resize.
+  if (window.ResizeObserver) {
+    const title=pageActions.querySelector('h2') || header.querySelector('h2');
+    const scale=new ResizeObserver(()=>{
+      if (compactPixelBoard.active && title.offsetHeight) {
+        shell.classList.toggle('pixel-large-type',title.offsetHeight>40);
+      }
+    });
+    scale.observe(title);
+  }
+  compactBoard.addEventListener('change', syncLayout);
   compactPixelMedia.addEventListener('change', syncLayout);
   const layout = new MutationObserver(syncLayout);
   layout.observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
@@ -156,8 +183,10 @@ function closeCompactPixelFilters() {
 }
 
 function resetCompactPixelBoard() {
-  if (!compactPixelBoard?.active) return;
-  const {tab, board, nav, rail, status, jump, columns} = compactPixelBoard;
+  if (!compactPixelBoard) return;
+  const {tab, board, nav, rail, status, jump, columns, activeFilters} = compactPixelBoard;
+  activeFilters.replaceChildren();
+  activeFilters.hidden=true;
   board.scrollLeft = 0;
   rail.scrollLeft = 0;
   tab.scrollTop = 0;
@@ -168,8 +197,48 @@ function resetCompactPixelBoard() {
   status.hidden = true;
 }
 
+function resetWorkspaceFilters() {
+  closeCompactPixelFilters();
+  currentFilter='all';
+  searchQuery=selectedSprintFilter=selectedDirectionFilter=selectedLabelFilter='';
+  ++archiveLoadVersion;
+  boardColumnPages.clear();
+  for (const id of ['search-input','board-sprint-select','filter-direction','filter-label']) {
+    document.getElementById(id).value='';
+  }
+  for (const chip of document.querySelectorAll('#main-filters .chip')) {
+    const selected=chip.dataset.filter==='all';
+    chip.classList.toggle('active',selected);
+    chip.setAttribute('aria-pressed',String(selected));
+  }
+}
+
+function syncActiveFilters(container) {
+  const entries=[];
+  const selected=document.querySelector('#main-filters .chip.active');
+  if (currentFilter!=='all' && selected) entries.push(['chip',selected.textContent]);
+  for (const id of ['board-sprint-select','filter-direction','filter-label']) {
+    const select=document.getElementById(id);
+    if (select.value) entries.push([id,select.selectedOptions[0].textContent]);
+  }
+  const key=JSON.stringify(entries);
+  if (container.dataset.filters===key && container.childElementCount===entries.length)return;
+  container.dataset.filters=key;
+  container.hidden=!entries.length;
+  container.replaceChildren(...entries.map(([id,label])=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn-chip-action';
+    button.dataset.clear=id;
+    button.textContent=label+' ×';
+    button.setAttribute('aria-label',label+' filtrini olib tashlash');
+    return button;
+  }));
+}
+
 function updateCompactPixelBoard() {
-  if (!compactPixelBoard?.active) return;
+  if (!compactPixelBoard) return;
+  syncActiveFilters(compactPixelBoard.activeFilters);
   const {board, nav, rail, status, more, columns} = compactPixelBoard;
   const filterCount = [currentFilter !== 'all', selectedSprintFilter, selectedDirectionFilter, selectedLabelFilter]
     .filter(Boolean).length;
@@ -177,7 +246,7 @@ function updateCompactPixelBoard() {
   more.setAttribute('aria-label', filterCount ? `Filtrlar, ${filterCount} ta faol` : 'Filtrlar');
 
   const lists = [...board.querySelectorAll('.list[data-col]')];
-  nav.hidden = !lists.length;
+  nav.hidden = !compactPixelBoard.active || !lists.length;
   const buttons = [];
   let totalMatches = 0;
   for (const list of lists) {
@@ -208,7 +277,7 @@ function updateCompactPixelBoard() {
   const currentIds = new Set(lists.map(list => list.dataset.col));
   for (const id of columns.keys()) if (!currentIds.has(id)) columns.delete(id);
 
-  const message = lists.length && !totalMatches
+  const message = !totalMatches && (lists.length || window.profileBoardKnown())
     ? (filterCount || searchQuery ? 'Qidiruv yoki filtrga mos vazifa yo‘q' : 'Bu doskada hali vazifa yo‘q')
     : '';
   if (status.textContent !== message) status.textContent = message;

@@ -374,7 +374,6 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
   opacity: .65;
   pointer-events: none;
 }
-[data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn { font-size: 11px; }
 
 .pixel-filter-dialog { color: var(--ink); background: var(--paper); }
 .pixel-filter-dialog .pixel-filter-options,
@@ -398,9 +397,6 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 }
 .pixel-filter-dialog :is(button, select) { min-height: 48px; }
 .pixel-filter-dialog select { max-width: 100%; }
-@media (max-width: 340px) {
-  [data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn { font-size: 10px; }
-}
 
 #session-retry {
   position: fixed;
@@ -441,3 +437,91 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 }
 .write-state[data-state="error"] { border-color:#e34e49 }
 .write-state[data-state="saved"] { border-color:#159772 }
+
+.board-active-filters:not([hidden]) {
+  display:flex; flex:none; gap:6px; margin:2px 10px; overflow-x:auto; padding:2px;
+}
+.board-active-filters button {
+  flex:none; min-height:48px; min-width:48px; max-width:80vw; overflow-wrap:anywhere;
+  white-space:normal; color:var(--text-color); background:var(--sec-bg-color);
+}
+.compact-pixel-board .board-active-filters button {color:var(--ink);background:var(--honey)}
+
+/* Leave the board beside the controls on a short, rotated phone. */
+@media (min-width:481px) and (max-width:960px) and (max-height:480px) {
+  #app-shell.compact-pixel-board #main-header { min-height:54px; padding-block:2px; }
+  .compact-pixel-board #main-header .header-left {grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px}
+  .compact-pixel-board #main-header .live-text {display:none}
+  .compact-pixel-board #main-header #ws {max-width:100%;width:100%}
+  .compact-pixel-board #hero-mini-dock .mini-dock-left {display:grid;min-width:0}
+  .compact-pixel-board #hero-mini-dock .pixel-summary {display:flex}
+  .compact-pixel-board #hero-mini-dock .pixel-title {display:none}
+  .compact-pixel-board #hero-mini-dock .mini-dock-piyola {width:100%;object-fit:cover}
+  .compact-pixel-board #hero-mini-dock .pixel-actions {width:auto;display:flex}
+  .compact-pixel-board .col-btn {min-width:48px;min-height:48px}
+  #app-shell.compact-pixel-board .pixel-quick-submit {min-width:48px;min-height:48px}
+  .compact-pixel-board #tab-board.active:has(#hero-showcase.collapsed) {
+    display:grid; grid-template-columns:clamp(235px,39vw,320px) minmax(0,1fr);
+    grid-auto-rows:max-content; align-content:start; overflow-y:auto;
+  }
+  .compact-pixel-board #tab-board > :not(#board-container) {grid-column:1;min-width:0}
+  .compact-pixel-board #tab-board #board-container {
+    grid-column:2; grid-row:1 / 11; min-height:220px; height:calc(100dvh - 124px);
+    padding:5px 10px 8px;
+  }
+}
+#app-shell.compact-pixel-board :is(.ec-col-menu,.col-header-left,.composer-input,#search-input,.filter-more) {
+  min-height:48px; min-width:48px;
+}
+#app-shell.compact-pixel-board .bottom-tab-bar { height:auto; min-height:var(--tabbar-h); grid-template-columns: 1fr 1.32fr 1.1fr 1fr 1.1fr; }
+[data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn {
+  font-size:clamp(11px,3.1vw,13px); line-height:1.2;
+}
+#app-shell.compact-pixel-board .bottom-tab-bar .tab-btn span:not(.badge-pill) {
+  white-space:normal; overflow-wrap:anywhere; overflow:visible; line-height:1.35;
+}
+#app-shell.compact-pixel-board .pixel-progress {min-width:0;grid-template-columns:minmax(0,1fr) auto}
+#app-shell.compact-pixel-board .pixel-progress #pixel-count {white-space:normal;line-height:1.2}
+#app-shell.compact-pixel-board .pixel-progress #pixel-progress {min-width:0}
+#app-shell.compact-pixel-board .pixel-progress #pixel-percent:empty {display:none}
+#app-shell.compact-pixel-board.pixel-large-type #hero-mini-dock {height:auto;max-height:none}
+#app-shell.compact-pixel-board.pixel-large-type #pixel-percent {display:none}
+#app-shell.compact-pixel-board.pixel-large-type #main-header h2 {
+  position:absolute; width:max-content; clip-path:inset(50%); pointer-events:none;
+}
+#app-shell.compact-pixel-board.pixel-large-type #main-header {display:grid;grid-template-columns:minmax(0,1fr) auto;height:auto;}
+#app-shell.compact-pixel-board.pixel-large-type #main-header .header-left {display:contents}
+#app-shell.compact-pixel-board.pixel-large-type .bottom-tab-bar {display:flex;flex-wrap:wrap}
+#app-shell.compact-pixel-board.pixel-large-type .bottom-tab-bar .tab-btn {
+  flex:1 0 max-content;max-width:100%;min-width:48px;flex-direction:row;
+}
+#app-shell.compact-pixel-board.pixel-large-type .bottom-tab-bar .tab-btn svg {display:none}
+#app-shell.compact-pixel-board.pixel-large-type .pixel-actions .btn-chip-action {height:auto;min-height:52px}
+#app-shell.compact-pixel-board.pixel-large-type #hero-mini-dock .pixel-summary {
+  display:block; height:auto; overflow:visible;
+}
+#app-shell.compact-pixel-board.pixel-large-type #hero-mini-dock .mini-dock-left {height:auto;align-items:center}
+#app-shell.compact-pixel-board.pixel-large-type #pixel-count {overflow-wrap:anywhere}
+#app-shell.compact-pixel-board.pixel-large-type #hero-mini-dock .pixel-progress {display:block}
+#app-shell.compact-pixel-board.pixel-large-type #pixel-progress {display:block;margin-top:3px}
+#app-shell.compact-pixel-board.pixel-large-type .pixel-progress::after {display:none}
+
+@media (min-width:481px) and (max-width:680px) and (max-height:480px) {
+  #app-shell.compact-pixel-board #pixel-percent {display:none}
+  #app-shell.compact-pixel-board #hero-mini-dock .pixel-progress {grid-template-columns:1fr;gap:2px}
+}
+
+#attachments-list .checklist-item {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#attachments-list .checklist-item > span:first-child {
+  display:flex;align-items:center;gap:5px;min-width:0;grid-column:1/-1;
+}
+#attachments-list .dl-btn, #app-shell .chat-pending-file button {
+  min-width:48px; min-height:48px; flex-shrink:0;
+}
+#attachments-list .mobile-file-label, #app-shell .chat-pending-file .mobile-file-label {
+  display:flex; min-width:0; direction:ltr; overflow-wrap:normal; white-space:nowrap;
+}
+.mobile-file-label bdi {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attachment-upload-row {flex-wrap:wrap}
+.attachment-upload-row input {min-width:0;max-width:100%}
+.attachment-upload-row button {min-height:48px}

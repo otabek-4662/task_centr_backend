@@ -208,10 +208,29 @@ public final class TransportPlugin extends Plugin {
         return File.createTempFile("transfer-", ".part", transferDirectory);
     }
 
-    private static String safeName(String name) {
+    static String safeName(String name) {
         String sanitized=name==null?"":name.replace((char)92,'_').replaceAll("[\\/\\p{Cntrl}:*?\"<>|\\u202A-\\u202E\\u2066-\\u2069]","_").trim();
         if(sanitized.isEmpty()||sanitized.startsWith("."))sanitized="fayl";
-        return sanitized.length()>180?sanitized.substring(0,180):sanitized;
+        // Keep both the bridge limit and a margin below the filesystem byte limit.
+        // Truncate the stem, never split a surrogate pair or strip the final extension.
+        if (sanitized.length() <= 180 && utf8Size(sanitized) <= 240) return sanitized;
+        int dot = sanitized.lastIndexOf('.');
+        String suffix = dot > 0 && sanitized.length() - dot <= 40 ? sanitized.substring(dot) : "";
+        int maxBytes = 240 - utf8Size(suffix);
+        int maxUnits = 180 - suffix.length();
+        int end = 0, bytes = 0;
+        while (end < maxUnits && end < sanitized.length() - suffix.length()) {
+            int cp = sanitized.codePointAt(end);
+            int next = end + Character.charCount(cp);
+            bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+            if (next > maxUnits || bytes > maxBytes) break;
+            end = next;
+        }
+        return sanitized.substring(0, end) + suffix;
+    }
+
+    private static int utf8Size(String value) {
+        return value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
     }
 
     private static String safeMime(String mime) {

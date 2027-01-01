@@ -4,6 +4,19 @@ import static org.junit.Assert.*;
 import java.io.*;
 import java.util.*;
 public class StreamFilesTest {
+    @Test public void safeFileNameKeepsExtensionAndWholeCharacters() {
+        for(String stem:List.of("x".repeat(230),"a"+"🙂".repeat(130),"Ҳисобот".repeat(45))) {
+            String name=TransportPlugin.safeName(stem+".xlsx");
+            assertTrue(name.endsWith(".xlsx"));
+            assertTrue(name.length()<=180);
+            assertTrue(name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=240);
+            assertTrue(java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(name));
+        }
+        assertEquals("hisob.pdf",TransportPlugin.safeName("hisob.pdf"));
+        assertEquals("fayl",TransportPlugin.safeName(".hidden"));
+        assertEquals("a_b_c_.zip",TransportPlugin.safeName("a/b:c\u202e.zip"));
+    }
+
     private static final StreamFiles.Guard OK = () -> {};
     private static final StreamFiles.Progress QUIET = (a,b) -> {};
     @Test public void streamPreservesBytesAndReportsProgress() throws Exception {
