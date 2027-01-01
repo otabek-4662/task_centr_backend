@@ -22,4 +22,10 @@ public class CommentCreateRequest {
     @NotBlank(message = "Izoh matni bo'sh bo'lishi mumkin emas")
     @Size(max = 5000, message = "Izoh matni 5000 belgidan oshmasligi kerak")
     private String content;
+    @Schema(description = "Amalni qayta yuborganda saqlanadigan ixtiyoriy UUID")
+    private java.util.UUID operationId;
+
+    public CommentCreateRequest(String content) {
+        this.content = content;
+    }
 }

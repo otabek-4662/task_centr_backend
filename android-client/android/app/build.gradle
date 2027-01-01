@@ -46,12 +46,14 @@ android {
             }
         }
         release {
-            if (project.hasProperty('choySafetyQa')) {
-                if (signedRelease) throw new GradleException('Safety QA must not use production signing.')
-                applicationIdSuffix ".qa.safety"
-                versionNameSuffix "-safety-qa"
-                resValue "string", "app_name", "CHOYLASHAMIZ Safety QA"
-                manifestPlaceholders = [choyScheme: "choylashamiz-safety-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
+            def reliability = project.hasProperty('choyReliabilityQa')
+            if (reliability || project.hasProperty('choySafetyQa')) {
+                if (signedRelease) throw new GradleException('QA must not use production signing.')
+                def label = reliability ? 'reliability' : 'safety'
+                applicationIdSuffix ".qa.${label}"
+                versionNameSuffix "-${label}-qa"
+                resValue "string", "app_name", reliability ? "CHOYLASHAMIZ Reliability QA" : "CHOYLASHAMIZ Safety QA"
+                manifestPlaceholders = [choyScheme: "choylashamiz-${label}-qa", choyAppHost: "qa.invalid", choyAppLinkVerify: "false"]
             } else if (signedRelease) signingConfig signingConfigs.ownerRelease
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

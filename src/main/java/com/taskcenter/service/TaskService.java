@@ -52,6 +52,13 @@ import java.util.stream.Collectors;
 
 @Service
 public class TaskService {
+    private WriteOperations operations;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWriteOperations(WriteOperations operations) {
+        this.operations = operations;
+    }
+
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
 
@@ -601,6 +608,13 @@ public class TaskService {
     public TaskDto createTask(String workspaceId, TaskCreateRequest req, User currentUser) {
         Workspace workspace = authorizationService.checkCanEdit(workspaceId, currentUser);
 
+        WriteOperations.Claim claim = null;
+        if (req.getOperationId() != null) {
+            claim = operations.claim(currentUser.getId(), workspaceId, "TASK", req.getOperationId(), workspaceId, req);
+            if (claim.previous() != null) return TaskDto.fromEntity(getTaskAndValidateWorkspace(claim.previous(), workspaceId));
+        }
+        // Legacy clients use the same public sequence.
+        if (operations != null) workspace = operations.lockSequence(workspaceId);
         getColumnAndValidateWorkspace(req.getColumnId(), workspaceId);
 
         String parentId = null;
@@ -666,6 +680,7 @@ public class TaskService {
             saved = taskRepository.findById(saved.getId()).orElse(saved);
         }
 
+        if (claim != null) operations.finish(claim, saved.getId());
         if (task.getAssignees() != null) {
             for (User assignee : task.getAssignees()) {
                 telegramNotificationService.sendTaskAssignedNotification(saved, assignee, currentUser);

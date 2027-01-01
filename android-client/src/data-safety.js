@@ -8,7 +8,7 @@ function forgetDrafts() {
   draftBook = null;
   readableChat = null;
   window.cancelAttachmentDelete?.();
-  for (const id of ['comment-input','checklist-input','chat-msg-input','f-title','f-desc']) {
+  for (const id of ['comment-input','checklist-input','subtask-input','chat-msg-input','f-title','f-desc']) {
     const input = draftField(id);
     if (input) input.value = '';
   }
@@ -17,7 +17,7 @@ async function loadDrafts(owner, epoch) {
   owner = String(owner);
   if (draftBook?.owner === owner && draftBook.epoch === epoch) return;
   forgetDrafts();
-  const book = {owner, epoch, entries:new Map()};
+  const book = {owner, epoch, entries:new Map(), sending:new Set(), supported:currentUser?.writeOperations===true};
   try {
     const data = await Mobile.drafts.load(owner);
     if (data) book.entries = new Map(JSON.parse(data));
@@ -26,9 +26,15 @@ async function loadDrafts(owner, epoch) {
   }
   if (epoch === sessionEpoch && owner === String(currentUserId)) draftBook = book;
 }
-async function flushDrafts(book) {
-  if (!book || book.busy || book !== draftBook || book.epoch !== sessionEpoch) return;
-  book.busy = true;
+function flushDrafts(book) {
+  if (!book || book !== draftBook || book.epoch !== sessionEpoch) return;
+  if (!book.writing) book.writing = drainDrafts(book).finally(()=>{
+    book.writing=null;
+    if (book.dirty && !book.warned) return flushDrafts(book);
+  });
+  return book.writing;
+}
+async function drainDrafts(book) {
   try {
     while (book.dirty && book === draftBook && book.epoch === sessionEpoch) {
       book.dirty = false;
@@ -42,7 +48,7 @@ async function flushDrafts(book) {
       book.warned = true;
       showErrorNotification('Qoralama faqat xotirada. Ilovani yopishdan oldin matnni nusxalang.');
     }
-  } finally { book.busy = false; }
+  }
 }
 function writeDraft(key, value) {
   const book = draftBook;
@@ -53,7 +59,11 @@ function writeDraft(key, value) {
   void flushDrafts(book);
 }
 function completeText(key, raw, book) {
-  if (book === draftBook && book?.entries.get(key) === raw) writeDraft(key, null);
+  if (book !== draftBook || !book) return;
+  book.entries.delete(operationKey(key));
+  if (book.entries.get(key) === raw) book.entries.delete(key);
+  book.dirty = true;
+  void flushDrafts(book);
 }
 const chatTextKey = () => draftKey('chat', chatScope(), null);
 function restoreChatText() {
@@ -67,10 +77,11 @@ function restoreChatText() {
 // Never carry DOM values between sheets. Restore only after the scoped read succeeds.
 const detailWrites = new Set();
 function bindDetail(taskId) {
-  for (const id of ['checklist-input','comment-input']) {
+  for (const id of ['checklist-input','comment-input','subtask-input']) {
     const input = draftField(id);
     input.value = '';
     const key = draftKey(id,taskId);
+    if (id !== 'checklist-input') bindWriteSlot(input,key);
     input.readOnly = !!draftBook?.entries.has(key);
     input.disabled = detailWrites.has(key);
   }
@@ -105,6 +116,7 @@ function formChanges(values, base) {
 function restoreForm(id) {
   const key = draftKey('form', id), base = formSnapshot();
   Object.assign(taskFormScope, {key,base});
+  bindWriteSlot(document.querySelector('[data-action=save-task]'),key);
   const saved = draftBook?.entries.get(key);
   if (!saved) return;
   for (const [name, field] of Object.entries(formFields)) {
@@ -141,6 +153,8 @@ function pendingForm() {
 function finishForm(pending, saved, sprintSaved, sheetCurrent) {
   if (!pending.book || pending.book !== draftBook || pending.book.epoch !== sessionEpoch) return;
   const {key,base,sent,book} = pending;
+  book.entries.delete(operationKey(key));
+  book.dirty = true;
   const open = taskFormVisible() && taskFormScope?.key === key;
   const latest = open ? formSnapshot() : {...base,...book.entries.get(key)?.changes};
   const changes = formChanges(latest,sent);
@@ -161,12 +175,15 @@ function finishForm(pending, saved, sprintSaved, sheetCurrent) {
       sheetTitle.textContent = 'Vazifani tahrirlash';
       boardTaskEdit = {id:saved.id,current:taskScopeGuard(saved.id),form,original};
       Object.assign(taskFormScope,{key:nextKey,base:form});
+      const slot=bindWriteSlot(document.querySelector('[data-action=save-task]'),nextKey);
+      displayWrite(slot,'error','Oxirgi o‘zgarish hali saqlanmadi.');
     }
     if (currentWsId === pending.workspaceId) showToast(open
       ? 'Oxirgi o‘zgarish saqlanmadi. Tahrirni davom ettiring.'
       : 'Yangi tahrir kartada qoralama bo‘lib qoldi.');
   } else {
     writeDraft(key,null);
+    void flushDrafts(book);
     if (sheetCurrent() || open) closeSheet();
     if (currentWsId === pending.workspaceId) {
       haptic('notification','success');
@@ -176,7 +193,7 @@ function finishForm(pending, saved, sprintSaved, sheetCurrent) {
 }
 function captureDraft({target}) {
   if (!draftBook) return;
-  if (target.id === 'comment-input' || target.id === 'checklist-input') {
+  if (['comment-input','checklist-input','subtask-input'].includes(target.id)) {
     if (currentTaskId) writeDraft(draftKey(target.id,currentTaskId),target.value);
   } else if (target.id === 'chat-msg-input') writeDraft(chatTextKey(),target.value);
   else if (target.matches?.('.composer-input')) {

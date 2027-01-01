@@ -577,6 +577,7 @@ async function expiredSessionRequiresLogin(page) {
 
 try {
   await (await import('./data-safety-browser.mjs')).dataSafety({scenario,origin,enter,boardReady,back});
+  await (await import('./reliability-browser.mjs')).reliability({scenario,origin,enter,boardReady,back});
   await scenario('loading-motion',393,851, page => loadingMotion(page, true), 'no-preference');
   await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);

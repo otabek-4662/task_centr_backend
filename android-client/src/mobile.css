@@ -434,3 +434,10 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 #attachment-confirm p { margin:0 0 14px; font-weight:600 }
 #attachment-confirm button { min-height:48px; padding:0 10px; border-radius:10px; font-weight:600; border:1px solid currentColor; color:inherit; background:transparent }
 #attachment-confirm [value=delete] { background:#b42332; color:#fff }
+
+.write-state:not([hidden]) {
+  display:block; margin:4px 2px; font-size:13px; line-height:1.4; font-weight:650;
+  color:var(--ink); overflow-wrap:anywhere; border-inline-start:3px solid var(--honey,#d89715); padding-inline-start:7px;
+}
+.write-state[data-state="error"] { border-color:#e34e49 }
+.write-state[data-state="saved"] { border-color:#159772 }

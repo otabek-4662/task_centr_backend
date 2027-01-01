@@ -117,7 +117,7 @@ export async function request(url:string,options:RequestInit={}){
   const send=()=>native.request(input);
   let reply:Reply;
   try {
-    const pending=method==='GET' && !path.includes('/auth/') && !path.includes('link-token') && !path.includes('/export/')
+    const pending=method==='GET' && path!=='/api/timers/active' && !path.includes('/auth/') && !path.includes('link-token') && !path.includes('/export/')
       ? dedupe(generation+'|'+path+'|'+(authorization||''),send) : send();
     // Cancel this reader without interrupting other readers of a shared native request.
     reply=await (method==='GET'?waitForRead(pending,options.signal):pending);

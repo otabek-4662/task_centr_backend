@@ -48,7 +48,7 @@ function showAndroidSessionRecovery(error, workspace) {
 
   sessionRetryNotice(state, 'Sessiya tiklanmoqda. Ulanish tiklanganda avtomatik davom etadi.',
     'Qayta urinish', () => void retryAndroidSession());
-  if (Mobile.awake) state.timer = setTimeout(retryAndroidSession, Math.max(state.delay, rateLimit));
+  scheduleSessionRetry(state, Math.max(state.delay, rateLimit));
   state.delay = Math.min(state.delay * 2, 30000);
 }
 
@@ -78,9 +78,7 @@ function handleAndroidRefreshError(error) {
 function completeAndroidRefreshRecovery() {
   if (androidSessionRecovery && !androidSessionRecovery.workspace) {
     clearAndroidSessionRecovery();
-    initWebSocket();
-    if (currentWsId) void loadBoard(currentWsId);
-    if (currentTab === 'chat') void loadChatTab();
+    resumeAndroidData();
   }
 }
 
@@ -97,14 +95,25 @@ function openAndroidWorkspace() {
   return androidWorkspaceOpening;
 }
 
+function scheduleSessionRetry(state, delay) {
+  clearTimeout(state.timer);
+  if (!Mobile.awake) return;
+  state.timer = setTimeout(() => {
+    if (state === androidSessionRecovery) void retryAndroidSession();
+  }, Math.min(delay, 2147483647));
+}
+
 async function retryAndroidSession() {
   const state = androidSessionRecovery;
-  if (!state || state.required || state.epoch !== sessionEpoch || !Mobile.awake || state.retryAfter > Date.now()) return;
+  if (!state || state.required || state.busy || state.epoch !== sessionEpoch || !Mobile.awake) return;
+  const remaining = state.retryAfter - Date.now();
+  if (remaining > 0) return scheduleSessionRetry(state, remaining);
+  state.busy = true;
   clearTimeout(state.timer);
   try {
     if (state.workspace) await openAndroidWorkspace();
     else await refreshAuthToken();
   } catch (error) {
     if (state === androidSessionRecovery && !browserSession.available()) requireAndroidLogin();
-  }
+  } finally { state.busy = false; }
 }

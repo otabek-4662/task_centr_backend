@@ -11,6 +11,9 @@ import lombok.*;
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserDto {
+    @Schema(description = "Vazifa va izoh uchun operationId qo‘llab-quvvatlanadi")
+    private Boolean writeOperations;
+
     @Schema(description = "Foydalanuvchi identifikatori",
             example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890", requiredMode = Schema.RequiredMode.REQUIRED)
     private String id;

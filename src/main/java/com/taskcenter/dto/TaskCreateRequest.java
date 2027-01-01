@@ -74,4 +74,6 @@ public class TaskCreateRequest {
 
     @Schema(description = "Teglar (Label) ID lari (multiple)", example = "[\"label-123\"]", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Set<String> labelIds;
+    @Schema(description = "Amalni qayta yuborganda saqlanadigan ixtiyoriy UUID")
+    private java.util.UUID operationId;
 }

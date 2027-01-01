@@ -12,7 +12,7 @@ export function adaptDataSafety(source, replace) {
   after('window.closeSheet = function (fromPopState = false) {', 'window.cancelAttachmentDelete?.();');
   before('clearAndroidSessionRecovery();\n  ++sessionEpoch;', 'forgetDrafts();');
   swap('"Haqiqatan ham hisobingizdan chiqmoqchimisiz?"',
-    '(draftBook?.entries.size ? draftBook.entries.size+" ta qoralama o‘chadi. " : "")+"Haqiqatan ham hisobingizdan chiqmoqchimisiz?"');
+    '(draftCount() ? draftCount()+" ta qoralama o‘chadi. " : "")+"Haqiqatan ham hisobingizdan chiqmoqchimisiz?"');
 
   before("detailView.style.display = 'block';", 'bindDetail(taskId);');
   after('const res = await api(`/api/tasks/${taskId}/checklists`);\n    if(!current()) return;', "restoreDetail('checklist-input',taskId);");
@@ -70,6 +70,25 @@ export function adaptDataSafety(source, replace) {
           if(current() && !e.isHandled) showErrorNotification('Fayl o‘chirilmadi.');
         } finally { del.disabled = false; }
       };`);
-  const setup = readFileSync(new URL('../src/data-safety.js',import.meta.url),'utf8');
+  after("if(qInp)qInp.value=draftBook?.entries.get(draftKey('quick',c.id))||'';",
+    "if(qInp)bindWriteSlot(qInp,draftKey('quick',c.id));");
+  swap(/const res = await api\(endpoints.tasks\(workspaceId\), \{\s*method: 'POST',[\s\S]*?\n    \}\);/,
+    "const res = await createOnce(inputEl,quickKey,endpoints.tasks(workspaceId),{title,columnId:colId,priority:'MEDIUM'});");
+  swap("const result=await api(path,{method:id?'PATCH':'POST',body:JSON.stringify(payload)});",
+    "const result=id ? await api(path,{method:'PATCH',body:JSON.stringify(payload)}) : await createOnce(document.querySelector('[data-action=save-task]'),pending.key,path,payload);");
+  before('const subtasks = res?.data || [];',"restoreDetail('subtask-input',taskId);");
+  swap("if (!title || !currentTaskId || !currentWsId) return;\n  const parentTask", "if (inp.disabled || !title || !currentTaskId || !currentWsId) return;\n  const parentTask");
+  swap(/inp.disabled = true;\s*try \{\s*const res = await api\(endpoints.tasks\(currentWsId\),[\s\S]*?if\(!scoped\(\)\) return;/,
+    `const done=beginDetail(inp,taskId);
+  try {
+    const res=await createOnce(inp,draftKey(inp.id,taskId),endpoints.tasks(currentWsId),{title,columnId:colId,parentId:taskId,priority:'MEDIUM'});
+    done(true);
+    if(!scoped()) return;`);
+  swap("loadSubtasks(currentTaskId);\n    renderBoard();\n  } catch (e) {} finally { inp.disabled = false; }",
+    "loadSubtasks(currentTaskId);\n    renderBoard();\n  } catch (e) { done(false); }");
+  swap(/await api\(endpoints.comments\(currentTaskId\), \{\s*method: 'POST',[\s\S]*?\n    \}\);/,
+    "await createOnce(input,draftKey(input.id,taskId),endpoints.comments(taskId),{content:text});");
+  const setup = ['data-safety','write-operations'].map(name=>
+    readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8')).join('\n');
   return replace(source,'init().catch(window.cupLoader.fail);',setup+'\ninit().catch(window.cupLoader.fail);');
 }

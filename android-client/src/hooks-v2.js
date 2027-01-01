@@ -30,22 +30,17 @@ async function startMobile(){
     suspend(){
       disconnectWebSocket();
       sakuraStageController?.pause();
-      clearInterval(focusTimerInterval);
-      focusTimerInterval=null;
+      pauseFocusDisplay();
     },
     async reconnect(offline){
-      if (androidSessionRecovery) await retryAndroidSession();
+      if (androidSessionRecovery) return retryAndroidSession();
       if (!token || androidSessionRecovery) return;
       if (isTokenExpiredOrNear(token)) {
         try { await refreshAuthToken(); } catch { return; }
       }
       if(!Mobile.awake || !token)return;
-      initWebSocket();
       syncSakuraSeason();
-      if(offline && currentWsId) void loadBoard(currentWsId);
-      else if(offline) void openWorkspaceBoard();
-      if(offline && currentTab==='chat') void loadChatTab();
-      if(focusTimerLoadedOnce) loadActiveFocusTimer();
+      resumeAndroidData();
     },
     task(id){
       initialTaskId=id;

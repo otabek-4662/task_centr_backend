@@ -91,7 +91,7 @@ export async function mockBackend(context, origin) {
     }
     assert.ok(headers.authorization === 'Bearer ' + session.token, 'Missing bearer on ' + key);
     switch (key) {
-      case 'GET /api/me': return user;
+      case 'GET /api/me': return {...user,writeOperations:true};
       case 'GET /api/profiles/me': return {...user,owner:true,bio:'Sinov profili',statistics:{assigned:1,done:0,focusSessions:0},visibility:{}};
       case 'GET /api/xp/me': return {enabled:false,lifetimeXp:0,availableXp:0,adminBonusXp:0,level:0,achievements:[]};
       case 'GET /api/xp/me/shop': return {availableXp:0,items:[],inventory:[]};

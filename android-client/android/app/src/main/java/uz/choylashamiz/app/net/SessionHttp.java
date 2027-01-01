@@ -177,8 +177,15 @@ final class SessionHttp {
     private static Session.RateLimited rateLimited(Response response) {
         long seconds = 5;
         try { seconds = Long.parseLong(response.header("Retry-After", "5")); }
-        catch (NumberFormatException ignored) {}
-        return new Session.RateLimited(Math.max(1, Math.min(3600, seconds)));
+        catch (NumberFormatException ignored) {
+            java.util.Date until = response.headers().getDate("Retry-After");
+            if (until != null) {
+                java.util.Date serverTime = response.headers().getDate("Date");
+                long now = serverTime == null ? System.currentTimeMillis() : serverTime.getTime();
+                seconds = (until.getTime() - now + 999) / 1000;
+            }
+        }
+        return new Session.RateLimited(Math.max(1, Math.min(Integer.MAX_VALUE, seconds)));
     }
 
     void revoke(Session.Refresh refresh) throws IOException, JSONException {

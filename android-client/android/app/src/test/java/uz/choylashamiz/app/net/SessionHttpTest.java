@@ -24,6 +24,13 @@ public class SessionHttpTest {
     private static final String ROTATED = "{\"data\":{\"accessToken\":\"access\",\"refreshToken\":\"second\"}}";
     private static final String EXPIRED = "{\"errorCode\":\"SESSION_EXPIRED\"}";
 
+    @Test public void honorsHttpDateAndLongRetryAfter() {
+        SessionHttp client = http(session, true, chain -> reply(chain.request(), 429, "{}").newBuilder()
+                .header("Date", "Fri, 01 Jan 2027 00:00:00 GMT")
+                .header("Retry-After", "Fri, 01 Jan 2027 02:00:00 GMT").build());
+        assertEquals(7200, assertThrows(Session.RateLimited.class, () -> client.refresh(0)).retryAfterSeconds);
+    }
+
     @Before public void signedIn() throws Exception {
         session.save(0, "first");
     }

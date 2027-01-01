@@ -52,13 +52,14 @@ export function adaptApp(s,{qa=false}={}){
     ['Math.min(1000 * Math.pow(1.5, wsReconnectAttempts), 15000)','Math.min(1000 * Math.pow(1.7, wsReconnectAttempts), 30000) + Math.random()*500'],
     ['    if (wsIntentionallyClosed) return;','    if (wsIntentionallyClosed || !Mobile.awake) return;'],
     ['  const access = await browserSession.resume();', `  if (!Mobile.awake) throw new Error('Internet ulanishi kutilmoqda.');
+  if (androidSessionRecovery?.retryAfter > Date.now()) throw androidSessionRecovery.lastError;
   let access;
   try { access = await browserSession.resume(); }
   catch (error) {
     if (epoch === sessionEpoch) handleAndroidRefreshError(error);
     throw error;
   }
-  if (epoch === sessionEpoch) completeAndroidRefreshRecovery();`],
+  if (epoch === sessionEpoch) { token = access; completeAndroidRefreshRecovery(); }`],
     ['window.setTheme = function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;',"let mobileThemeRequest=0;\nwindow.setTheme = async function (name) {\n  if (!Object.hasOwn(appThemes, name)) return;\n  const request=++mobileThemeRequest;\n  try { await window.cupLoader.theme(name); } catch { if(request===mobileThemeRequest)showErrorNotification('Mavzuni yuklab bo‘lmadi. Qayta urinib ko‘ring.'); return; }\n  if(request!==mobileThemeRequest)return;"],
     ['    document.head.appendChild(script);','    if(!Mobile.lite)document.head.appendChild(script);else if(fallback)fallback.style.opacity=\'1\';'],
     ['function sakuraMotionAllowed() {\n  return !document.hidden','function sakuraMotionAllowed() {\n  return !Mobile.lite && !document.hidden'],
@@ -111,6 +112,23 @@ export function adaptApp(s,{qa=false}={}){
     return;
   }
   if (location.hash === '#logoutFailed') {`);
+  const reconnect = read(new URL('../src/reconnect.js',import.meta.url),'utf8');
+  s=replace(s,'function disconnectWebSocket() {', reconnect+'\nfunction disconnectWebSocket() {\n  cancelReconnectTicket();');
+  s=replace(s, /if \(wasConnected\) \{\s*chatBlockEpoch=-1;queueBoardSync\(\);[\s\S]*?wasConnected = true;/,
+    'const reconnecting = wasConnected;\n        wasConnected = true;');
+  s=replace(s,"subscribeChatRoom();\n      } else if (data.startsWith('ERROR'))",
+    "subscribeChatRoom();\n        connectedAndroidData(reconnecting);\n      } else if (data.startsWith('ERROR'))");
+  const focus = read(new URL('../src/focus-recovery.js',import.meta.url),'utf8');
+  s=replace(s,/async function loadActiveFocusTimer\(\) \{[\s\S]*?\n\}/,focus);
+  s=replace(s,/window\.startFocusTimerForCurrentTask = async function[\s\S]*?window\.stopFocusTimer = window\.stopActiveFocusTimer;/,
+    'window.stopFocusTimer = window.stopActiveFocusTimer;');
+  s=replace(s,'let elapsed = Number(activeFocusTimer.elapsedSeconds || 0);',
+    'const initial = Number(activeFocusTimer.elapsedSeconds || 0);');
+  s=replace(s,'const mm = String(Math.floor(elapsed / 60))',
+    'const elapsed = initial + Math.max(0,Math.floor((performance.now()-focusAnchor)/1000));\n    const mm = String(Math.floor(elapsed / 60))');
+  s=replace(s,'elapsed += 1;', "if (clockEl && focusApproximate) clockEl.textContent += ' · Taxminiy';");
+  s=replace(s,'focusTimerInterval = setInterval(updateTick, 1000);',
+    'if (Mobile.awake) focusTimerInterval = setInterval(updateTick, 1000);');
   s=adaptDataSafety(s,replace);
   const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
   const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
