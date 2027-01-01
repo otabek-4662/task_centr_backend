@@ -266,7 +266,7 @@
         call('saveTask');
         break;
       case 'tab':
-        call('switchTab', el.dataset.tab);
+        call('switchTab', el.dataset.tab, true);
         break;
       case 'nav-dialog': call('openAppNavigation', el); break;
       case 'close-nav-dialog': call('closeAppNavigation'); break;
@@ -333,7 +333,7 @@
     }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab-btn:not(button)')) {
       e.preventDefault();
-      call('switchTab', e.target.dataset.tab);
+      call('switchTab', e.target.dataset.tab, true);
     }
     if (e.key === 'Escape') {
       var overlay = document.getElementById('sheet-overlay');
