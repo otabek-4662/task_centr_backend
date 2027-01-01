@@ -63,4 +63,3 @@ async function startMobile(){
   });
 }
 startMobile().catch(window.cupLoader.fail);
-
