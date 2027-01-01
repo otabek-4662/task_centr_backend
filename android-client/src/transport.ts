@@ -7,6 +7,8 @@ interface RequestData {path:string;method:string;body?:string;authorization?:str
 interface Reply {status:number;body:string;contentType:string;binary:boolean;retryAfter?:string}
 interface SocketEvent {id:number;type:'open'|'message'|'error'|'close';data?:string}
 interface Transport extends Vault {
+  readDrafts(input:{owner:string}):Promise<{value:string}>;
+  writeDrafts(input:{owner:string,value:string}):Promise<void>;
   request(input:RequestData):Promise<Reply>;
   hasSession():Promise<{available:boolean}>;
   loadTelegramHandoff():Promise<{available:boolean;verifier?:string;expires?:number;attempt?:string}>;
@@ -18,6 +20,16 @@ interface Transport extends Vault {
   addListener(name:'socket',fn:(event:SocketEvent)=>void):Promise<PluginListenerHandle>;
 }
 const native=registerPlugin<Transport>('Transport');
+export const drafts={
+  async load(owner:string){
+    if(__QA__)return sessionStorage.getItem('qa-drafts-'+owner)||'';
+    return (await native.readDrafts({owner})).value;
+  },
+  async save(owner:string,value:string){
+    if(__QA__)return sessionStorage.setItem('qa-drafts-'+owner,value);
+    await native.writeDrafts({owner,value});
+  }
+};
 export const telegramPendingStore={
   async load(){
     const data=await native.loadTelegramHandoff();

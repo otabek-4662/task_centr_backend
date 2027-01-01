@@ -427,3 +427,10 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
   background: #ffe4a8;
   font: inherit;
 }
+
+#attachments-list .del-btn { min-width:48px; min-height:48px; color:var(--danger); border:none; flex-shrink:0 }
+#attachment-confirm { width:min(90vw,360px); box-sizing:border-box; background:var(--paper,#fff); color:var(--ink,#17223b); padding:18px; border:none; border-radius:16px; text-align:center; overflow-wrap:anywhere }
+#attachment-confirm::backdrop { background:#0b142a99 }
+#attachment-confirm p { margin:0 0 14px; font-weight:600 }
+#attachment-confirm button { min-height:48px; padding:0 10px; border-radius:10px; font-weight:600; border:1px solid currentColor; color:inherit; background:transparent }
+#attachment-confirm [value=delete] { background:#b42332; color:#fff }

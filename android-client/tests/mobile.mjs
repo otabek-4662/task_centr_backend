@@ -35,6 +35,7 @@ await once(server, 'listening');
 const origin = 'http://127.0.0.1:' + server.address().port;
 
 async function scenario(name, width, height, run, motion = 'reduce') {
+  if (process.env.CASES && !new RegExp(process.env.CASES).test(name)) return;
   const context = await browser.newContext({
     viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     reducedMotion: motion, serviceWorkers: 'block', locale: 'uz-UZ', timezoneId: 'Asia/Tashkent'
@@ -575,6 +576,7 @@ async function expiredSessionRequiresLogin(page) {
 }
 
 try {
+  await (await import('./data-safety-browser.mjs')).dataSafety({scenario,origin,enter,boardReady,back});
   await scenario('loading-motion',393,851, page => loadingMotion(page, true), 'no-preference');
   await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);

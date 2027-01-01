@@ -1,3 +1,4 @@
+import {adaptDataSafety} from './data-safety.mjs';
 import {readFileSync as read} from 'node:fs';
 import {repairNativeFileUI} from './file-ui-repair.mjs';
 function replace(s,anchor,replacement){
@@ -110,6 +111,7 @@ export function adaptApp(s,{qa=false}={}){
     return;
   }
   if (location.hash === '#logoutFailed') {`);
+  s=adaptDataSafety(s,replace);
   const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
   const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
   const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');

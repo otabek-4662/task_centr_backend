@@ -52,14 +52,15 @@ final class SessionHttp {
 
     String login(long epoch, String body, boolean success) throws JSONException, IOException, Session.Expired {
         Session.Login parsed = new Session.Login(body);
-        if (success && parsed.refresh != null) save(epoch, parsed.refresh);
+        if (success && parsed.refresh != null) save(epoch, parsed.refresh, false);
         session.check(epoch);
         return parsed.body;
     }
 
-    private void save(long epoch, String refresh) throws IOException, Session.Expired {
+    private void save(long epoch, String refresh, boolean rotation) throws IOException, Session.Expired {
         try {
-            session.save(epoch, refresh);
+            if (rotation) session.replaceRefresh(epoch, refresh);
+            else session.save(epoch, refresh);
         } catch (Session.Expired stale) {
             // Logout won while the server was issuing credentials. Revoke the new session too.
             try { revoke(new Session.Refresh(refresh, null, false)); } catch (IOException | JSONException ignored) {}
@@ -144,7 +145,7 @@ final class SessionHttp {
             String token = Session.required(data, "accessToken");
             String rotated = Session.required(data, "refreshToken");
             if (previous.token().equals(rotated)) throw new IOException();
-            save(epoch, rotated);
+            save(epoch, rotated, true);
             return token;
         } catch (IOException failure) {
             // A legacy attempt can only be reused when no request body reached the transport.

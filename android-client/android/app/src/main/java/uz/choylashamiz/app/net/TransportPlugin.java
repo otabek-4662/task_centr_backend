@@ -371,6 +371,18 @@ public final class TransportPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void readDrafts(PluginCall call) {
+        submit(call, HANDOFF_STORAGE, epoch -> new JSObject().put("value",
+            session.readDrafts(epoch, call.getString("owner"))));
+    }
+
+    @PluginMethod public void writeDrafts(PluginCall call) {
+        submit(call, HANDOFF_STORAGE, epoch -> {
+            session.writeDrafts(epoch, call.getString("owner"), call.getString("value"));
+            return new JSObject();
+        });
+    }
+
     @PluginMethod public void hasSession(PluginCall call) {
         submit(call, AUTH, epoch -> new JSObject().put("available", session.available()));
     }

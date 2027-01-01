@@ -23,7 +23,8 @@
     "playwright": "1.60.0",
     "@capacitor/cli": "8.7.1",
     "esbuild": "0.27.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yauzl": "2.10.0"
   },
   "type": "module"
 }

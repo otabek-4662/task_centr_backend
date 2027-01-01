@@ -130,4 +130,25 @@ public class SessionTest {
         session.logout();
         assertTrue(memory.data.isEmpty());
     }
+
+    @Test public void draftVaultSurvivesRotationButRejectsOldOwnerAndLateWrites() throws Exception {
+        Memory disk = new Memory();
+        Session session = new Session(disk);
+        session.save(0, "one");
+        session.readDrafts(0, "A");
+        session.writeDrafts(0, "A", "private");
+        session.replaceRefresh(0, "two");
+        Session restarted = new Session(disk);
+        assertEquals("private", restarted.readDrafts(0, "A"));
+        assertEquals("", restarted.readDrafts(0, "B"));
+        assertThrows(Session.Expired.class, () -> restarted.writeDrafts(0, "A", "late"));
+        restarted.logout();
+        assertTrue(disk.data.isEmpty());
+        restarted.save(1, "three");
+        assertEquals("", restarted.readDrafts(1, "A"));
+        assertThrows(Session.Expired.class, () -> restarted.writeDrafts(0, "A", "late"));
+        restarted.writeDrafts(1, "A", "new");
+        restarted.replaceRefresh(1, null);
+        assertTrue(disk.data.isEmpty());
+    }
 }

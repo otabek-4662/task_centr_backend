@@ -60,6 +60,8 @@ public class SessionHttpTest {
     }
 
     @Test public void retrievesLostResponseWithTheSameKeyAfterProcessDeath() throws Exception {
+        session.readDrafts(0, "A");
+        session.writeDrafts(0, "A", "draft");
         final String[] key = new String[1];
         SessionHttp before = http(session, true, chain -> {
             JSONObject sent = credentials(chain.request());
@@ -77,6 +79,7 @@ public class SessionHttpTest {
             return reply(chain.request(), 200, ROTATED);
         });
         assertEquals("access", after.refresh(0));
+        assertEquals("draft", restarted.readDrafts(0, "A"));
         assertEquals("second", restarted.refresh(0).token());
         assertNull(restarted.refresh(0).recoveryKey());
         assertEquals(List.of("/api/v1/config/public", "/api/auth/android/refresh", "/api/auth/android/refresh"), paths);

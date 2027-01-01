@@ -28,6 +28,8 @@ final class Session {
     private static final String PENDING = "pending:";
 
 
+    private static final String DRAFTS = "drafts.v1";
+    private String draftOwner;
     private static final String REFRESH = "refresh.v1";
     private static final String TELEGRAM_HANDOFF = "telegram-handoff.v1";
     private static final long HANDOFF_TTL = 300000;
@@ -101,6 +103,34 @@ final class Session {
     synchronized void replaceRefresh(long expected, String token) throws Expired, IOException {
         check(expected);
         storage.write(REFRESH, token);
+        if (token == null) clearDrafts();
+    }
+
+    // One encrypted, non-backed-up record. No file names supplied by WebView.
+    private void clearDrafts() throws IOException {
+        draftOwner = null;
+        storage.write(DRAFTS, null);
+    }
+
+    synchronized String readDrafts(long expected, String owner) throws Expired, IOException {
+        check(expected);
+        if (owner == null || !owner.matches("[a-zA-Z0-9_-]{1,128}")) throw new IllegalArgumentException();
+        if (!available()) throw new Expired();
+        String data = storage.read(DRAFTS);
+        String prefix = owner + "\n";
+        if (data != null && !data.startsWith(prefix)) {
+            clearDrafts();
+            data = null;
+        }
+        draftOwner = owner;
+        return data == null ? "" : data.substring(prefix.length());
+    }
+
+    synchronized void writeDrafts(long expected, String owner, String value) throws Expired, IOException {
+        check(expected);
+        if (draftOwner == null || !draftOwner.equals(owner)) throw new Expired();
+        if (value == null || value.length() > 262144) throw new IllegalArgumentException();
+        storage.write(DRAFTS, value.isEmpty() ? null : owner + "\n" + value);
     }
 
     private static boolean validHandoff(String verifier, long expires, long now) {
@@ -146,6 +176,7 @@ final class Session {
 
     synchronized void save(long expected, String token) throws Expired, IOException {
         check(expected);
+        clearDrafts();
         storage.write(TELEGRAM_HANDOFF, null);
         storage.write(REFRESH, token);
     }
@@ -157,8 +188,11 @@ final class Session {
         try {
             return readRefresh();
         } finally {
-            try { storage.write(TELEGRAM_HANDOFF, null); }
-            finally { storage.write(REFRESH, null); }
+            try { clearDrafts(); }
+            finally {
+                try { storage.write(TELEGRAM_HANDOFF, null); }
+                finally { storage.write(REFRESH, null); }
+            }
         }
     }
 

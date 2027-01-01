@@ -4,6 +4,7 @@ async function startMobile(){
   await init();
   await Mobile.attach({
     back(){
+      if (window.cancelAttachmentDelete?.()) return true;
       if (authFlow.open()) {authFlow.action('close'); return true}
       if (homeMethods.open) {homeMethods.close(); return true}
       if (closeCompactPixelFilters()) return true;

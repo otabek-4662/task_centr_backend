@@ -4,7 +4,7 @@ import {Network} from '@capacitor/network';
 import {Haptics,ImpactStyle} from '@capacitor/haptics';
 import {Share} from '@capacitor/share';
 import {allowExternal,ORIGIN,route} from './policy.ts';
-import {request,prepareSession,encode,socket,telegramPendingStore,telegramAttemptStore} from './transport.ts';
+import {drafts,request,prepareSession,encode,socket,telegramPendingStore,telegramAttemptStore} from './transport.ts';
 import {attachLaunchLinks} from './launch-links.ts';
 import {chatDownloadPath} from './chat-file.ts';
 import {nativeFiles,recoverTransfer} from './native-files.ts';
@@ -115,7 +115,7 @@ const telegramAttempt=__INDEPENDENT__?createTelegramAttemptFlow({
     if(!__QA__)await device.open({url});
   },
   request, choose:data=>ui?.select(data), signedIn:()=>Boolean(ui?.signedIn()),
-  available:()=>active&&online, onStatus:value=>prompt?.update(value)
+  available:()=>active()&&online, onStatus:value=>prompt?.update(value)
 }):undefined;
 async function telegram(){
   if(telegramAttempt){await telegramAttempt.start();return;}
@@ -186,5 +186,5 @@ async function attach(shell:Shell){
   if(!__QA__)void recoverTransfer().then(interrupted=>{if(interrupted)ui?.message('Avvalgi fayl uzatish to‘xtagan. Qayta urinib ko‘ring.');}).catch(()=>{});
   if(!__QA__)await attachLaunchLinks(App,value=>handleLink(value).catch(()=>ui?.message('Havolani ochib bo‘lmadi. Qayta urinib ko‘ring.')));
 }
-Object.assign(window,{Mobile:{prepare,attach,request,socket,open,back,haptic,save,share,files:nativeFiles,chatDownloadPath,
+Object.assign(window,{Mobile:{drafts,prepare,attach,request,socket,open,back,haptic,save,share,files:nativeFiles,chatDownloadPath,
   get lite(){return low},get awake(){return active() && online},origin:ORIGIN}});
