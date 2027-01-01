@@ -582,6 +582,13 @@ try {
   await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);
   await scenario('workspace-retry',393,851,retryWorkspace);
+  await scenario('arcade',320,640,async(page,api,shot)=>{
+    await page.goto(origin+'/#login');
+    await enter(page,'sinov');
+    await boardReady(page);
+    const {arcade}=await import('./arcade-ui.mjs');
+    await arcade(page,shot);
+  });
   await scenario('session-offline-startup',393,851,recoverExistingSession);
   await scenario('session-startup-503',393,851,recoverAfterStartupFailure);
   await scenario('session-401-then-429',393,851,recoverAfterUnauthorizedRead);

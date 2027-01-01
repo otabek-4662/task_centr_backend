@@ -54,7 +54,7 @@ let generation=0;
 function purge(){
   generation++;
   for(const name of Object.keys(localStorage)){
-    if(!/^(tc_(theme|anim_disabled|eclipse_\w+|auth_lang|auth_reduced|hero_collapsed)|choy_hero_collapsed)$/.test(name))localStorage.removeItem(name);
+    if(!/^(tc_(games_enabled|theme|anim_disabled|eclipse_\w+|auth_lang|auth_reduced|hero_collapsed)|choy_hero_collapsed)$/.test(name))localStorage.removeItem(name);
   }
   sessionStorage.clear();
 }

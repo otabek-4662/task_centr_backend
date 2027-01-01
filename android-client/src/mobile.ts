@@ -186,5 +186,5 @@ async function attach(shell:Shell){
   if(!__QA__)void recoverTransfer().then(interrupted=>{if(interrupted)ui?.message('Avvalgi fayl uzatish to‘xtagan. Qayta urinib ko‘ring.');}).catch(()=>{});
   if(!__QA__)await attachLaunchLinks(App,value=>handleLink(value).catch(()=>ui?.message('Havolani ochib bo‘lmadi. Qayta urinib ko‘ring.')));
 }
-Object.assign(window,{Mobile:{drafts,prepare,attach,request,socket,open,back,haptic,save,share,files:nativeFiles,chatDownloadPath,
+Object.assign(window,{Mobile:{arcade:registerPlugin("Arcade"),drafts,prepare,attach,request,socket,open,back,haptic,save,share,files:nativeFiles,chatDownloadPath,
   get lite(){return low},get awake(){return active() && online},origin:ORIGIN}});

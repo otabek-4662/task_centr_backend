@@ -1,0 +1,41 @@
+<!doctype html><html lang="uz" data-theme="pixel">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choyxona Arcade</title>
+<link rel="stylesheet" href="style.css">
+<style>
+html,body {margin:0;display:block;height:100%;overflow:auto;background:#f3edff;color:#30234b}
+#games-container {padding:6px}
+.game-stage-header [data-action="close-game-stage"],.game-stage-header [data-action="fullscreen-game"] {display:none}
+.game-stage-wrap {margin:auto;gap:8px;padding:0}
+.game-stage-header {flex-wrap:wrap;gap:6px;padding:6px 9px}
+.arcade-glyph {display:none}
+.game-stage-header button {min-height:48px}
+.game-dpad {grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:2px}
+.game-touch-controls {padding:2px 8px}
+@media(prefers-reduced-motion:reduce){.dpad-btn,.game-action-btn {transition:none}}
+.game-viewport {width:min(100%,58vh);margin:auto}
+.game-touch-controls {margin:auto}
+@media(orientation:landscape) and (max-height:480px){
+  .game-stage-wrap {display:grid;grid-template-columns:1fr 1fr}
+  .game-viewport {grid-row:1/3;width:min(100%,92vh)}
+}
+</style>
+<main id="tab-games"><div id="games-container"></div></main>
+<script src="games.js"></script>
+<script>
+const game=location.hostname.split('.')[0];
+window.ChoyGames.play(game);
+document.addEventListener('click',event=>{
+  const el=event.target.closest('[data-action]');
+  if(!el)return;
+  switch(el.dataset.action){
+    case 'restart-game':window.restartCurrentGame();break;
+    case 'game-ctrl':window.handleGameCtrl(el.dataset.dir);break;
+    case 'game-cell':case 'game-cell-click':window.handleGameCellClick(el);break;
+    case 'game-mode-toggle':window.toggleGameMode();break;
+    case 'game-num-select':window.handleGameNumSelect(el.dataset.num);break;
+  }
+});
+addEventListener('pagehide',()=>window.ChoyGames.destroyCurrent(),{once:true});
+</script></html>

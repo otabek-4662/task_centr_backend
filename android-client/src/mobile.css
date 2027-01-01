@@ -525,3 +525,25 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 .attachment-upload-row {flex-wrap:wrap}
 .attachment-upload-row input {min-width:0;max-width:100%}
 .attachment-upload-row button {min-height:48px}
+
+/* Choyxona Arcade: use the existing theme and buttons, keep traffic controls pinned. */
+#tab-games .tab-header {flex-wrap:wrap;gap:6px}
+#tab-games .tab-header > div {min-width:0}
+#tab-games .tab-header .hint {white-space:normal}
+#tab-games button,#profile-games-menu-toggle,.arcade-question button {min-height:48px;height:auto;white-space:normal}
+#games-container {display:flex;flex-direction:column;min-height:0;padding:0 12px 8px;overflow:hidden}
+#games-container [hidden] {display:none!important}
+.arcade-panel {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0}
+.arcade-panel progress {width:100%;accent-color:var(--accent)}
+.arcade-panel:has(progress:not([hidden])) #arcade-clear {display:none}
+.arcade-status {margin:0;flex:1 1 80px;font-size:13px}
+.arcade-list {overflow:auto;overscroll-behavior:contain;min-height:0;flex:1}
+.arcade-row {display:flex;align-items:center;gap:8px;padding:10px 2px;border-top:1px solid var(--line)}
+.arcade-row > div {min-width:0;flex:1;overflow-wrap:anywhere}
+.arcade-row strong {font-size:14px}
+.arcade-row small {display:block;margin-top:4px;font-size:12px}
+.arcade-question button {margin:4px}
+@media(max-height:480px){
+  #tab-games .tab-header {display:none}
+}
+.arcade-row code {user-select:text;-webkit-user-select:text;font-size:12px}

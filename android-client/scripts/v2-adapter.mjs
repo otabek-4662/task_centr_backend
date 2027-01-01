@@ -11,6 +11,9 @@ export function adaptIndex(s,handoff,qa){
   const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'"+(qa?' ws://127.0.0.1:*':'')+"; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const html=many(s,[
     ['<meta charset="UTF-8">','<meta charset="UTF-8">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="'+csp+'">'],
+    ['Choyxona Arcade — Tanaffus Markazi</h2>','Choyxona Arcade</h2>'],
+    ['data-tab="games">O‘yinlar</button>', 'data-tab="games">Tanaffus (O‘yinlar)</button>'],
+    ['Klassik va yangi o‘yinlar. Rekordlaringiz shu qurilmada saqlanadi.', 'Faqat tanlangan o‘yin yuklanadi. Keshdagi o‘yinlar internetsiz ochiladi.'],
     ['viewport-fit=cover','viewport-fit=auto'],
     [/<link rel="modulepreload" href="\/app\/cosmic-cup\.js[^\n]+>/,''],
     [/<link data-entry-style media="print" href="\/app\/eclipse\/scene\.css[^"]+" rel="stylesheet">/,'<link data-entry-theme="eclipse" media="print" data-href="/app/eclipse/scene.css?v=1" rel="stylesheet">'],
@@ -74,7 +77,8 @@ export function adaptApp(s,{qa=false}={}){
     ["new URL('/app/',location.origin)","new URL('/app/',Mobile.origin)"],
     ['const u=new URL(raw,location.origin);','const u=new URL(raw,Mobile.origin);'],
     ['u.origin!==location.origin||u.search','u.origin!==Mobile.origin||u.search'],
-    [/function gamesMenuEnabled\(\) \{[\s\S]*?\n}/,'function gamesMenuEnabled(){return false}'],
+    ["${typeof Mobile==='undefined'? `\n      <div class=\"setting-toggle-row\">",'<div class="setting-toggle-row">'],
+    ["</div>` : ''}\n      <div style=\"display:flex;flex-direction:column;gap:10px;\">",'</div><div style="display:flex;flex-direction:column;gap:10px;">'],
     [/window\.shareTask = function \(\) \{[\s\S]*?\n};/,"window.shareTask=function(){if(!currentTaskId)return;const task=tasksData.find(t=>t.id===currentTaskId);return Mobile.share(task?.title||'Vazifa',currentTaskId);};"]
   ]);
   // Keep the secure existing file adapter and deliberately avoid a browser Blob download in release.
@@ -131,6 +135,7 @@ export function adaptApp(s,{qa=false}={}){
   s=replace(s,'focusTimerInterval = setInterval(updateTick, 1000);',
     'if (Mobile.awake) focusTimerInterval = setInterval(updateTick, 1000);');
   s=adaptDataSafety(s,replace);
+  s=replace(s,'function forgetDrafts() {','function forgetDrafts() {\n  window.ChoyGames?.destroyCurrent();');
   s=adaptBoardWindow(s,replace);
   const fileLabel=read(new URL('../src/file-label.js',import.meta.url),'utf8');
   s=replace(s,'async function loadAttachments(taskId) {',fileLabel+'\nasync function loadAttachments(taskId) {');
@@ -143,6 +148,7 @@ export function adaptApp(s,{qa=false}={}){
     'if(previous!==wsId){resetWorkspaceFilters();boardWorkspaceGeneration++;}');
   const sessionRecovery = read(new URL('../src/session-recovery.js',import.meta.url),'utf8');
   const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
+  const arcade = read(new URL('../src/arcade.js',import.meta.url),'utf8');
   const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
-  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+sessionRecovery+'\n'+hooks);
+  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+sessionRecovery+'\n'+arcade+'\n'+hooks);
 }
