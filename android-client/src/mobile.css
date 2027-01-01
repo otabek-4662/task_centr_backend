@@ -195,3 +195,209 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
 #telegram-attempt .telegram-cancel { margin-top: 4px; background: transparent; border-color: transparent; color: #bcd0e7; }
 #telegram-attempt button:disabled { opacity: .65; }
 #telegram-attempt button:focus-visible { outline: 2px solid #f1f7ff; outline-offset: 2px; }
+
+/* Compact Pixel Kanban, inside the Android client. */
+.compact-pixel-board #main-header {
+  min-height: 70px;
+  padding: 4px 10px;
+  gap: 6px;
+  background: var(--paper);
+}
+.compact-pixel-board #main-header .header-left {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0;
+}
+.compact-pixel-board #main-header h2 {
+  margin: 0;
+  font: 31px/.88 var(--pixel-type);
+}
+.compact-pixel-board #main-header :is(.mobile-brand-mark, #header-profile-btn) { display: none; }
+.compact-pixel-board #main-header .ws-switcher { min-width: 0; }
+.compact-pixel-board #main-header #ws {
+  width: 100%;
+  max-width: 100%;
+  min-height: 48px;
+  padding-block: 0;
+  padding-inline: 0 30px;
+  box-shadow: none;
+  border-color: transparent;
+  background-color: transparent;
+  font-weight: 800;
+}
+.compact-pixel-board #main-header [data-action="new-task"] {
+  display: inline-flex;
+  min-height: 48px;
+  padding-inline: 9px;
+  white-space: nowrap;
+}
+.compact-pixel-board #tab-board {
+  background: conic-gradient(#e8dcf8 25%, #f3eafd 0 50%, #e8dcf8 0 75%, #f3eafd 0) 0 0 / 20px 20px;
+}
+.compact-pixel-board #tab-board .board-page-actions { display: none; }
+.compact-pixel-board #tab-board #hero-mini-dock {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin: 8px 10px 6px;
+  min-height: 56px;
+  box-shadow: 2px 2px var(--ink);
+}
+.compact-pixel-board #hero-mini-dock .mini-dock-left {
+  grid-template-columns: 58px minmax(0, 1fr);
+  width: auto;
+  flex: 1 1 auto;
+}
+[data-theme="pixel"] #app-shell.compact-pixel-board .mini-dock-piyola {
+  height: 52px;
+  min-height: 52px;
+}
+.compact-pixel-board #hero-mini-dock .pixel-title { display: none; }
+.compact-pixel-board #hero-mini-dock .pixel-summary { display: flex; }
+.compact-pixel-board #hero-mini-dock .pixel-progress { padding: 3px 8px; }
+.compact-pixel-board #hero-mini-dock #pixel-progress { height: 10px; }
+.compact-pixel-board #hero-mini-dock .pixel-progress::after { height: 6px; }
+.compact-pixel-board #hero-mini-dock .pixel-actions {
+  width: auto;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--ink);
+}
+.compact-pixel-board #hero-mini-dock .pixel-actions .btn-chip-action {
+  height: 52px;
+  min-width: 54px;
+  box-shadow: none;
+  border: 0;
+}
+.compact-pixel-board #tab-board #main-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0 10px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: 6px;
+}
+.compact-pixel-board #main-filters .search-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--paper);
+}
+.compact-pixel-board #main-filters .filter-more[data-filter-count]:not([data-filter-count="0"])::after {
+  content: attr(data-filter-count);
+  padding: 2px 4px;
+  color: var(--ink);
+  background: var(--honey);
+  border: 1px solid var(--ink);
+}
+.compact-pixel-board .pixel-column-nav:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  margin: 3px 10px 0;
+}
+.compact-pixel-board .pixel-column-rail {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.compact-pixel-board .pixel-column-rail::-webkit-scrollbar { display: none; }
+.compact-pixel-board .pixel-column-rail button {
+  flex: 1 0 auto;
+  min-height: 48px;
+  min-width: 48px;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#app-shell.compact-pixel-board .pixel-column-rail button[aria-current="true"] {
+  background: var(--honey);
+  box-shadow: inset 2px 2px #fff4b4, inset -2px -2px #f29542;
+  font-weight: 800;
+}
+.compact-pixel-board .pixel-column-nav #pixel-jump {
+  flex: 0 0 48px;
+  width: 48px;
+  min-height: 48px;
+  font-size: 0;
+  background-position: center;
+}
+.compact-pixel-board #pixel-jump option { font-size: 14px; }
+.compact-pixel-board .pixel-board-message:not([hidden]) {
+  flex: none;
+  margin: 2px 10px 0;
+  padding: 5px 8px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  font-size: 12px;
+}
+.compact-pixel-board #tab-board #board-container {
+  min-height: 254px;
+  padding: 7px max(20px, env(safe-area-inset-right)) 9px 10px;
+}
+.compact-pixel-board #board-container .col {
+  flex-basis: min(calc(100% - 7px), 370px);
+}
+.compact-pixel-board .col-header { padding: 1px 6px; }
+.compact-pixel-board .list { padding: 7px; }
+.compact-pixel-board .list .card {
+  padding: 7px 9px;
+  margin-bottom: 7px;
+}
+.compact-pixel-board .list .card-title { margin-block: 4px; }
+.compact-pixel-board #board-container .list[data-pixel-filtered-empty="true"] .empty-placeholder {
+  visibility: hidden;
+}
+.compact-pixel-board #board-container .col-footer { padding: 3px 6px 6px; }
+.compact-pixel-board #board-container .col-inline-composer {
+  padding: 0 4px 0 0;
+  background: var(--paper);
+}
+.compact-pixel-board .col-inline-composer .composer-expand-btn { display: none; }
+.compact-pixel-board .col-inline-composer .pixel-quick-submit {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 48px;
+  padding-inline: 8px;
+}
+.compact-pixel-board .composer-input:disabled + .pixel-quick-submit {
+  opacity: .65;
+  pointer-events: none;
+}
+[data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn { font-size: 11px; }
+
+.pixel-filter-dialog { color: var(--ink); background: var(--paper); }
+.pixel-filter-dialog .pixel-filter-options,
+.pixel-filter-dialog .pixel-filter-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pixel-filter-dialog #extra-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+.pixel-filter-dialog .filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pixel-filter-dialog :is(button, select) { min-height: 48px; }
+.pixel-filter-dialog select { max-width: 100%; }
+@media (max-width: 340px) {
+  [data-theme="pixel"] #app-shell.compact-pixel-board .bottom-tab-bar .tab-btn { font-size: 10px; }
+}

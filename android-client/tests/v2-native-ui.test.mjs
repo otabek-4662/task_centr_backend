@@ -25,13 +25,17 @@ test('native picker cannot apply previous chat receipt after switching conversat
  const p=await picker();const pending=p.env.window.pickChatFile();p.scope('B');p.resolve(receipt);await pending;
  assert.equal(p.env.chatPendingFiles.length,0);assert.equal(p.sent(),0);assert.equal(p.env.chatSending.size,0);
 });
-test('Android Back closes the mobile room before leaving Muloqot',async()=>{
+test('Android Back closes a Pixel filter dialog, then a mobile room before leaving Muloqot',async()=>{
  const raw=fs.readFileSync(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
  let shell,back=0,tab=0;
- const ctx={Mobile:{attach:s=>{shell=s;}},init:async()=>{},authFlow:{open:()=>false},homeMethods:{open:false},
+ let pixelFiltersOpen=true;
+ const ctx={Mobile:{attach:s=>{shell=s;}},init:async()=>{},installCompactPixelBoard(){},
+ closeCompactPixelFilters:()=>{const wasOpen=pixelFiltersOpen;pixelFiltersOpen=false;return wasOpen;},
+ authFlow:{open:()=>false},homeMethods:{open:false},
  document:{querySelector:()=>null,getElementById:()=>null},history:{state:null},token:'tok',currentTab:'chat',chatRoomOpen:true,chatMedia:{matches:true},
  switchTab:()=>tab++,showErrorNotification(){},showToast(){},window:{chatBack:()=>back++,cupLoader:{fail:e=>{throw e}}}};
  vm.createContext(ctx);await vm.runInContext(raw,ctx);
+ assert.equal(shell.back(),true);assert.equal(back,0);assert.equal(tab,0);
  assert.equal(shell.back(),true);assert.equal(back,1);assert.equal(tab,0);
  ctx.chatRoomOpen=false;assert.equal(shell.back(),true);assert.equal(tab,1);
 });

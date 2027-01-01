@@ -77,5 +77,15 @@ export function adaptApp(s,{qa=false}={}){
     s=replace(s,/window\.downloadChatAttachment=async function\(raw\)\{[\s\S]*?\n};/,
       "window.downloadChatAttachment=async function(raw){const file=safeChatFileUrl(raw);if(!file)return showErrorNotification('Fayl manzili yaroqsiz');const epoch=sessionEpoch,scope=chatScope(),current=()=>chatCurrent(scope,epoch);try{await Mobile.files.download(file.path,file.name,()=>token,refreshAuthToken,current);if(current())showToast('Fayl saqlandi');}catch(e){if(current()&&e.code!=='CANCELLED')showErrorNotification(e.message||'Fayl saqlanmadi.');}};");
   }
-  return replace(s,'init().catch(window.cupLoader.fail);',read(new URL('../src/hooks-v2.js',import.meta.url),'utf8'));
+  s=replace(s, "  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);", `  resetCompactPixelBoard();
+  if (document.documentElement.dataset.theme === 'pixel') updatePixelDock(0, 0, 0);`);
+  s=replace(s, "};\n\nfunction cycleSortColumn(colId)", "  updateCompactPixelBoard();\n};\n\nfunction cycleSortColumn(colId)");
+  s=replace(s, "        countBadge.setAttribute('aria-label',count+", `        countBadge.dataset.visibleCount=list.dataset.paged==='true'?countBadge.dataset.matchedCount:String(count);
+        countBadge.setAttribute('aria-label',count+`);
+  s=replace(s, 'class="composer-input" placeholder="+ Tez vazifa yozing (Enter)..."', 'class="composer-input" placeholder="Tez vazifa yozing" enterkeyhint="done"');
+  s=replace(s, '          <button type="button" class="composer-expand-btn"', `          <button type="button" class="btn-chip-action primary pixel-quick-submit" aria-label="Tez vazifani saqlash" hidden>Saqlash</button>
+          <button type="button" class="composer-expand-btn"`);
+  const pixelBoard = read(new URL('../src/pixel-board.js',import.meta.url),'utf8');
+  const hooks = read(new URL('../src/hooks-v2.js',import.meta.url),'utf8');
+  return replace(s,'init().catch(window.cupLoader.fail);',pixelBoard+'\n'+hooks);
 }

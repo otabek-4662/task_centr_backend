@@ -1,10 +1,12 @@
 // V2 uses canonical shared board metadata and chat state.
 async function startMobile(){
+  installCompactPixelBoard();
   await init();
   await Mobile.attach({
     back(){
       if (authFlow.open()) {authFlow.action('close'); return true}
       if (homeMethods.open) {homeMethods.close(); return true}
+      if (closeCompactPixelFilters()) return true;
       if (window.closeAppNavigation?.()) return true;
       if (document.querySelector('#bottom-sheet.active')) {closeSheet(); return true}
       if (history.state?.tcEntry && !token) {history.back(); return true}
@@ -66,3 +68,4 @@ async function startMobile(){
   });
 }
 startMobile().catch(window.cupLoader.fail);
+
