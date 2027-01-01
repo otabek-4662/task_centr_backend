@@ -3613,11 +3613,13 @@ for (const dialog of document.querySelectorAll('dialog.app-nav-menu')) {
   });
 }
 
-window.switchTab = function (tabId) {
+window.switchTab = function (tabId, fromNavigation = false) {
   const target = document.getElementById('tab-' + tabId);
   if (!target?.classList.contains('tab-content') || (tabId === 'admin' && !canOpenAdmin())) return;
   if (tabId === 'games' && document.getElementById('nav-item-games')?.style.display === 'none') return;
   closeAppNavigation();
+  // Tapping the selected destination must not discard its view and reload data.
+  if (fromNavigation && tabId === currentTab) return;
   if (tabId === 'settings' && currentTab !== 'settings') settingsSection = 'appearance';
   document.querySelectorAll('.tab-content').forEach(c => { c.style.display = 'none'; });
   document.querySelectorAll('.tab-btn, .nav-item').forEach(b => {
