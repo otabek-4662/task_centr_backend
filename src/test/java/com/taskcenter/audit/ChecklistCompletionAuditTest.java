@@ -1,5 +1,6 @@
 package com.taskcenter.audit;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskcenter.dto.ChecklistItemUpdateRequest;
 import com.taskcenter.model.*;
 import com.taskcenter.repository.*;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import java.time.Clock;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +30,7 @@ class ChecklistCompletionAuditTest {
   @Bean NotificationService notifications(){return mock(NotificationService.class);}
   @Bean TelegramNotificationService telegram(){return mock(TelegramNotificationService.class);}
   @Bean TaskDependencyService dependencies(TaskDependencyRepository d,TaskRepository t,ColumnRepository c,WorkspaceAuthorizationService a,TelegramNotificationService n){return new TaskDependencyService(d,t,c,a,n);}
+  @Bean WriteOperations writeOperations(JdbcTemplate jdbc, EntityManager em){return new WriteOperations(jdbc,new ObjectMapper().findAndRegisterModules(),em);}
   @Bean TaskService taskService(TaskRepository t,ColumnRepository c,SprintRepository s,WorkspaceAuthorizationService a,TaskActivityService ac,WebSocketNotifier w,NotificationService n,TelegramReminderLogRepository r,TelegramNotificationService tg,UserRepository u,LabelRepository l,DirectionRepository d){return new TaskService(t,c,s,a,ac,w,n,r,tg,u,l,d,Clock.systemUTC());}
   @Bean TaskChecklistService checklist(TaskChecklistItemRepository i,TaskRepository t,WorkspaceAuthorizationService a,WebSocketNotifier w,ColumnRepository c,TaskService service,TaskDependencyService deps){return new TaskChecklistService(i,t,a,w,c,service,deps);}
  }
