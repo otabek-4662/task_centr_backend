@@ -1,5 +1,7 @@
 package com.taskcenter.audit;
 
+import com.taskcenter.service.ColumnBoardReader;
+import com.taskcenter.repository.TaskChecklistItemRepository;
 import com.taskcenter.dto.*;
 import com.taskcenter.model.*;
 import com.taskcenter.repository.*;
@@ -41,7 +43,8 @@ class TaskBoardBudgetRegressionTest {
 
  Statistics stats(){return em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();}
  WorkspaceAuthorizationService auth(){return new WorkspaceAuthorizationService(workspaces,members);}
- ColumnService columnService(){return new ColumnService(cols,tasks,auth(),null);}
+ @Autowired TaskChecklistItemRepository checklists;
+ ColumnBoardReader columnReader(){return new ColumnBoardReader(cols,tasks,checklists,auth(),em);}
  TaskService taskService(){return new TaskService(tasks,cols,sprints,auth(),null,null,null,null,null,users,labels,directions,Clock.systemUTC());}
  record Sample<T>(T value,long statements,long ms){}
  <T> Sample<T> count(Supplier<T> fn){
@@ -80,8 +83,20 @@ class TaskBoardBudgetRegressionTest {
  @Test void boardAndColumnsBatchGrowth() throws Exception {
   for(int n:new int[]{1,20,100,101,200,500}){
    Board b=setupBoard("N"+n,n);
-   Sample<List<ColumnDto>> column=count(()->columnService().getColumns(b.workspace,b.owner));
-   assertThat(column.value.stream().mapToInt(c->c.getTasks().size()).sum()).isEqualTo(n);
+   Sample<List<ColumnDto>> column=count(()->{
+    var snapshot=columnReader().read(b.workspace,b.owner);
+    em.clear();
+    return snapshot.toColumns();
+   });
+   var columnTasks=column.value.stream().flatMap(c->c.getTasks().stream()).toList();
+   assertThat(columnTasks).hasSize(n).allSatisfy(task->{
+    assertThat(task.getTotalChecklistItems()).isEqualTo(1);
+    assertThat(task.getLabels()).hasSize(1);
+    assertThat(task.getDirections()).hasSize(1);
+    assertThat(task.getAssignees()).hasSize(1);
+    assertThat(task.getWatchers()).hasSize(1);
+   });
+   assertThat(columnTasks.stream().mapToInt(TaskDto::getCompletedChecklistItems).sum()).isEqualTo((n+1)/2);
    Sample<List<ColumnWithCardsDto>> board=count(()->taskService().getBoard(b.workspace,null,b.owner));
    assertThat(board.value.stream().mapToInt(c->c.getTasks().size()).sum()).isEqualTo(n);
    Sample<List<BoardInitColumnDto>> init=count(()->taskService().getBoardInit(b.workspace,null,b.owner));
@@ -93,7 +108,7 @@ class TaskBoardBudgetRegressionTest {
    System.out.printf(Locale.ROOT,"AUDIT_BOARD n=%d statements=%d ms=%d json=%d gzip=%d%n",n,board.statements,board.ms,bytes(board.value),gzip(board.value));
    System.out.printf(Locale.ROOT,"AUDIT_INIT n=%d statements=%d ms=%d json=%d gzip=%d%n",n,init.statements,init.ms,bytes(init.value),gzip(init.value));
    System.out.printf(Locale.ROOT,"AUDIT_DONE_LIMIT n=%d returned=%d statements=%d ms=%d%n",n,expected,limited.statements,limited.ms);
-   assertThat(column.statements).isLessThanOrEqualTo(5 + 4L*((n+99)/100)); // ensure no one-query-per-task regression on current batch path
+   assertThat(column.statements).isLessThanOrEqualTo(8); // Workspace-scoped fetch keeps the budget flat for up to 500 cards.
   }
  }
  @Test void pagedTasksAndDoneLimitLoadBudget() {

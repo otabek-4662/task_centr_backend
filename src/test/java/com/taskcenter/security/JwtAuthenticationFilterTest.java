@@ -35,7 +35,7 @@ class JwtAuthenticationFilterTest {
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthenticationFilter(tokenProvider, userRepository, activeSessions());
+        filter = new JwtAuthenticationFilter(tokenProvider, userRepository, activeSessions(), new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
         SecurityContextHolder.clearContext();
     }
 

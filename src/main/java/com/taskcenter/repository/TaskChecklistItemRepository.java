@@ -8,6 +8,20 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface TaskChecklistItemRepository extends JpaRepository<TaskChecklistItem, String> {
+    interface Progress {
+        String getTaskId();
+        long getTotal();
+        long getCompleted();
+    }
+
+    @Query("""
+            select c.taskId as taskId, count(c) as total,
+                   sum(case when c.isCompleted = true then 1L else 0L end) as completed
+            from TaskChecklistItem c where c.taskId in :taskIds
+            group by c.taskId
+            """)
+    List<Progress> countProgress(@Param("taskIds") List<String> taskIds);
+
     List<TaskChecklistItem> findByTaskIdOrderByOrderIndexAsc(String taskId);
 
     boolean existsByTaskIdAndIsCompletedFalse(String taskId);

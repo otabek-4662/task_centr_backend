@@ -96,8 +96,8 @@ export function adaptApp(s,{qa=false}={}){
   s=replace(s, "};\n\nfunction cycleSortColumn(colId)", "  updateCompactPixelBoard();\n};\n\nfunction cycleSortColumn(colId)");
   s=replace(s, "        countBadge.setAttribute('aria-label',count+", `        countBadge.dataset.visibleCount=list.dataset.paged==='true'?countBadge.dataset.matchedCount:String(count);
         countBadge.setAttribute('aria-label',count+`);
-  s=replace(s, 'class="composer-input" placeholder="+ Tez vazifa yozing (Enter)..."', 'class="composer-input" placeholder="Tez vazifa yozing" enterkeyhint="done"');
-  s=replace(s, '          <button type="button" class="composer-expand-btn"', `          <button type="button" class="btn-chip-action primary pixel-quick-submit" aria-label="Tez vazifani saqlash" hidden>Saqlash</button>
+  s=replace(s, 'class="composer-input" placeholder="Tez vazifa"', 'class="composer-input" placeholder="Tez vazifa" enterkeyhint="done"');
+  s=replace(s, '          <button type="button" class="composer-expand-btn"', `          <button type="button" class="btn-chip-action primary pixel-quick-submit" aria-label="Tez vazifani saqlash">Saqlash</button>
           <button type="button" class="composer-expand-btn"`);
   s=replace(s, "    const isFormData = opts.body instanceof FormData;", "    const requestToken = token;\n    const isFormData = opts.body instanceof FormData;");
   s=replace(s, `        try {
@@ -131,7 +131,8 @@ export function adaptApp(s,{qa=false}={}){
     'const initial = Number(activeFocusTimer.elapsedSeconds || 0);');
   s=replace(s,'const mm = String(Math.floor(elapsed / 60))',
     'const elapsed = initial + Math.max(0,Math.floor((performance.now()-focusAnchor)/1000));\n    const mm = String(Math.floor(elapsed / 60))');
-  s=replace(s,'elapsed += 1;', "if (clockEl && focusApproximate) clockEl.textContent += ' · Taxminiy';");
+  s=replace(s,'const target = `${targetMin} daqiqa`;', "const target = `${targetMin} daqiqa` + (focusApproximate ? ' · Taxminiy' : '');");
+  s=replace(s,'elapsed += 1;', '');
   s=replace(s,'focusTimerInterval = setInterval(updateTick, 1000);',
     'if (Mobile.awake) focusTimerInterval = setInterval(updateTick, 1000);');
   s=adaptDataSafety(s,replace);

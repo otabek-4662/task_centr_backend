@@ -1,5 +1,7 @@
 package com.taskcenter.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskcenter.exception.DatabaseUnavailable;
 import com.taskcenter.model.User;
 import com.taskcenter.service.AuthSessionService;
 import java.util.UUID;
@@ -36,6 +38,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider tokenProvider;
     private final UserRepository userRepository;
     private final AuthSessionService sessions;
+    private final ObjectMapper objectMapper;
 
     @Value("${SUPER_ADMIN_USER_ID:}")
     private String superAdminUserId;
@@ -44,10 +47,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private String globalWorkspaceAdminUserId;
 
     public JwtAuthenticationFilter(JwtTokenProvider tokenProvider,
-                                   UserRepository userRepository, AuthSessionService sessions) {
+                                   UserRepository userRepository, AuthSessionService sessions,
+                                   ObjectMapper objectMapper) {
         this.tokenProvider = tokenProvider;
         this.userRepository = userRepository;
         this.sessions = sessions;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -71,6 +76,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (JwtException | IllegalArgumentException ex) {
             request.setAttribute("jwt_exception", ex);
         } catch (Exception ex) {
+            if (DatabaseUnavailable.isAcquisitionTimeout(ex)) {
+                SecurityContextHolder.clearContext();
+                log.warn("JWT verification paused: database connection acquisition timed out");
+                DatabaseUnavailable.write(request, response, objectMapper);
+                return;
+            }
             log.error("JWT autentifikatsiyada kutilmagan xatolik: {}", ex.getMessage(), ex);
             request.setAttribute("jwt_exception", ex);
         }

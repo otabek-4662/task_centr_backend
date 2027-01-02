@@ -1,3 +1,4 @@
+import { premiumEvolution } from './premium-evolution.mjs';
 // Run after node scripts/build.mjs --qa. CHROME may point to a local Chromium binary.
 // Set SHOTS to a directory outside the checkout to retain screenshots.
 import assert from 'node:assert/strict';
@@ -211,6 +212,7 @@ async function columns(page, api) {
   await back(page);
   await page.locator('#bottom-sheet.active').waitFor({ state: 'detached' });
   page.once('dialog', dialog => dialog.accept());
+  await column.getByRole('button', { name: 'Ustun amallari' }).tap();
   await column.getByRole('button', { name: 'Ustunni o‘chirish' }).tap();
   await column.waitFor({ state: 'detached' });
   assert.ok(api.calls.some(key => key.startsWith('DELETE /api/workspaces/w1/columns/')));
@@ -578,6 +580,7 @@ async function expiredSessionRequiresLogin(page) {
 try {
   await (await import('./data-safety-browser.mjs')).dataSafety({scenario,origin,enter,boardReady,back});
   await (await import('./reliability-browser.mjs')).reliability({scenario,origin,enter,boardReady,back});
+  await premiumEvolution({scenario, origin, enter, boardReady, back});
   await scenario('loading-motion',393,851, page => loadingMotion(page, true), 'no-preference');
   await scenario('loading-low-memory',393,851, page => loadingMotion(page, false), 'no-preference');
   await scenario('slow-metadata',393,851,slowWorkspace);

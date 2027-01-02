@@ -129,7 +129,7 @@ try {
    await page.locator('#home-view').waitFor();
    assert.equal(await page.locator('#home-view .sakura-tree').count(),0);
    await f.login(); await f.ready();
-   await page.evaluate(()=>setTheme('dark'));
+   await page.evaluate(()=>setTheme('sakura'));
    await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();
    const tree=page.locator('#sakura-tree');
    await tree.waitFor();
@@ -185,7 +185,7 @@ try {
  await check('Sakura no archived or foreign data and unknown workspace stats',async()=>{
   const f=await setup(true);const {page}=f;
   try{
-   await f.login();await f.ready();await page.evaluate(()=>setTheme('dark'));
+   await f.login();await f.ready();await page.evaluate(()=>setTheme('sakura'));
    await page.locator('#hero-mini-dock [data-action=toggle-hero]').first().click();await page.locator('#sakura-tree').click();
    assert.equal(await page.locator('#sakura-mine-total').innerText(),'2');
    await page.evaluate(()=>{closeSheet();boardSnapshot=null;updateSakuraProgress();});await page.locator('#sakura-tree').click();

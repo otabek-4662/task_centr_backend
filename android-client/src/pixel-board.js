@@ -102,7 +102,7 @@ function installCompactPixelBoard() {
     more.setAttribute('aria-controls', active ? 'pixel-filter-dialog' : 'extra-filters');
     if (active) more.setAttribute('aria-haspopup', 'dialog');
     else more.removeAttribute('aria-haspopup');
-    search.placeholder = active ? 'Vazifa qidirish' : 'Vazifa qidirish (nomi, kodi)...';
+    search.placeholder = active ? 'Vazifa qidirish' : 'Qidirish';
     if (!active) {
       status.hidden = shell.dataset.activeTab !== 'board' || !status.textContent;
       more.removeAttribute('data-filter-count');
@@ -147,7 +147,7 @@ function installCompactPixelBoard() {
   board.addEventListener('scroll', syncCompactPixelColumn, {passive:true});
   board.addEventListener('click', event => {
     const button = event.target.closest('.pixel-quick-submit');
-    if (!button || !compactPixelBoard.active) return;
+    if (!button) return;
     const column = button.closest('.col');
     const input = column.querySelector('.composer-input');
     if (!input.value.trim()) {

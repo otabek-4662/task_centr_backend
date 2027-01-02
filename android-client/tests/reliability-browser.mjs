@@ -12,7 +12,7 @@ export async function reliability({scenario,origin,enter,boardReady,back}) {
     Object.defineProperty(document,'hidden',{configurable:true,value});
     document.dispatchEvent(new Event('visibilitychange'));
   },value);
-  for(const logout of [false,true])await run('N02-'+(logout?'logout':'resume'),async(p,api)=>{
+  for(const [logout,status] of [[false,429],[true,429],[false,503]])await run('N02-'+(logout?'logout':status===503?'overload':'resume'),async(p,api)=>{
     const attempts=[];
     let answer;
     const blocked=new Promise(done=>answer=done);
@@ -20,7 +20,7 @@ export async function reliability({scenario,origin,enter,boardReady,back}) {
       attempts.push(Date.now());
       if(attempts.length!==1)return r.fallback();
       await blocked;
-      await r.fulfill({status:429,headers:{'x-qa-expected':'1','retry-after':'1'},json:{}});
+      await r.fulfill({status,headers:{'x-qa-expected':'1','retry-after':'1'},json:{}});
     });
     await p.route('**/api/workspaces/w1/columns',r=>r.fulfill({
       status:401,headers:{'x-qa-expected':'1'},json:{}

@@ -29,12 +29,13 @@ async function startMobile(){
       loginError.textContent=text;
     },
     suspend(){
+      clearTimeout(androidSessionRecovery?.timer);
       disconnectWebSocket();
       sakuraStageController?.pause();
       pauseFocusDisplay();
     },
     async reconnect(offline){
-      if (androidSessionRecovery) return retryAndroidSession();
+      if (androidSessionRecovery) return retryAndroidSession(offline);
       if (!token || androidSessionRecovery) return;
       if (isTokenExpiredOrNear(token)) {
         try { await refreshAuthToken(); } catch { return; }

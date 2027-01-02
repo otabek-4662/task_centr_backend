@@ -120,8 +120,16 @@ final class SessionHttp {
         try (Response response = shortCall(withCookies(epoch), post(recoverable ? ANDROID_REFRESH : LEGACY_REFRESH, body)).execute()) {
             if (response.code() == 429) {
                 // Only our pre-auth limiter can prove a written legacy attempt did not rotate.
-                if (!recoverable && legacyRateLimited(response)) session.replaceRefresh(epoch, previous.token());
+                if (!recoverable && legacyRejection(response, "RATE_LIMITED")) session.replaceRefresh(epoch, previous.token());
                 throw rateLimited(response);
+            }
+            if (response.code() == 503) {
+                // Modern refresh retains its credentials automatically. Legacy refresh
+                // can reuse them only after an explicit rejection before rotation.
+                if (!recoverable && legacyRejection(response, "DB_TEMPORARILY_UNAVAILABLE")) {
+                    session.replaceRefresh(epoch, previous.token());
+                }
+                throw new Session.Unavailable(retryAfterSeconds(response));
             }
             if (!response.isSuccessful()) {
                 String json = new String(read(response.body(), MiB), StandardCharsets.UTF_8);
@@ -164,10 +172,10 @@ final class SessionHttp {
                 || message.equals("Foydalanuvchi hisobi faol emas"));
     }
 
-    private static boolean legacyRateLimited(Response response) throws IOException {
+    private static boolean legacyRejection(Response response, String errorCode) throws IOException {
         try {
             JSONObject json = new JSONObject(new String(read(response.body(), MiB), StandardCharsets.UTF_8));
-            return "RATE_LIMITED".equals(json.optString("errorCode"))
+            return errorCode.equals(json.optString("errorCode"))
                 && LEGACY_REFRESH.equals(json.optString("path"));
         } catch (JSONException ignored) {
             return false;
@@ -175,6 +183,10 @@ final class SessionHttp {
     }
 
     private static Session.RateLimited rateLimited(Response response) {
+        return new Session.RateLimited(retryAfterSeconds(response));
+    }
+
+    private static long retryAfterSeconds(Response response) {
         long seconds = 5;
         try { seconds = Long.parseLong(response.header("Retry-After", "5")); }
         catch (NumberFormatException ignored) {
@@ -185,7 +197,7 @@ final class SessionHttp {
                 seconds = (until.getTime() - now + 999) / 1000;
             }
         }
-        return new Session.RateLimited(Math.max(1, Math.min(Integer.MAX_VALUE, seconds)));
+        return Math.max(1, Math.min(Integer.MAX_VALUE, seconds));
     }
 
     void revoke(Session.Refresh refresh) throws IOException, JSONException {

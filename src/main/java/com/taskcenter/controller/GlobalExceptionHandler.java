@@ -1,5 +1,9 @@
 package com.taskcenter.controller;
 
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
+import com.taskcenter.exception.DatabaseUnavailable;
 import com.taskcenter.dto.ApiError;
 import com.taskcenter.exception.BadRequestException;
 import com.taskcenter.exception.ConflictException;
@@ -477,8 +481,26 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatusCode()).body(body);
     }
 
+    private ResponseEntity<ApiError> databaseUnavailable(HttpServletRequest request) {
+        log.warn("Database connection acquisition timed out: path={}", getPath(request));
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(DatabaseUnavailable.RETRY_AFTER_SECONDS))
+                .cacheControl(CacheControl.noStore())
+                .body(DatabaseUnavailable.body(getPath(request)));
+    }
+
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    public ResponseEntity<ApiError> handleTransactionStart(CannotCreateTransactionException ex,
+                                                            HttpServletRequest request,
+                                                            HttpServletResponse response) {
+        if (response.isCommitted()) return null;
+        if (DatabaseUnavailable.isAcquisitionTimeout(ex)) return databaseUnavailable(request);
+        return handleGenericException(ex, request, response);
+    }
+
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<ApiError> handleDataAccess(DataAccessException ex, HttpServletRequest request) {
+        if (DatabaseUnavailable.isAcquisitionTimeout(ex)) return databaseUnavailable(request);
         log.error("Ma'lumotlar bazasida xatolik yuz berdi: path={}", getPath(request), ex);
         ApiError body = ApiError.builder()
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())

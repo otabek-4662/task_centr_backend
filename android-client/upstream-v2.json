@@ -1,14 +1,14 @@
 {
   "repository": "otabek-4662/task_centr_backend",
-  "revision": "4abe8ade9aed7fa3b97fbea2525509756960cdc9",
+  "revision": "aceddcfb0b14e8730f5dd1df4943d9933cb062a9",
   "files": {
-    "index.html": "6312152cd05d6eccdb855e97329eac5d0e3624130ad42bb6aa7ded2fb0ab6aef",
+    "index.html": "333aee785f8fca05581ebbcbb632e976ac6f1fdfeb191baac34a700481a742cd",
     "startup.js": "4aa3ec60f4f50e3d22e3de14da057da49efd471339132c954bd8b688e13a63c2",
-    "app.js": "576b44fe7b3da3f2fbfc0cbe0675885049d3eb26afc1dd4203b9d1384c20fbd7",
+    "app.js": "9bd7612c5168a122a7559b1e28960b88ff43ebddb79652529300174234db300c",
     "ui-bind.js": "650bc2025ffae2d6fb2867849b815aab23ab85a1175c969398736890ca7d6ac5",
     "auth-flow.js": "dff310d7e328669ae05e9fcf01880abbc165f26eb4789d7351b5070d38a928d5",
     "auth-flow.css": "f1c2e170bf934928bbf49ff616b5d7ca363d0af78e16342470b630df76617771",
-    "access.css": "1d15324b69f8b11eea551bc249831905ab54bf53b2c96550208e4e65b7bce4d8",
+    "access.css": "0847408ecf80896959767c72889a6aa6eb258988cd2e174142360c48d3e867e7",
     "home.css": "839405d17f489848144a6c5372aa881c9d70cb765db7253c91e7c3fd2ba9990a",
     "style.css": "b020950cbc7352aa88937bb5cc5337385b6740caeb87b5436de8c543408f6bb8",
     "anime-timeline.js": "e818a04612dc61878dc2f019fe07a29c1387e294ad9982b8e6ff5c704471f135",

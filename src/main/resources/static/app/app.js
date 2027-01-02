@@ -313,6 +313,8 @@ async function refreshAuthToken() {
 }
 
 async function api(path, opts = {}, retry = true) {
+  const writes = !['GET', 'HEAD'].includes((opts.method || 'GET').toUpperCase());
+  if (writes) pendingColumnsRead = undefined;
   const { silent = false, timeoutMs = 50000, ...fetchOptions } = opts;
   const epoch = sessionEpoch;
   const controller = new AbortController();
@@ -361,6 +363,11 @@ async function api(path, opts = {}, retry = true) {
       if (!silent) showErrorNotification(errMsg);
       const err = new Error(errMsg);
       err.status = res.status;
+      if (res.status === 503) {
+        const delay = res.headers.get('Retry-After');
+        const seconds = delay && /^\d+$/.test(delay) ? Number(delay) : (Date.parse(delay) - Date.now()) / 1000;
+        if (seconds > 0) err.retryAfterSeconds = seconds;
+      }
       err.isHandled = true;
       throw err;
     }
@@ -380,7 +387,10 @@ async function api(path, opts = {}, retry = true) {
       err.isHandled = true;
     }
     throw err;
-  } finally { clearTimeout(id); }
+  } finally {
+    clearTimeout(id);
+    if (writes) pendingColumnsRead = undefined;
+  }
 }
 
 const endpoints = {
@@ -1390,6 +1400,21 @@ function boardScope(){
   const epoch=sessionEpoch,ws=currentWsId,generation=boardWorkspaceGeneration;
   return ()=>epoch===sessionEpoch&&ws===currentWsId&&generation===boardWorkspaceGeneration;
 }
+let pendingColumnsRead;
+function readBoardColumns(wsId) {
+  const epoch = sessionEpoch, workspaceGeneration = boardWorkspaceGeneration;
+  if (pendingColumnsRead?.wsId === wsId && pendingColumnsRead.epoch === epoch
+      && pendingColumnsRead.token === token && pendingColumnsRead.workspaceGeneration === workspaceGeneration) {
+    return pendingColumnsRead.promise;
+  }
+  const read = {wsId, epoch, workspaceGeneration, token};
+  read.promise = api(endpoints.columns(wsId), {silent:true,timeoutMs:interactiveReadTimeout}).finally(() => {
+    if (pendingColumnsRead === read) pendingColumnsRead = undefined;
+  });
+  pendingColumnsRead = read;
+  return read.promise;
+}
+
 function beginBoardRead(ws){
   const read={ws,current:boardScope(),events:new Map()};
   activeBoardRead=read;
@@ -1472,7 +1497,7 @@ async function loadBoard(wsId,options={}) {
   const metadataLoad=reuseMetadata?{state:boardMetadata={...boardMetadata,version},requests:null}:startBoardMetadata(wsId,version);
   const read=beginBoardRead(wsId);
   try {
-    const colsRes=await api(endpoints.columns(wsId),{silent:true,timeoutMs:interactiveReadTimeout});
+    const colsRes = await readBoardColumns(wsId);
 
     if (!boardMetadataCurrent(metadataLoad.state)) return;
     if (!Array.isArray(colsRes?.data)) throw new Error('Doska ma’lumoti to‘liq emas');
@@ -1731,7 +1756,7 @@ window.toggleHeroShowcase = function () {
 };
 
 window.interactWithPiyola = function () {
-  if (document.documentElement.dataset.theme==='sakura' && currentUserId && currentTab==='board') return openSakuraSummary();
+  if (['light','pixel','sakura'].includes(document.documentElement.dataset.theme) && currentUserId && currentTab==='board') return openBoardSummary();
   const card = document.querySelector('.hero-piyola-card3d');
   if (card) {
     card.classList.remove('piyola-bounce');
@@ -1763,13 +1788,13 @@ function sakuraSeasonActive(now=Date.now()) {
   return now>=Date.parse('2026-12-25T00:00:00+05:00') && now<Date.parse('2027-01-08T00:00:00+05:00');
 }
 let sakuraStageController=null, sakuraStagePromise=null, sakuraIntersection=false, sakuraProgressKey=null, sakuraDone=0, sakuraRatio=0;
-let sakuraSummaryGuard=null, sakuraLastNotice=0, sakuraNoticeScope=null;
+let boardSummaryGuard=null, sakuraLastNotice=0, sakuraNoticeScope=null;
 const sakuraNotices=new Set();
 function sakuraMotionAllowed() {
   return !document.hidden && !document.documentElement.classList.contains('no-animations') &&
     document.documentElement.dataset.eclipseMotion!=='off' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
-function sakuraOwnTasks() {
+function ownBoardTasks() {
   if(!currentUserId || !window.profileBoardKnown?.())return null;
   const columns=new Map(colsData.map(c=>[c.id,c]));
   return tasksData.filter(t=>!t.isArchived && (!t.workspaceId || t.workspaceId===currentWsId) &&
@@ -1779,7 +1804,7 @@ function sakuraOwnTasks() {
 function updateSakuraProgress() {
   const stage=document.getElementById('sakura-tree');
   if(!stage||document.documentElement.dataset.theme!=='sakura')return;
-  const own=sakuraOwnTasks(), done=own?.filter(t=>t.done).length||0;
+  const own=ownBoardTasks(), done=own?.filter(t=>t.done).length||0;
   const key=own===null?null:JSON.stringify([sessionEpoch,currentWsId,currentUserId]);
   const celebrate=Boolean(key&&key===sakuraProgressKey&&done>sakuraDone);
   sakuraProgressKey=key;sakuraDone=done;sakuraRatio=own&&own.length?done/own.length:0;
@@ -1829,15 +1854,86 @@ function initSakuraSeason() {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',syncSakuraSeason);
   document.addEventListener('visibilitychange',syncSakuraSeason);
 }
-function openSakuraSummary() {
+// Both summaries use the same scoped, already-loaded tasks and delegated actions.
+function fillFocusTasks(focus, own) {
+  const action = (name, label, taskId) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-action btn-soft sakura-focus-button';
+    button.dataset.action = name;
+    if (taskId) button.dataset.taskId = taskId;
+    button.textContent = label;
+    focus.append(button);
+  };
+  if (activeFocusTimer?.taskId) {
+    action('sakura-focus-active', 'Faol Fokus sessiyasini ko‘rish');
+  } else if (own !== null) {
+    const eligible = own.filter(t => !t.done);
+    if (!eligible.length) focus.textContent = 'Sizga biriktirilgan ochiq vazifa yo‘q.';
+    for (const {task} of eligible.slice(0, 8)) {
+      action('sakura-focus-task', task.title || 'Vazifa', task.id);
+    }
+    if (eligible.length > 8) action('sakura-all-tasks', 'Barcha vazifalar');
+  } else {
+    focus.textContent = 'Vazifalar yuklangach Fokusni tanlang.';
+  }
+}
+
+// One interval drives both surfaces. Retain only display values, never the task.
+let focusDisplay = null;
+function syncFocusPanel() {
+  const panel = document.getElementById('board-focus');
+  if (!panel || !boardSummaryGuard?.()) return;
+  const taskId = String(activeFocusTimer?.taskId || '');
+  if (panel.dataset.task !== taskId) {
+    closeSheet();
+    return;
+  }
+  if (!taskId || !focusDisplay) return;
+  const ring = panel.querySelector('[role=timer]');
+  ring.textContent = focusDisplay.time;
+  ring.style.setProperty('--progress', focusDisplay.percent + '%');
+  panel.querySelector('small').textContent = focusDisplay.target;
+  panel.querySelector('h3').textContent = activeFocusTimer.taskTitle || 'Vazifa';
+}
+
+function renderBoardFocus(body, own) {
+  const active = !!activeFocusTimer?.taskId;
+  body.innerHTML = `<section id="board-focus">
+    <div class="focus-face"><strong role="timer" aria-label="Fokus vaqti">25:00</strong>
+      <h3>Vazifani tanlang</h3><small>Vazifa ichida Fokusni boshlang</small></div>
+    <div class="focus-options"></div>
+    <p class="hint"></p>
+  </section>`;
+  const panel = body.firstElementChild;
+  panel.dataset.task = String(activeFocusTimer?.taskId || '');
+  const options = panel.querySelector('.focus-options');
+  if (active) {
+    options.innerHTML = '<button type="button" class="btn-action btn-primary" data-action="stop-focus-timer">To‘xtatish va yozish</button>';
+    syncFocusPanel();
+  } else {
+    fillFocusTasks(options, own);
+  }
+  if (own !== null) {
+    const done = new Set(colsData.filter(c => c.isDone).map(c => c.id));
+    const tasks = tasksData.filter(t => !t.isArchived && (!t.workspaceId || t.workspaceId === currentWsId));
+    const count = tasks.filter(t => done.has(t.columnId)).length;
+    const overdue = tasks.filter(t => t.isOverdue && !done.has(t.columnId)).length;
+    panel.querySelector('p').textContent = `Doska · ${count} / ${tasks.length} bajarildi · ${overdue} kechikdi`;
+  }
+}
+
+function openBoardSummary() {
   const owner=currentUserId, scope=boardScope();
   if(!owner||!currentWsId)return;
-  const own=sakuraOwnTasks();
+  const own=ownBoardTasks();
   const done=own?.filter(t=>t.done).length;
-  openCustomModal('Qishki archa · Yuksalish',body=>{
+  const seasonal = document.documentElement.dataset.theme === 'sakura';
+  openCustomModal(seasonal ? 'Qishki archa · Yuksalish' : 'Fokus',body=>{
     const rev=sheetRevision;
     const current=()=>scope()&&owner===currentUserId&&rev===sheetRevision&&document.getElementById('bottom-sheet')?.classList.contains('active');
-    sakuraSummaryGuard=current;
+    boardSummaryGuard=current;
+    if (!seasonal) return renderBoardFocus(body, own);
     body.innerHTML=`<section id="sakura-summary" class="sakura-summary">
       <div class="sakura-summary-art"><span>SAKURA DUSK · 2027</span></div>
       <div class="sakura-rank-line"><div><small>Shaxsiy maqom</small><strong id="sakura-rank">—</strong></div><div><small>Biriktirilgan (jami)</small><strong id="sakura-assigned-global">—</strong></div></div>
@@ -1861,33 +1957,23 @@ function openSakuraSummary() {
       body.querySelector('#sakura-mine-remaining').textContent=String(own.length-done);
     }
     body.querySelector('#sakura-summary-note').textContent=own===null?'Doska ma’lumotlari hali tasdiqlanmagan.':'Arxivlanmagan, sizga biriktirilgan vazifalar.';
-    const focus=body.querySelector('#sakura-focus-options');
-    if(activeFocusTimer?.taskId){
-      const b=document.createElement('button');b.type='button';b.className='btn-action btn-gold-outline sakura-focus-button';b.dataset.action='sakura-focus-active';b.textContent='Faol Fokus sessiyasini ko‘rish';focus.append(b);
-    }else if(own!==null){
-      const eligible=own.filter(t=>!t.done);
-      if(!eligible.length)focus.textContent='Fokus uchun ochiq vazifa yo‘q.';
-      for(const {task} of eligible.slice(0,8)){
-        const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-focus-task';b.dataset.taskId=task.id;b.textContent=task.title||'Vazifa';focus.append(b);
-      }
-      if(eligible.length>8){const b=document.createElement('button');b.type='button';b.className='btn-action btn-soft sakura-focus-button';b.dataset.action='sakura-all-tasks';b.textContent='Barcha vazifalar';focus.append(b);}
-    } else focus.textContent='Vazifalar yuklangach Fokusni tanlang.';
+    fillFocusTasks(body.querySelector('#sakura-focus-options'), own);
     // Refresh server-owned rank independently of board data. A closed/switched sheet is never updated.
     void api('/api/me',{silent:true}).then(({data})=>{if(current()&&String(data?.id)===String(owner))fillUser(data);}).catch(()=>{});
   });
 }
 window.sakuraFocusTask=function(taskId){
-  if(!sakuraSummaryGuard?.())return;
-  if(activeFocusTimer?.taskId)return openSakuraSummary();
-  if(!sakuraOwnTasks()?.some(({task,done})=>!done&&String(task.id)===String(taskId)))return;
+  if(!boardSummaryGuard?.())return;
+  if(activeFocusTimer?.taskId)return openBoardSummary();
+  if(!ownBoardTasks()?.some(({task,done})=>!done&&String(task.id)===String(taskId)))return;
   return openSheet('view',taskId);
 };
 window.sakuraAllTasks=function(){
-  if(!sakuraSummaryGuard?.())return;
+  if(!boardSummaryGuard?.())return;
   closeSheet();switchTab('mytasks');
 };
 window.sakuraFocusActive=function(){
-  if(!sakuraSummaryGuard?.()||!activeFocusTimer?.taskId)return;
+  if(!boardSummaryGuard?.()||!activeFocusTimer?.taskId)return;
   closeSheet();
   const banner=document.getElementById('active-timer-banner');
   banner?.scrollIntoView?.({block:'nearest'});
@@ -2104,7 +2190,7 @@ function renderBoard() {
       <div class="list"></div>
       <div class="col-footer">
         <div class="col-inline-composer">
-          <input type="text" class="composer-input" placeholder="+ Tez vazifa yozing (Enter)..." aria-label="Tez vazifa yozish">
+          <input type="text" class="composer-input" placeholder="Tez vazifa" aria-label="Tez vazifa yozish">
           <button type="button" class="composer-expand-btn" data-action="new-task" data-col-id="${c.id}" title="Batafsil oynada yaratish" aria-label="Batafsil yaratish">⤢</button>
         </div>
       </div>
@@ -5123,7 +5209,7 @@ window.loadStats = async function () {
     const pending={pending:true,data:state[key].data};state[key]=pending;render();
     updateRefreshNotice();
     let data, error;
-    try{data=validate(await api(path,{silent:true,timeoutMs:interactiveReadTimeout}));}catch(e){error=e;}
+    try{data=validate(await (key === 'columns' ? readBoardColumns(wsId) : api(path,{silent:true,timeoutMs:interactiveReadTimeout})));}catch(e){error=e;}
     if(!current()||state[key]!==pending)return;
     if(error?.status===403||error?.status===404||error?.message==='AUTH'||error?.message==='AUTH_FATAL'){
       delete cache[key];
@@ -5181,12 +5267,14 @@ function renderActiveFocusTimerBanner() {
 
   if (!activeFocusTimer || !activeFocusTimer.taskId) {
     banner.style.display = 'none';
+    focusDisplay = null;
+    syncFocusPanel();
     return;
   }
 
   banner.style.display = 'flex';
   const code = activeFocusTimer.taskPublicId ? `[${activeFocusTimer.taskPublicId}] ` : '';
-  if (titleEl) titleEl.textContent = `🍅 Fokus: ${code}${activeFocusTimer.taskTitle || 'Vazifa'}`;
+  if (titleEl) titleEl.textContent = `Fokus · ${code}${activeFocusTimer.taskTitle || 'Vazifa'}`;
 
   let elapsed = Number(activeFocusTimer.elapsedSeconds || 0);
   const targetMin = Number(activeFocusTimer.targetMinutes || 25);
@@ -5194,7 +5282,10 @@ function renderActiveFocusTimerBanner() {
   const updateTick = () => {
     const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
     const ss = String(elapsed % 60).padStart(2, '0');
-    if (clockEl) clockEl.textContent = `⏱ ${mm}:${ss} / ${targetMin}:00 daq`;
+    const target = `${targetMin} daqiqa`;
+    focusDisplay = {time: `${mm}:${ss}`, target, percent: Math.min(100, elapsed / (targetMin * 60) * 100)};
+    if (clockEl) clockEl.textContent = `${focusDisplay.time} / ${target}`;
+    syncFocusPanel();
     elapsed += 1;
   };
   updateTick();
@@ -6568,7 +6659,7 @@ window.logout = async function (reason) {
   token = null;
   currentUser = currentUserId = currentWsId = null;
   activeFocusTimer=null;focusTimerLoadedOnce=false;renderActiveFocusTimerBanner();
-  sakuraSummaryGuard=null;sakuraNotices.clear();sakuraStageController?.pause();
+  boardSummaryGuard=null;sakuraNotices.clear();sakuraStageController?.pause();
   clearBoardData();
   closeSheet();
   document.getElementById('app-shell').hidden = true;
@@ -6829,6 +6920,7 @@ function handleRealTimeEvent(ev, rawFrame = '') {
   if (ev.workspaceId && currentWsId && ev.workspaceId !== currentWsId) return;
 
   const type=ev.type,data=ev.data;
+  pendingColumnsRead = undefined;
   if(['TASK_CREATED','TASK_UPDATED','TASK_MOVED','TASK_DELETED'].includes(type))rememberBoardChange(type,data,ev.workspaceId||currentWsId);
   if(draggingWorkspace||document.querySelector('.sortable-ghost'))return queueBoardSync(!/^(TASK_|CHECKLIST_|COMMENT_|WORKLOG_|ATTACHMENT_|DEPENDENCY_)/.test(type));
 

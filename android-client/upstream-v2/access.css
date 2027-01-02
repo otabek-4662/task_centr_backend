@@ -544,3 +544,297 @@
     border: 1px solid ButtonText;
   }
 }
+
+/* Premium Evolution A. Scope the Ocean palette to work screens, never auth,
+   the game surface or a custom chat tone. Pixel keeps its ink, paper and type. */
+[data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="chat"],[data-active-tab="profile"]),
+[data-theme="light"] :is(#tab-board,#tab-chat,#tab-profile,#board-focus) {
+  --bg-color:#f4f7fd;
+  --surface-color:#fff;
+  --text-color:#102240;
+  --hint-color:#506280;
+  --line:#d7e1ef;
+  --btn-color:#1754be;
+  --link-color:var(--btn-color);
+  --accent-soft:#e4efff;
+  --sec-bg-color:var(--bg-color);
+  --shadow-1:none;
+}
+[data-theme="light"] #tab-chat:not([data-chat-tone="dark"]) {
+  --chat-active:var(--accent-soft);
+  --chat-active-line:var(--line);
+  --chat-grad:var(--btn-color);
+  --chat-mine:var(--accent-soft);
+  --chat-muted:var(--hint-color);
+  --chat-text:var(--text-color);
+  --chat-button:var(--surface-color);
+}
+[data-theme="light"] :is(#tab-board,#tab-chat,#tab-profile) {background-color:var(--bg-color)}
+[data-theme="light"] :is(#tab-board .board-page-actions,#tab-profile .tab-header,#tab-chat .muloqot-heading) h2 {
+  font-size:1.75rem;
+  line-height:1.15;
+  letter-spacing:-.035em;
+}
+[data-theme="light"] :is(#tab-board,#tab-profile,#board-focus) :is(.btn-primary,.btn-chip-action.primary,.chip.active) {
+  background:var(--btn-color);
+  color:#fff;
+  border-color:transparent;
+  box-shadow:none;
+}
+[data-theme="light"] #board-container .col {
+  background:var(--accent-soft);
+  border:0;
+  border-radius:12px;
+  box-shadow:none;
+}
+[data-theme="light"] #board-container :is(.col-header,.col-footer) {
+  border:0;
+  background:transparent;
+}
+[data-theme="light"] #board-container .col-header {padding:3px 8px}
+[data-theme="light"] #board-container .col-title-text {font-size:1rem;font-weight:750}
+[data-theme="light"] #board-container .card {
+  border:1px solid var(--line);
+  border-left:3px solid var(--btn-color);
+  box-shadow:0 2px var(--line);
+  border-radius:8px;
+  padding:12px;
+}
+[data-theme="light"] #board-container .card::before {display:none}
+[data-theme="light"] #board-container .task-key-badge {
+  color:var(--hint-color);
+  background:none;
+  border:0;
+  font-family:inherit;
+  font-size:.8125rem;
+  font-weight:600;
+  padding:0;
+}
+:is([data-theme="light"],[data-theme="pixel"]) #board-container .card-title {
+  font-size:1rem;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+[data-theme="light"] #board-container .card-meta {flex-wrap:wrap}
+[data-theme="light"] #board-container .assignee-avatar {
+  background:var(--accent-soft);
+  color:var(--btn-color);
+  width:32px;
+  height:32px;
+  font-size:.8125rem;
+}
+
+/* A board and its modal share the server clock, including offline estimates. */
+#board-focus {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:12px 0;text-align:center;color:var(--text-color)}
+#board-focus .focus-face {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  justify-items:center;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface-color);
+}
+#board-focus [role=timer] {
+  min-width:0;
+  width:min(176px,100%);
+  aspect-ratio:1;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  background:radial-gradient(closest-side,var(--surface-color) calc(100% - 7px),transparent calc(100% - 6px)),
+    conic-gradient(var(--btn-color) var(--progress,100%),var(--line) 0);
+  font-size:min(2.375rem,14vw);
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.035em;
+}
+#board-focus h3 {margin:0;font-size:1.25rem;overflow-wrap:anywhere}
+#board-focus :is(small,.hint) {color:var(--hint-color);font-size:.875rem;margin:0}
+#board-focus .focus-options {display:grid;gap:8px}
+#board-focus button {text-align:start;white-space:normal;overflow-wrap:anywhere;font-size:1rem;height:auto;min-height:48px}
+[data-theme="pixel"] #board-focus .focus-face {border:2px solid var(--ink);border-radius:2px;box-shadow:3px 3px var(--ink)}
+[data-theme="pixel"] #board-focus [role=timer] {--btn-color:#6548b9;font-family:var(--pixel-type);font-weight:400;letter-spacing:0}
+#app-shell #active-timer-banner {
+  background:var(--surface-color)!important;
+  border:1px solid var(--line)!important;
+  margin:5px 10px!important;
+  padding:6px 10px!important;
+  flex:none;
+  gap:6px;
+  flex-wrap:wrap;
+}
+#active-timer-banner > div {flex:1 1 130px}
+#active-timer-banner #active-timer-title {font-size:.875rem!important}
+#active-timer-banner #active-timer-clock {font-size:.8125rem!important;font-variant-numeric:tabular-nums}
+#app-shell #active-timer-banner button {color:#fff!important;background:#ae3046!important;white-space:normal;height:auto}
+#btn-focus-timer,#board-focus button,#active-timer-banner button {min-height:48px;min-width:48px}
+
+/* Keep controls in the scrollable pane on short screens and at text zoom. */
+@media(max-width:760px) {
+  #app-shell :is(#tab-board,#tab-profile,#tab-chat) :is(button,select,input:not([type=hidden],[type=file],[type=checkbox],[type=radio])),
+  #app-shell #main-header :is(button,select),
+  #app-shell .bottom-tab-bar button {
+    min-height:48px;
+    min-width:48px;
+  }
+  #app-shell :is(#tab-board,#tab-profile,#tab-chat) :is(button,input,select,[role=button]):focus-visible,
+  #app-shell .bottom-tab-bar button:focus-visible {outline:3px solid #3983ed;outline-offset:-3px}
+  #app-shell #tab-board {overflow-y:auto}
+  #tab-board > :is(.board-page-actions,#main-filters,#hero-mini-dock) {flex-shrink:0}
+  #tab-board #board-container {min-height:286px}
+  #tab-board :is(.card-title,.col-header-left,.btn-action,.btn-chip-action) {overflow-wrap:anywhere}
+  #tab-board .board-page-actions .btn-action {font-size:.875rem;height:auto;white-space:normal}
+  #board-container .composer-input,#main-filters #search-input {font-size:1rem}
+  [data-theme="pixel"] #app-shell:not(.compact-pixel-board) .board-page-actions h2 {color:var(--paper)}
+  #tab-board .col-inline-composer,#main-filters .search-bar {height:auto;min-height:50px}
+  #btn-focus-timer {height:auto;white-space:normal;max-width:100%;font-size:.875rem}
+  #tab-board .board-page-actions h2 {margin:0}
+  #tab-chat .chat-composer button {align-self:center}
+  #tab-board :is(.board-page-actions,.header-actions,#extra-filters) {flex-wrap:wrap}
+  #tab-board .col-inline-composer .composer-input {width:0;flex:1 1 auto}
+  #tab-board .col-inline-composer {flex-wrap:wrap}
+  [data-theme="light"] #tab-board .board-page-actions {order:-1;padding:10px 12px 4px}
+  [data-theme="light"] #tab-board #hero-mini-dock {
+    margin:0 12px;
+    padding:0;
+    border:none;
+    background:none;
+    box-shadow:none;
+    gap:4px;
+  }
+  [data-theme="light"] #hero-mini-dock :is(.mini-dock-piyola,.mini-dock-pill:not(:first-child)) {display:none}
+  [data-theme="light"] #hero-mini-dock .mini-dock-left {flex:auto;min-width:0}
+  [data-theme="light"] #hero-mini-dock .mini-dock-pill {background:none;border:0;padding:0;color:var(--hint-color);font-size:.875rem}
+  [data-theme="light"] #hero-mini-dock .mini-dock-actions {flex-wrap:wrap}
+  [data-theme="light"] #tab-board #hero-mini-dock .mini-dock-actions button {
+    background:none;
+    color:var(--btn-color);
+    border:0;
+    font-size:.875rem;
+    padding:4px;
+    white-space:normal;
+    height:auto;
+  }
+  [data-theme="light"] #tab-board #main-filters {padding:4px 12px;background:none;gap:6px;border:0}
+  [data-theme="light"] #main-filters .search-bar {flex:1 1 116px;width:auto;min-width:0;background:var(--surface-color)}
+  [data-theme="light"] #main-filters .board-toolbar-actions {flex:0 0 auto;width:auto}
+  [data-theme="light"] #main-filters :is(.chip,.btn-chip-action) {border-radius:10px;font-size:.8125rem;padding-inline:8px}
+  [data-theme="light"] #main-filters .filter-chips {flex-wrap:wrap}
+  [data-theme="light"] #main-filters .chip {flex:auto}
+  [data-theme="light"] #board-container .col-header {flex-wrap:wrap}
+  [data-theme="light"] #board-container .ec-col-menu {display:grid;place-items:center;border:none;background:none;color:inherit}
+  [data-theme="light"] #board-container .col-header-actions {display:none}
+  [data-theme="light"] #board-container .ec-menu-open .col-header-actions {display:flex;flex-wrap:wrap;width:100%;justify-content:flex-end}
+  [data-theme="light"] #board-container .col-header-left {flex:1 1 0;min-width:0}
+  [data-theme="light"] #board-container .col-title-text {white-space:normal;overflow-wrap:anywhere}
+  [data-theme="light"] #board-container .col-inline-composer {height:auto;min-height:50px}
+  [data-theme="light"] #main-filters .chip.active {background:var(--accent-soft);color:var(--btn-color)}
+  [data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="profile"],[data-active-tab="chat"]) .bottom-tab-bar {
+    background:#0b1b37!important;
+    border:0;
+    padding:4px 4px calc(4px + var(--safe-bottom));
+  }
+  [data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="profile"],[data-active-tab="chat"]) .bottom-tab-bar .tab-btn {color:#c4d5f5;border-radius:8px}
+  [data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="profile"],[data-active-tab="chat"]) .bottom-tab-bar .tab-btn.active {background:#36578b;color:white;border-color:transparent}
+  [data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="profile"],[data-active-tab="chat"]) .bottom-tab-bar .tab-btn::before {display:none}
+  [data-theme="light"] #app-shell:is([data-active-tab="board"],[data-active-tab="profile"],[data-active-tab="chat"]) .bottom-tab-bar .action-sticker {background:none;color:inherit}
+  #app-shell:not(.compact-pixel-board) .bottom-tab-bar {
+    display:flex; flex-wrap:wrap; height:auto; min-height:var(--tabbar-h);
+  }
+  #app-shell:not(.compact-pixel-board) .bottom-tab-bar .tab-btn {flex:1 0 max-content;white-space:normal;height:auto;padding-inline:2px}
+  #app-shell:not(.compact-pixel-board) .bottom-tab-bar .tab-btn span:not(.badge-pill) {white-space:nowrap;font-size:.6875rem;line-height:1.25}
+
+  /* One scrolling directory, so zoomed filters cannot squeeze out all rows. */
+  #tab-chat #chat-sidebar {overflow-y:auto;overflow-x:hidden}
+  #tab-chat #chat-users-list {flex:1 0 auto;overflow:visible}
+  #tab-chat .chat-sidebar-header {gap:6px;padding:8px 12px}
+  #tab-chat .chat-list-heading .muloqot-eyebrow,#tab-chat .muloqot-brand .muloqot-eyebrow {display:none}
+  #tab-chat .chat-list-heading h3 {color:var(--chat-muted);font-size:.875rem}
+  #tab-chat :is(.chat-mode-pills,.chat-list-filters,.chat-directory-actions) {
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px;
+    overflow:visible;
+  }
+  #tab-chat #chat-sidebar :is(.chat-mode-pills,.chat-list-filters,.chat-directory-actions) button {
+    flex:1 0 auto;
+    border-radius:9px;
+    max-width:100%;
+    font-size:.8125rem;
+    white-space:normal;
+    height:auto;
+    padding:5px;
+  }
+  #tab-chat #chat-list-status {font-size:.8125rem;flex:1 0 min-content;overflow-wrap:normal}
+  #tab-chat .chat-room-header {flex-wrap:wrap}
+  #tab-chat .chat-room-header .chat-room-copy {flex:1 1 6rem;min-width:0}
+  #tab-chat .chat-room-header .chat-room-copy strong {white-space:normal;line-height:1.25}
+  #tab-chat .chat-sidebar-header :is(input,button) {height:auto;min-height:48px}
+  #tab-chat #chat-sidebar .chat-mode-pills .chip {flex:1 1 auto;padding-inline:4px}
+  #tab-chat .muloqot-brand {min-width:0}
+  #tab-chat .muloqot-heading {flex-wrap:wrap;height:auto}
+  #tab-chat .muloqot-brand h2 {overflow-wrap:anywhere;white-space:normal}
+  #tab-chat .chat-user-item.active {box-shadow:none}
+  #tab-chat .chat-user-item {border-radius:10px}
+  #tab-chat .chat-user-copy {min-width:0}
+  #tab-chat .chat-directory-search #chat-directory-query {font-size:1rem}
+  #tab-chat .chat-main {overflow-y:auto}
+  #tab-chat .chat-messages-box {min-height:64px}
+  #tab-chat .chat-bubble .cb-text {font-size:1rem}
+  #tab-chat .chat-user-item.active .chat-row-title strong {color:var(--chat-accent)}
+  #tab-chat .chat-row-title strong {font-size:1rem;white-space:normal;overflow-wrap:anywhere}
+  #tab-chat .chat-room-header {gap:4px;padding:6px}
+  #tab-chat .chat-room-copy strong {font-size:1rem;overflow-wrap:anywhere}
+  #tab-chat .chat-composer {gap:5px;padding-inline:8px}
+  #tab-chat .chat-composer #chat-msg-input {width:0;flex:1 1 auto;font-size:1rem}
+  #tab-chat :is(.chat-composer,.chat-room-header) button {flex:none}
+  #tab-chat .chat-bubble {font-size:1rem;overflow-wrap:anywhere}
+  #tab-chat .chat-messages-box {background-image:none}
+  #tab-chat .chat-user-item .muloqot-avatar {border-radius:50%;box-shadow:none}
+  [data-theme="pixel"] #tab-chat .chat-user-item .muloqot-avatar {border-radius:3px}
+
+  #tab-profile .tab-header {height:auto;flex-wrap:wrap;gap:8px}
+  #tab-profile .tab-header button {font-size:.875rem}
+  #tab-profile .sp-toolbar {align-items:center}
+  #tab-profile .sp-toolbar .sp-button {padding-inline:8px}
+  #tab-profile .sp-card {box-shadow:none;border-radius:12px}
+  #tab-profile .sp-link {display:inline-flex;align-items:center;min-height:48px;min-width:48px}
+  #tab-profile .sp-grid {gap:14px}
+  #tab-profile .sp-card h2 {font-size:1.15rem}
+  #tab-profile .sp-id-row {align-items:center}
+  #tab-profile .sp-name {padding:0}
+  #tab-profile .sp-name h2 {font-size:1.375rem}
+  #tab-profile :is(.sp-muted,.sp-bio,.sp-button,.sp-status) {font-size:.875rem}
+  #tab-profile .sp-button {height:auto;white-space:normal;max-width:100%}
+  #tab-profile .sp-stat-grid {grid-template-columns:minmax(0,1fr);gap:0}
+  #tab-profile .sp-stat {
+    display:flex;
+    flex-direction:row-reverse;
+    justify-content:space-between;
+    gap:12px;
+    padding:12px 0;
+    background:none;
+    border:0;
+    border-top:1px solid var(--sp-line);
+    border-radius:0;
+  }
+  #tab-profile .sp-stat small {font-size:.9375rem}
+  #tab-profile .sp-stat strong {font-size:1rem}
+  :is([data-theme="light"],[data-theme="pixel"]) #tab-profile .sp-card:not(.sp-equipped-banner) .sp-banner {display:none}
+  :is([data-theme="light"],[data-theme="pixel"]) #tab-profile .sp-avatar {margin-top:0}
+  :is([data-theme="light"],[data-theme="pixel"]) #tab-profile .sp-identity-main {padding-top:14px}
+  [data-theme="light"] #tab-profile .sp-card {background:var(--sp-bg)}
+  [data-theme="pixel"] #tab-profile .sp-card {border:2px solid var(--ink);box-shadow:3px 3px var(--ink);border-radius:2px}
+}
+@media(max-width:760px) and (max-height:480px) {
+  #app-shell:not(.compact-pixel-board) .bottom-tab-bar .tab-btn svg {display:none}
+  #tab-profile .tab-header {padding-block:4px}
+  #tab-chat .muloqot-heading {padding-block:4px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #app-shell :is(#tab-board,#tab-chat,#tab-profile,.bottom-tab-bar),
+  #app-shell :is(#tab-board,#tab-chat,#tab-profile,.bottom-tab-bar) *,
+  #board-focus * {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
