@@ -750,7 +750,7 @@
   #tab-chat #chat-sidebar {overflow-y:auto;overflow-x:hidden}
   #tab-chat #chat-users-list {flex:1 0 auto;overflow:visible}
   #tab-chat .chat-sidebar-header {gap:6px;padding:8px 12px}
-  #tab-chat .chat-list-heading .muloqot-eyebrow,#tab-chat .muloqot-brand .muloqot-eyebrow {display:none}
+  #tab-chat .chat-list-heading .muloqot-eyebrow,html:not([data-theme="sakura"]) #tab-chat .muloqot-brand .muloqot-eyebrow {display:none}
   #tab-chat .chat-list-heading h3 {color:var(--chat-muted);font-size:.875rem}
   #tab-chat :is(.chat-mode-pills,.chat-list-filters,.chat-directory-actions) {
     display:flex;
