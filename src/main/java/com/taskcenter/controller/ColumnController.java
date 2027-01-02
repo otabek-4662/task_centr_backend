@@ -7,6 +7,7 @@ import com.taskcenter.dto.ColumnPatchRequest;
 import com.taskcenter.dto.ColumnReorderItem;
 import com.taskcenter.model.User;
 import com.taskcenter.service.ColumnService;
+import com.taskcenter.service.ColumnBoardReader;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,8 +26,11 @@ public class ColumnController {
 
     private final ColumnService columnService;
 
-    public ColumnController(ColumnService columnService) {
+    private final ColumnBoardReader boardReader;
+
+    public ColumnController(ColumnService columnService, ColumnBoardReader boardReader) {
         this.columnService = columnService;
+        this.boardReader = boardReader;
     }
 
     @Operation(
@@ -39,7 +43,7 @@ public class ColumnController {
             @io.swagger.v3.oas.annotations.Parameter(description = "Ishchi maydon (workspace) ID si", example = "550e8400-e29b-41d4-a716-446655440000")
             @PathVariable String workspaceId,
             @AuthenticationPrincipal User currentUser) {
-        List<ColumnDto> columns = columnService.getColumns(workspaceId, currentUser);
+        List<ColumnDto> columns = boardReader.read(workspaceId, currentUser).toColumns();
         return ApiResponse.success("ok", columns);
     }
 

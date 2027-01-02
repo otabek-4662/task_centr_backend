@@ -124,7 +124,7 @@
 - `WorkspaceMemberController.java`
 - `XpController.java`
 
-## 3. Asosiy Servislar (`service/*.java`) — Jami: 72 ta
+## 3. Asosiy Servislar (`service/*.java`) — Jami: 74 ta
 
 - `AccountCleanupService.java`
 - `AccountLifecycleService.java`
@@ -150,6 +150,7 @@
 - `ChatRoomStateService.java`
 - `ChatSendIdempotency.java`
 - `ChatService.java`
+- `ColumnBoardReader.java`
 - `ColumnService.java`
 - `CommentService.java`
 - `ContactService.java`
@@ -196,6 +197,7 @@
 - `WorkspaceMemberService.java`
 - `WorkspaceMentionRecipients.java`
 - `WorkspaceService.java`
+- `WriteOperations.java`
 - `XpService.java`
 - `XpShopService.java`
 
@@ -239,7 +241,7 @@
 - `WorkspaceMemberRepository.java`
 - `WorkspaceRepository.java`
 
-## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 79 ta
+## 5. Flyway DB Migratsiyalari (`db/migration/*.sql`) — Jami: 80 ta
 
 - `V11__sync_schema_for_key_prefix.sql`
 - `V12__add_task_priority_and_due_date.sql`
@@ -320,3 +322,4 @@
 - `V82__xp_cosmetic_shop.sql`
 - `V83__telegram_android_attempts.sql`
 - `V84__android_refresh_recovery.sql`
+- `V85__write_operations.sql`

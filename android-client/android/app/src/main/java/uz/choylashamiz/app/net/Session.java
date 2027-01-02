@@ -16,6 +16,11 @@ final class Session {
 
     static final class Expired extends Exception {}
     static final class RecoveryRequired extends IOException {}
+    static final class Unavailable extends IOException {
+        final long retryAfterSeconds;
+        Unavailable(long retryAfterSeconds) { this.retryAfterSeconds = retryAfterSeconds; }
+    }
+
     static final class RateLimited extends IOException {
         final long retryAfterSeconds;
         RateLimited(long retryAfterSeconds) { this.retryAfterSeconds = retryAfterSeconds; }

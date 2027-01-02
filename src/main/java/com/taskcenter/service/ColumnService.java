@@ -38,17 +38,6 @@ public class ColumnService {
         this.webSocketNotifier = webSocketNotifier;
     }
 
-    @Transactional(readOnly = true)
-    public List<ColumnDto> getColumns(String workspaceId, User currentUser) {
-        authorizationService.checkAccess(workspaceId, currentUser);
-        List<BoardColumn> columns = columnRepository.findByWorkspaceIdOrderByOrderAsc(workspaceId);
-        if (columns.isEmpty()) return List.of();
-        Map<String, List<Task>> byColumn = BoardTasks.groupByColumn(taskRepository.findVisibleBoardTasks(workspaceId, null));
-        return columns.stream().map(column -> ColumnDto.fromEntity(column,
-                byColumn.getOrDefault(column.getId(), List.of()).stream().map(TaskDto::fromEntity).toList()))
-                .toList();
-    }
-
     @Transactional
     @CacheEvict(value = "columns", key = "#workspaceId")
     public ColumnDto createColumn(String workspaceId, ColumnCreateRequest request, User currentUser) {

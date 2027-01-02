@@ -1,6 +1,7 @@
 // Keep authentication recovery separate from the login UI and the current board.
 let androidSessionRecovery = null;
 let androidWorkspaceOpening = null;
+const MAX_SESSION_RETRIES = 3;
 
 function clearAndroidSessionRecovery() {
   if (!androidSessionRecovery) return;
@@ -31,13 +32,15 @@ function sessionRetryNotice(state, text, label, action) {
 }
 
 function showAndroidSessionRecovery(error, workspace) {
-  const state = androidSessionRecovery ??= {workspace, epoch:sessionEpoch, delay:2000};
+  const state = androidSessionRecovery ??= {workspace, epoch:sessionEpoch, delay:2000, attempts:0};
   if (state.lastError === error) return;
   state.lastError = error;
   clearTimeout(state.timer);
   state.required = error?.code === 'SESSION_RECOVERY_REQUIRED';
-  const rateLimit = error?.code === 'SESSION_RATE_LIMITED' ? Number(error.data?.retryAfterSeconds || 5) * 1000 : 0;
-  state.retryAfter = rateLimit ? Date.now() + rateLimit : 0;
+  const delayed = error?.code === 'SESSION_RATE_LIMITED' || error?.code === 'SESSION_UNAVAILABLE' || error?.status === 503;
+  const seconds = Number(error?.data?.retryAfterSeconds ?? error?.retryAfterSeconds);
+  const wait = delayed ? (Number.isFinite(seconds) && seconds > 0 ? seconds : 5) * 1000 : 0;
+  state.retryAfter = wait ? Date.now() + wait : 0;
 
   if (state.required) {
     sessionRetryNotice(state, 'Avvalgi sessiyani avtomatik tiklab bo‘lmadi.', 'Qayta kirish', () => {
@@ -46,9 +49,13 @@ function showAndroidSessionRecovery(error, workspace) {
     return;
   }
 
-  sessionRetryNotice(state, 'Sessiya tiklanmoqda. Ulanish tiklanganda avtomatik davom etadi.',
-    'Qayta urinish', () => void retryAndroidSession());
-  scheduleSessionRetry(state, Math.max(state.delay, rateLimit));
+  const message = state.attempts >= MAX_SESSION_RETRIES
+    ? 'Serverga ulanib bo‘lmadi. Sessiya saqlandi.'
+    : 'Sessiya tiklanmoqda. Ulanish tiklanganda avtomatik davom etadi.';
+  sessionRetryNotice(state, message, 'Qayta urinish', () => {
+    if (state === androidSessionRecovery) void retryAndroidSession(true);
+  });
+  scheduleSessionRetry(state, Math.max(state.delay, wait) + Math.floor(Math.random() * 300));
   state.delay = Math.min(state.delay * 2, 30000);
 }
 
@@ -97,18 +104,24 @@ function openAndroidWorkspace() {
 
 function scheduleSessionRetry(state, delay) {
   clearTimeout(state.timer);
-  if (!Mobile.awake) return;
+  if (!Mobile.awake || state.attempts >= MAX_SESSION_RETRIES) return;
   state.timer = setTimeout(() => {
     if (state === androidSessionRecovery) void retryAndroidSession();
   }, Math.min(delay, 2147483647));
 }
 
-async function retryAndroidSession() {
+async function retryAndroidSession(resetBudget = false) {
   const state = androidSessionRecovery;
   if (!state || state.required || state.busy || state.epoch !== sessionEpoch || !Mobile.awake) return;
+  if (resetBudget) {
+    state.attempts = 0;
+    state.delay = 2000;
+  }
+  if (state.attempts >= MAX_SESSION_RETRIES) return;
   const remaining = state.retryAfter - Date.now();
   if (remaining > 0) return scheduleSessionRetry(state, remaining);
   state.busy = true;
+  state.attempts++;
   clearTimeout(state.timer);
   try {
     if (state.workspace) await openAndroidWorkspace();

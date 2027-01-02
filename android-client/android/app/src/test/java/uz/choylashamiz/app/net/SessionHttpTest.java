@@ -92,6 +92,45 @@ public class SessionHttpTest {
         assertEquals(List.of("/api/v1/config/public", "/api/auth/android/refresh", "/api/auth/android/refresh"), paths);
     }
 
+    @Test public void preservesRecoveryKeyAndDraftAfter503() throws Exception {
+        session.readDrafts(0, "A");
+        session.writeDrafts(0, "A", "draft");
+        SessionHttp busy = http(session, true, chain -> {
+            credentials(chain.request());
+            return reply(chain.request(), 503, "{}").newBuilder().header("Retry-After", "2").build();
+        });
+        assertEquals(2, assertThrows(Session.Unavailable.class, () -> busy.refresh(0)).retryAfterSeconds);
+        Session restarted = new Session(disk);
+        Session.Refresh pending = restarted.refresh(0);
+        assertEquals("first", pending.token());
+        assertEquals(43, pending.recoveryKey().length());
+        SessionHttp recovered = http(restarted, true, chain -> {
+            JSONObject sent = credentials(chain.request());
+            assertEquals(pending.token(), sent.optString("refreshToken"));
+            assertEquals(pending.recoveryKey(), sent.optString("recoveryKey"));
+            return reply(chain.request(), 200, ROTATED);
+        });
+        assertEquals("access", recovered.refresh(0));
+        assertEquals("draft", restarted.readDrafts(0, "A"));
+    }
+
+    @Test public void retriesLegacyOnlyOnExplicitAcquisitionRejection() throws Exception {
+        SessionHttp busy = http(session, false, chain -> {
+            credentials(chain.request());
+            return reply(chain.request(), 503, """
+                {"errorCode":"DB_TEMPORARILY_UNAVAILABLE","path":"/api/auth/refresh"}
+                """);
+        });
+        assertThrows(Session.Unavailable.class, () -> busy.refresh(0));
+        assertFalse(session.refresh(0).legacyPending());
+        SessionHttp ambiguous = http(session, false, chain -> {
+            credentials(chain.request());
+            return reply(chain.request(), 503, "{}");
+        });
+        assertThrows(Session.Unavailable.class, () -> ambiguous.refresh(0));
+        assertThrows(Session.RecoveryRequired.class, () -> ambiguous.refresh(0));
+    }
+
     @Test public void restoresADefinitelyUnsentLegacyAttempt() throws Exception {
         SessionHttp legacy = http(session, false, chain -> { throw new IOException(); });
         assertThrows(IOException.class, () -> legacy.refresh(0));

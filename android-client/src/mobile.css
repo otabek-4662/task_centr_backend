@@ -363,6 +363,17 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
   background: var(--paper);
 }
 .compact-pixel-board .col-inline-composer .composer-expand-btn { display: none; }
+/* The same delegated quick-add path serves Ocean and compact Pixel. */
+.col-inline-composer .pixel-quick-submit { display:none; }
+@media (max-width:760px) {
+  [data-theme="light"] .col-inline-composer .pixel-quick-submit {
+    display:inline-flex;
+    min-height:48px;
+    font-size:.875rem;
+    flex:none;
+    padding-inline:8px;
+  }
+}
 .compact-pixel-board .col-inline-composer .pixel-quick-submit {
   display: inline-flex;
   align-items: center;
@@ -370,7 +381,7 @@ html:not([data-theme="lunar"]) .theme-swatch.lunar {background:linear-gradient(1
   min-height: 48px;
   padding-inline: 8px;
 }
-.compact-pixel-board .composer-input:disabled + .pixel-quick-submit {
+.col-inline-composer .composer-input:disabled + .pixel-quick-submit {
   opacity: .65;
   pointer-events: none;
 }

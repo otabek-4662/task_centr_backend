@@ -1,6 +1,11 @@
 package com.taskcenter.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskcenter.repository.UserRepository;
+import com.taskcenter.security.JwtTokenProvider;
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.util.ArrayList;
 import com.taskcenter.util.AppTime;
 import com.taskcenter.util.InvitationTokenUtil;
 import org.junit.jupiter.api.Test;
@@ -37,6 +42,31 @@ class AndroidRefreshPostgresTest {
     @Autowired JdbcTemplate db;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired HikariDataSource dataSource;
+    @Autowired UserRepository users;
+    @Autowired JwtTokenProvider jwt;
+
+    @Test
+    void poolExhaustionReturns503WithoutInvalidatingValidBearer() throws Exception {
+        var device = device(UUID.randomUUID().toString());
+        var user = users.findById(device.user()).orElseThrow();
+        var bearer = "Bearer " + jwt.sessionToken(user, true, device.session());
+        var reserved = new ArrayList<Connection>();
+        try {
+            for (int i = 0; i < dataSource.getMaximumPoolSize(); i++) {
+                reserved.add(dataSource.getConnection());
+            }
+            mvc.perform(get("/api/timers/active").header("Authorization", bearer))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(header().string("Retry-After", "2"))
+                    .andExpect(jsonPath("$.errorCode").value("DB_TEMPORARILY_UNAVAILABLE"));
+        } finally {
+            for (Connection connection : reserved) connection.close();
+        }
+        mvc.perform(get("/api/timers/active").header("Authorization", bearer))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/timers/active")).andExpect(status().isUnauthorized());
+    }
 
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {

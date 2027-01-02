@@ -11,7 +11,7 @@
 <link rel="preload" as="script" href="/app/auth-flow.js?v=6" data-entry>
 <link rel="preload" as="script" href="/app/ui-bind.js?v=73" data-entry>
 <link rel="preload" as="script" href="/app/profile-social.js?v=5" data-entry>
-<link rel="preload" as="script" href="/app/app.js?v=84" data-entry>
+<link rel="preload" as="script" href="/app/app.js?v=86" data-entry>
 <style>
   /* The first frame must also work before any separate request finishes.
      These are subsets of serif.woff2 and manrope.woff2 (see FONT-LICENSES.txt). */
@@ -92,7 +92,7 @@
 <link data-entry-style media="print" href="/app/eclipse/theme.css?v=4" rel="stylesheet">
 <link data-entry-style media="print" href="/app/eclipse/scene.css?v=1" rel="stylesheet">
 <link data-entry-style media="print" href="/app/lunar/theme.css?v=3" rel="stylesheet">
-<link data-entry-style media="print" href="/app/access.css?v=2" rel="stylesheet">
+<link data-entry-style media="print" href="/app/access.css?v=3" rel="stylesheet">
 <link data-entry-style media="print" href="/app/home.css?v=5" rel="stylesheet">
 </head>
 <body>
@@ -449,7 +449,7 @@
           <img src="piyola-3d.png" alt="Piyola" class="mini-dock-piyola" data-action="piyola-interact" title="Tezkor Fokus / Choy ustida impuls">
           <button type="button" class="sakura-mini" data-action="piyola-interact" aria-label="Qishki archa: maqom, statistika va Fokus"></button>
           <div class="mini-dock-kpis">
-            <span class="mini-dock-pill">📋 Jami: <strong id="md-total">0</strong></span>
+            <span class="mini-dock-pill"><strong id="md-total">0</strong> vazifa</span>
             <span class="mini-dock-pill" style="color:var(--ok)"><svg class="action-sticker action-sticker-done" viewBox="0 0 24 24" aria-hidden="true"><use href="#sticker-done"/></svg> <strong id="md-done">0%</strong></span>
             <span class="mini-dock-pill" style="color:var(--warn)">⚡ Jarayonda: <strong id="md-active">0</strong></span>
           </div>
@@ -473,14 +473,14 @@
           </div>
         </div>
         <div class="mini-dock-actions" style="display:flex;align-items:center;gap:6px;">
-          <button type="button" class="btn-chip-action" data-action="piyola-interact" title="25 daqiqalik Fokus taymer"><span class="focus-tea-mark" aria-hidden="true">☕ </span>Fokus (25m)</button>
-          <button type="button" class="btn-chip-action primary" data-action="toggle-hero"><span class="sakura-original-label">✦ 3D Piyolani ko‘rsatish</span><span class="sakura-season-label">✦ 3D Archani ko‘rsatish</span></button>
+          <button type="button" class="btn-chip-action" data-action="piyola-interact" title="25 daqiqalik Fokus taymer">Fokus</button>
+          <button type="button" class="btn-chip-action primary" data-action="toggle-hero"><span class="sakura-original-label">3D piyola</span><span class="sakura-season-label">✦ 3D Archani ko‘rsatish</span></button>
         </div>
         <div class="pixel-actions">
           <select id="pixel-jump" data-action="pixel-jump" aria-label="Ustunga o‘tish" aria-controls="board-container" disabled>
             <option value="" disabled selected>Ustunga o‘tish</option>
           </select>
-          <button type="button" class="btn-chip-action" data-action="piyola-interact" title="Vazifalar holatini ko‘rish">Xulosa</button>
+          <button type="button" class="btn-chip-action" data-action="piyola-interact" title="Doska xulosasi va Fokus">Fokus</button>
           <button type="button" class="btn-chip-action" data-action="toggle-hero" aria-controls="hero-showcase"><span class="sakura-original-label">3D piyola</span><span class="sakura-season-label">3D archa</span></button>
         </div>
       </div>
@@ -488,13 +488,12 @@
       <!-- Live Pomodoro / Focus Timer Sticky Banner -->
       <div id="active-timer-banner" style="display:none;margin:10px 16px 0;padding:10px 14px;border-radius:12px;background:linear-gradient(135deg, rgba(212,175,55,0.18), rgba(239,68,68,0.14));border:1px solid var(--gold, #D4AF37);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <span style="font-size:18px;">🍅</span>
           <div style="min-width:0;">
             <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="active-timer-title">Fokus sessiyasi</div>
-            <div class="hint" style="font-size:11.5px;" id="active-timer-clock">⏱ 00:00 / 25:00</div>
+            <div class="hint" style="font-size:11.5px;" id="active-timer-clock">00:00 / 25</div>
           </div>
         </div>
-        <button type="button" class="btn-chip-action primary" data-action="stop-focus-timer" style="background:var(--danger);color:#fff;border:none;">⏹ To‘xtatish va yozish</button>
+        <button type="button" class="btn-chip-action primary" data-action="stop-focus-timer" style="background:var(--danger);color:#fff;border:none;">To‘xtatish va yozish</button>
       </div>
 
       <div class="board-page-actions">
@@ -511,7 +510,7 @@
       <div class="filters" id="main-filters">
         <div class="search-bar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="search-input" placeholder="Vazifa qidirish (nomi, kodi)..." aria-label="Qidirish">
+          <input type="text" id="search-input" placeholder="Qidirish" aria-label="Vazifani nomi yoki kodi bo‘yicha qidirish">
         </div>
         <div class="filter-chips" role="group" aria-label="Vazifa filtrlari">
           <button type="button" class="chip active" data-filter="all" data-action="filter" aria-pressed="true">Barchasi</button>
@@ -680,7 +679,7 @@
     <div id="tab-profile" class="tab-content" style="display:none">
       <div class="tab-header">
         <div>
-          <h2>Shaxsiy profil</h2>
+          <h2>Profil</h2>
           <p class="hint">Profil, faoliyat va akkaunt sozlamalari</p>
         </div>
         <div class="header-actions">
@@ -973,7 +972,7 @@
     <div class="detail-title" id="d-title"></div>
     <div class="detail-actions task-detail-actions">
       <button type="button" class="btn-action btn-primary" data-action="edit-task">✏️ Tahrirlash</button>
-      <button type="button" id="btn-focus-timer" class="btn-chip-action primary" data-action="start-focus-timer">🍅 Fokus (25m)</button>
+      <button type="button" id="btn-focus-timer" class="btn-chip-action primary" data-action="start-focus-timer">Fokusni boshlash · 25 daq</button>
       <details id="task-action-menu">
         <summary class="btn-chip-action">Boshqa amallar</summary>
         <div class="task-action-list">

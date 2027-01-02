@@ -135,6 +135,9 @@ public final class TransportPlugin extends Plugin {
                 invalid(call);
             } catch (Session.RecoveryRequired recovery) {
                 call.reject("Avvalgi sessiyani tiklab bo‘lmadi.", "SESSION_RECOVERY_REQUIRED");
+            } catch (Session.Unavailable unavailable) {
+                call.reject("Server vaqtincha band.", "SESSION_UNAVAILABLE", null,
+                    new JSObject().put("retryAfterSeconds", unavailable.retryAfterSeconds));
             } catch (Session.RateLimited limited) {
                 call.reject("So‘rovlar soni vaqtincha cheklangan.", "SESSION_RATE_LIMITED", null,
                     new JSObject().put("retryAfterSeconds", limited.retryAfterSeconds));

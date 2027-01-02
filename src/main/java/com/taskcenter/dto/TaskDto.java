@@ -169,8 +169,19 @@ public class TaskDto {
         return fromEntity(t, null);
     }
 
+    public record ChecklistProgress(int total, int completed) {
+        public static final ChecklistProgress EMPTY = new ChecklistProgress(0, 0);
+    }
+
     public static TaskDto fromEntity(Task t, User reporterUser) {
         if (t == null) return null;
+        var items = t.getChecklistItems();
+        var progress = items == null ? ChecklistProgress.EMPTY : new ChecklistProgress(
+                items.size(), (int) items.stream().filter(TaskChecklistItem::getIsCompleted).count());
+        return fromEntity(t, reporterUser, progress);
+    }
+
+    public static TaskDto fromEntity(Task t, User reporterUser, ChecklistProgress progress) {
 
         User firstAssignee = (t.getAssignees() != null && !t.getAssignees().isEmpty())
                 ? t.getAssignees().iterator().next()
@@ -228,8 +239,8 @@ public class TaskDto {
                 .estimatedHours(t.getEstimatedHours())
                 .loggedHours(t.getLoggedHours())
                 .isOverdue(t.getDueDate() != null && t.getDueDate().isBefore(AppTime.today()))
-                .totalChecklistItems(t.getChecklistItems() != null ? t.getChecklistItems().size() : 0)
-                .completedChecklistItems(t.getChecklistItems() != null ? (int) t.getChecklistItems().stream().filter(TaskChecklistItem::getIsCompleted).count() : 0)
+                .totalChecklistItems(progress.total())
+                .completedChecklistItems(progress.completed())
                 .sprintId(t.getSprintId())
                 .recurrenceRule(t.getRecurrenceRule() != null ? t.getRecurrenceRule() : RecurrenceRule.NONE)
                 .recurrenceInterval(t.getRecurrenceInterval() != null ? t.getRecurrenceInterval() : 1)
